@@ -117,6 +117,13 @@ export const REGRAS_TEXTO: { chaves: RegExp; titulo: string; linhas: [string, st
     ["Valor", "definido por empresa (Freire, Joanes, Solar e Sudoeste)."],
     ["Divisão", "a empresa paga 50% (arredondado para baixo no centavo) e o colaborador o restante."],
   ] },
+  { chaves: /ativos?|desligad|inativ|demiti|demissao/, titulo: "Ativos e desligados", linhas: [
+    ["Ativo", "está trabalhando: entra no VR/VT do mês, nos planos, no seguro, nas listas (aniversários, férias, folgas) e nas alterações em massa."],
+    ["Desligado (inativo)", "saiu da empresa: sai sozinho do VR/VT do mês, do plano de saúde e do odontológico; não aparece nas listas nem nas alterações."],
+    ["Histórico", "nada é apagado: a ficha, as férias, os atestados e os planos antigos continuam guardados."],
+    ["Reativar", "se a pessoa voltar, basta reativar o cadastro."],
+    ["Na conferência", "aviso quando um desligado ainda está marcado no seguro, no plano de saúde ou no odontológico."],
+  ] },
   { chaves: /folga/, titulo: "Regras das folgas", linhas: [
     ["Tipos", "compensatória, normal ou outros (com título, ex.: prêmio)."],
     ["VR/VT", "folga não desconta VR/VT; só atestado e ausências manuais descontam."],
@@ -137,6 +144,8 @@ export function textoAjuda(): RespostaJulia {
       { rotulo: "Folgas", valor: "\"registrar folga compensatória do Igor dia 05/12\"" },
       { rotulo: "Seguro", valor: "\"incluir a Lorena no seguro\", \"tirar o Fulano do seguro\"" },
       { rotulo: "Conferência", valor: "\"confere o sistema\" — aponto o que estiver fora de ordem" },
+      { rotulo: "Relatórios (baixo o Excel na hora)", valor: "\"relatório de colaboradores ativos\", \"relatório dos desligados\", \"relatório dos ativos da Sudoeste\", \"relatório de aniversariantes de dezembro\", \"relatório de férias de janeiro\", \"relatório de saldo de férias\", \"relatório de VR e VT\", \"relatório do seguro\", \"relatório do plano de saúde\", \"relatório do odontológico\", \"relatório de folgas de dezembro\"" },
+      { rotulo: "Ficha do colaborador", valor: "\"ficha do João Vitor\" (PDF), \"ficha do João Vitor em Word\" ou \"em Excel\" — baixo na hora" },
       { rotulo: "Documentos", valor: "📎 Word ou Excel de férias: confiro e lanço após o Confirmar" },
     ],
   };
@@ -154,6 +163,10 @@ export function respostaPaginas(t: string): RespostaJulia | null {
 }
 
 export function respostaRegras(t: string, cs: ColabRegra[]): RespostaJulia | null {
+  if (/\bdiferenca\b.*\b(ativo|desligad|inativ)|\b(o que e|o que significa)\b.*\b(desligad|inativ)/.test(t)) {
+    const r = REGRAS_TEXTO.find((x) => x.titulo === "Ativos e desligados")!;
+    return { titulo: r.titulo, texto: "", linhas: r.linhas.map(([rotulo, valor]) => ({ rotulo, valor })) };
+  }
   if (!/\b(regras?|como e calculad|como calcula|como funciona)\b/.test(t)) return null;
   // "como funciona a planilha / a página / a aba X" é sobre a página, não a regra
   if (!/\bregras?\b/.test(t) && /\b(planilha|pagina|aba|tela|relacao|movimentacao|folha)\b/.test(t)) return null;
