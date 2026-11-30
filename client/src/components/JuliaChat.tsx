@@ -6,7 +6,7 @@ import { trpc } from "@/lib/trpc";
 import { useSystemAuth } from "@/hooks/useSystemAuth";
 
 type Acao = {
-  tipo: "vr" | "vt" | "desconto" | "folga" | "seguroIncluir" | "seguroTirar" | "editar" | "status" | "cancelarFerias" | "atestado" | "abono" | "exame" | "planoIncluir" | "planoExcluir" | "planoTrocar" | "odontoIncluir" | "odontoExcluir" | "odontoTrocar" | "seguroValor"; titulo: string; colunas: string[];
+  tipo: "vr" | "vt" | "desconto" | "folga" | "seguroIncluir" | "seguroTirar" | "editar" | "status" | "cancelarFerias" | "atestado" | "abono" | "exame" | "planoIncluir" | "planoExcluir" | "planoTrocar" | "odontoIncluir" | "odontoExcluir" | "odontoTrocar" | "seguroValor" | "movBonus" | "movBonusPago" | "movNotebook" | "movCreche" | "movSeguro" | "movVT"; titulo: string; colunas: string[];
   itens: { id: number; nome: string; cols: string[]; dados: Record<string, string | number | null> }[];
   foraDoAlcance?: string[];
 };

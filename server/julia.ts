@@ -289,6 +289,9 @@ export async function responderJulia(pergunta: string): Promise<RespostaJulia> {
   const { tentarRelatorio } = await import("./juliaRelatorios");
   const rel = await tentarRelatorio(pergunta, cs);
   if (rel) return rel;
+  const { tentarBloco3 } = await import("./juliaBloco3");
+  const b3 = await tentarBloco3(pergunta, cs);
+  if (b3) return b3 as RespostaJulia;
   const { tentarBloco2 } = await import("./juliaBloco2");
   const b2 = await tentarBloco2(pergunta, cs);
   if (b2) return b2 as RespostaJulia;
