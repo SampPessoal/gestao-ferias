@@ -100,9 +100,18 @@ async function cmdDependentes(texto: string, t: string, cs: Colab[]): Promise<R4
   if (p.erro) return null;
   const c = p.c!;
   const ds = await db.select().from(dependentes).where(eq(dependentes.colaboradorId, c.id));
+  const linhas: string[][] = ds.map((d) => [nomeBonito(d.nome), PARENT.find(([, v]) => v === d.parentesco)?.[2] ?? d.parentesco, br(d.dataNascimento), "Ficha" + (d.dependenteIR ? " · IR" : "")]);
+  // Dependentes nos planos (saúde e odonto)
+  try {
+    const { planosDoColaborador } = await import("./planosColaborador");
+    const p = await planosDoColaborador(c.id);
+    for (const [onde, plano] of [["Plano de saúde", p.saude], ["Odonto", p.odonto]] as const) {
+      for (const l of plano?.linhas ?? []) if (l.tipo === "D") linhas.push([nomeBonito(l.nome.replace(/\d+/g, " ").trim()), l.parentesco || "—", "—", `${onde} · nº ${l.numero}`]);
+    }
+  } catch { /* planos indisponíveis */ }
   return {
-    titulo: `Dependentes de ${nomeBonito(c.nome)} (ficha)`, texto: ds.length ? `${ds.length} dependente(s) no Registro de Empregado:` : "Nenhum dependente cadastrado na ficha.",
-    tabela: ds.length ? { colunas: ["Nome", "Parentesco", "Nascimento", "Dependente IR"], linhas: ds.map((d) => [nomeBonito(d.nome), PARENT.find(([, v]) => v === d.parentesco)?.[2] ?? d.parentesco, br(d.dataNascimento), d.dependenteIR ? "Sim" : "Não"]) } : undefined,
+    titulo: `Dependentes de ${nomeBonito(c.nome)}`, texto: linhas.length ? `${linhas.length} registro(s) — na ficha (Registro de Empregado) e nos planos:` : "Nenhum dependente na ficha nem nos planos.",
+    tabela: linhas.length ? { colunas: ["Nome", "Parentesco", "Nascimento", "Onde"], linhas } : undefined,
     sugestoes: [`Plano do ${nomeBonito(c.nome).split(" ")[0]} ${nomeBonito(c.nome).split(" ").slice(-1)[0]}`],
   };
 }
