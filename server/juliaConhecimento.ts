@@ -155,6 +155,8 @@ export function respostaPaginas(t: string): RespostaJulia | null {
 
 export function respostaRegras(t: string, cs: ColabRegra[]): RespostaJulia | null {
   if (!/\b(regras?|como e calculad|como calcula|como funciona)\b/.test(t)) return null;
+  // "como funciona a planilha / a página / a aba X" é sobre a página, não a regra
+  if (!/\bregras?\b/.test(t) && /\b(planilha|pagina|aba|tela|relacao|movimentacao|folha)\b/.test(t)) return null;
   if (/\bvt\b|vale transporte/.test(t)) return regrasVT(cs);
   if (/\bvr\b|vale refeicao/.test(t)) return regrasVR(cs);
   const r = REGRAS_TEXTO.find((x) => x.chaves.test(t));

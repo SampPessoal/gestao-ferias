@@ -75,6 +75,8 @@ describe("Júlia — conhecimento", () => {
   });
   it("explica páginas", () => {
     expect(respostaPaginas(normalizar("como funciona a planilha vr/vt"))!.titulo).toBe("Planilha VR/VT");
+    expect(respostaRegras(normalizar("como funciona a planilha vr/vt"), cs)).toBeNull();
+    expect(respostaRegras(normalizar("como funciona o vt"), cs)!.titulo).toMatch(/VT/);
     expect(respostaPaginas(normalizar("o que tem no sistema"))!.tabela!.linhas.length).toBe(22);
   });
 });
