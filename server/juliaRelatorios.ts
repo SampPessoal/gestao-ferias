@@ -43,7 +43,7 @@ export async function tentarRelatorio(pergunta: string, cs: Colab[]): Promise<Re
   }
 
   if (!/\b(relatorios?|exporta\w*|baix\w*|planilha (de|do|da|dos|das)|lista em excel|excel)\b/.test(t)) return null;
-  if (/\b(exames?|aso|atestados?|abonos?)\b/.test(t)) return null; // relatórios próprios no Bloco 1
+  if (/\b(exames?|aso|atestados?|abonos?|bonus|indicac\w*|auxilios?|movimenta\w*)\b/.test(t)) return null; // relatórios próprios nos Blocos 1 e 3
   const emp = filtroEmpresa(t, cs);
   const sufEmp = emp ? ` da ${emp}` : "";
   const daEmp = (c: Colab) => !emp || c.empresa === emp;
