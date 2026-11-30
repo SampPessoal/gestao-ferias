@@ -8,6 +8,7 @@ const L = [
 describe("Júlia — nomes", () => {
   it("aceita erro de digitação", () => {
     expect(palavraConfere("cleison", "cleilson")).toBe(true);
+    expect(palavraConfere("jeferson", "peterson")).toBe(false);
     expect(acharPorNome(["cleison", "santana"], L).map((c) => c.nome)).toEqual(["CLEILSON SANTANA GOMES"]);
   });
   it("primeiro + último nome", () => {
