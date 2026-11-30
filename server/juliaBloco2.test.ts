@@ -66,3 +66,15 @@ describe("lerDependente", () => {
     expect(lerDependente("incluir dependente joao pedro conjuge da ana carolina no odonto numero 1")).toEqual({ nomeDep: "JOAO PEDRO", titular: "ana carolina" });
   });
 });
+
+import { acharTitular } from "./juliaBloco2";
+describe("acharTitular", () => {
+  it("acha pelo CPF e pelo nome com números colados", () => {
+    const ben = [
+      { tipo: "T", colaboradorId: null, cpf: "98765432100", nome: "FULANO DE TAL" },
+      { tipo: "T", colaboradorId: null, cpf: null, nome: "WELLINGTON WANDERLEY DE MORAES131973550" },
+    ];
+    expect(acharTitular(ben, { id: 9, nome: "FULANO DE TAL", cpf: "987.654.321-00" } as any)?.nome).toBe("FULANO DE TAL");
+    expect(acharTitular(ben, { id: 1, nome: "WELLINGTON WANDERLEY DE MORAES", cpf: "" } as any)?.nome).toMatch(/^WELLINGTON/);
+  });
+});
