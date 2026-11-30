@@ -4,7 +4,13 @@ import { lerDocumentoFerias } from "@/lib/lerDocumento";
 import { trpc } from "@/lib/trpc";
 import { useSystemAuth } from "@/hooks/useSystemAuth";
 
+type Acao = {
+  tipo: "vr" | "vt" | "desconto" | "folga" | "seguroIncluir" | "seguroTirar"; titulo: string; colunas: string[];
+  itens: { id: number; nome: string; cols: string[]; dados: Record<string, string | number | null> }[];
+  foraDoAlcance?: string[];
+};
 type Resposta = {
+  acao?: Acao;
   texto: string; titulo?: string;
   linhas?: { rotulo: string; valor: string }[];
   tabela?: { colunas: string[]; linhas: string[][] };
@@ -18,7 +24,7 @@ type ItemFerias = {
 };
 type Mensagem =
   | { de: "eu"; texto: string }
-  | { de: "julia"; r: Resposta }
+  | { de: "julia"; r: Resposta; estado?: "aguardando" | "executando" | "feito" | "cancelado"; resultado?: string }
   | { de: "previa"; arquivo: string; itens: ItemFerias[]; estado: "aguardando" | "lancando" | "feito" | "cancelado"; resultado?: string };
 
 const brData = (s?: string) => (s ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : "—");
@@ -81,7 +87,7 @@ function PreviaFerias({ m, onConfirmar, onCancelar }: { m: Extract<Mensagem, { d
 
 const BOAS_VINDAS: Resposta = {
   texto: "Oi! Eu sou a Júlia, assistente do sistema. Pergunte sobre um colaborador — nascimento, admissão, cargo, plano (com nº do beneficiário e dependentes), benefícios, férias ou folgas — ou peça listas como aniversariantes e férias do mês.\n\n📎 Você também pode anexar o Word ou Excel de férias: eu confiro tudo e só lanço depois do seu “Confirmar”.",
-  sugestoes: ["Data de nascimento do Igor Santos", "Plano do Wellington Wanderley", "Benefícios da Ana Carolina", "Aniversariantes de dezembro", "Quem está de férias em dezembro?"],
+  sugestoes: ["O que você sabe fazer?", "Confere o sistema", "Regras do VR", "Regras do VT", "Plano do Wellington Wanderley", "Aniversariantes de dezembro"],
 };
 
 function RespostaJulia({ r, onSugestao }: { r: Resposta; onSugestao: (s: string) => void }) {
@@ -125,6 +131,32 @@ function RespostaJulia({ r, onSugestao }: { r: Resposta; onSugestao: (s: string)
   );
 }
 
+/** Prévia de uma alteração pedida à Júlia: só grava no Confirmar. */
+function AcaoPrevia({ a, estado, resultado, onConfirmar, onCancelar }: { a: Acao; estado?: string; resultado?: string; onConfirmar: () => void; onCancelar: () => void }) {
+  return (
+    <div className="space-y-2 pt-1">
+      <div className="max-h-64 overflow-auto rounded-md border bg-background">
+        <table className="w-full text-xs">
+          <thead className="sticky top-0 bg-muted"><tr>{a.colunas.map((c) => <th key={c} className="px-2 py-1.5 text-left font-semibold whitespace-nowrap">{c}</th>)}</tr></thead>
+          <tbody>{a.itens.map((i) => <tr key={i.id} className="border-t">{i.cols.map((v, j) => <td key={j} className="px-2 py-1 whitespace-nowrap">{v}</td>)}</tr>)}</tbody>
+        </table>
+      </div>
+      {a.foraDoAlcance && a.foraDoAlcance.length > 0 && (
+        <details className="text-[11px] text-muted-foreground"><summary className="cursor-pointer">Fora da alteração ({a.foraDoAlcance.length})</summary><p className="mt-1">{a.foraDoAlcance.join(" · ")}</p></details>
+      )}
+      {(!estado || estado === "aguardando") && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={onConfirmar} className="rounded-md px-3 py-1.5 text-xs font-semibold text-white" style={{ background: "oklch(0.48 0.20 252)" }}>Confirmar ({a.itens.length})</button>
+          <button type="button" onClick={onCancelar} className="rounded-md border px-3 py-1.5 text-xs">Cancelar</button>
+        </div>
+      )}
+      {estado === "executando" && <p className="text-xs text-muted-foreground">Gravando…</p>}
+      {estado === "cancelado" && <p className="text-xs text-muted-foreground">Cancelado. Nada foi gravado.</p>}
+      {estado === "feito" && <p className="text-xs font-medium text-emerald-700">{resultado}</p>}
+    </div>
+  );
+}
+
 /** Júlia — assistente do próprio sistema (sem IA externa). Só para administradores. */
 export function JuliaChat() {
   const { isAdmin } = useSystemAuth() as { isAdmin?: boolean };
@@ -138,6 +170,22 @@ export function JuliaChat() {
   const utils = trpc.useUtils();
   const analisar = trpc.juliaFerias.analisar.useMutation();
   const lancar = trpc.juliaFerias.lancar.useMutation();
+  const executar = trpc.juliaAcao.executar.useMutation();
+  const marcar = (idx: number, mud: Partial<{ estado: "aguardando" | "executando" | "feito" | "cancelado"; resultado: string }>) =>
+    setMsgs((ms) => ms.map((x, k) => (k === idx && x.de === "julia" ? { ...x, ...mud } : x)));
+  const confirmarAcao = async (idx: number) => {
+    const m = msgs[idx];
+    if (!m || m.de !== "julia" || !m.r.acao) return;
+    marcar(idx, { estado: "executando" });
+    try {
+      const r = await executar.mutateAsync({ tipo: m.r.acao.tipo, itens: m.r.acao.itens.map((i) => ({ id: i.id, dados: i.dados })) });
+      utils.invalidate();
+      marcar(idx, { estado: "feito", resultado: `✓ Feito: ${r.ok} alteração(ões) gravada(s)${r.erros.length ? ` · ${r.erros.length} com erro` : ""}.` });
+    } catch (e) {
+      marcar(idx, { estado: "aguardando" });
+      setMsgs((ms) => [...ms, { de: "julia", r: { texto: `Não consegui gravar: ${e instanceof Error ? e.message : "erro"}` } }]);
+    }
+  };
   const perguntar = trpc.julia.useMutation({
     onSuccess: (r) => setMsgs((m) => [...m, { de: "julia", r: r as Resposta }]),
     onError: (e) => setMsgs((m) => [...m, { de: "julia", r: { texto: `Não consegui responder: ${e.message}` } }]),
@@ -218,6 +266,8 @@ export function JuliaChat() {
             ) : (
               <div key={i} className="max-w-[95%] rounded-2xl rounded-bl-sm border bg-card px-3 py-2.5 text-foreground/90">
                 <RespostaJulia r={m.r} onSugestao={enviar} />
+                {m.r.acao && <AcaoPrevia a={m.r.acao} estado={m.estado} resultado={m.resultado}
+                  onConfirmar={() => void confirmarAcao(i)} onCancelar={() => marcar(i, { estado: "cancelado" })} />}
               </div>
             ))}
             {perguntar.isPending && <div className="w-fit rounded-2xl border bg-card px-3 py-2 text-muted-foreground">Júlia está procurando…</div>}
