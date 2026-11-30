@@ -11,6 +11,7 @@ import { planosDoColaborador } from "./planosColaborador";
 
 export type LinhaJulia = { rotulo: string; valor: string };
 export type RespostaJulia = {
+  acao?: { tipo: string; titulo: string; colunas: string[]; itens: { id: number; nome: string; cols: string[]; dados: Record<string, string | number | null> }[]; foraDoAlcance?: string[] };
   texto: string;
   titulo?: string;
   linhas?: LinhaJulia[];
@@ -76,7 +77,7 @@ const iso = (d: unknown): string | null => {
 const br = (d: unknown) => { const s = iso(d); return s ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : "—"; };
 const reais = (n: number | null | undefined) => (n == null || !isFinite(n) ? "—" : n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }));
 const num = (v: unknown) => { if (v == null || v === "") return null; const n = Number(String(v).replace(/\./g, (m, o, s) => (String(s).includes(",") ? "" : ".")).replace(",", ".")); return isFinite(n) ? n : null; };
-const nomeBonito = (n: string) => n.toLowerCase().replace(/(^|\s)\S/g, (l) => l.toUpperCase()).replace(/\s(De|Da|Do|Dos|Das|E)\s/g, (m) => m.toLowerCase());
+export const nomeBonito = (n: string) => n.toLowerCase().replace(/(^|\s)\S/g, (l) => l.toUpperCase()).replace(/\s(De|Da|Do|Dos|Das|E)\s/g, (m) => m.toLowerCase());
 function idadeEm(nasc: string | null, ref = new Date()): number | null {
   if (!nasc) return null;
   const [y, m, d] = nasc.split("-").map(Number);
@@ -105,14 +106,14 @@ const AJUDA: string[] = [
   "Quem está de férias em dezembro?",
 ];
 
-type Colab = {
+export type Colab = {
   id: number; nome: string; status: string; cpf: string | null; cargo: string | null; admissao: unknown; dataNascimento: unknown;
   periodoAquisitivo: unknown; vencimento: unknown; dataLimite: unknown; saldo: number | null; diasDireito: number | null;
   temSeguroVida: boolean | null; valorSeguroVida: string | null; valorVR: string | null; valorVT: string | null; auxilioVeiculo: string | null;
   celular: string | null; emailCorporativo: string | null; empresa: string | null; setor: string | null; seguroEmpresa: string | null;
 };
 
-async function carregarColaboradores(): Promise<Colab[]> {
+export async function carregarColaboradores(): Promise<Colab[]> {
   const db = await getDb();
   if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Banco indisponível" });
   return (await db.select({
@@ -144,7 +145,7 @@ export function acharPorNome<T extends { nome: string; status: string }>(palavra
   return (ativos.length ? ativos : top).map((p) => p.c);
 }
 
-function mesNaPergunta(t: string): number | null {
+export function mesNaPergunta(t: string): number | null {
   // "marco" só é março quando vier como "de/em março" (senão pode ser o nome Marco)
   const m = MESES.findIndex((nome) => new RegExp(nome === "marco" ? `\\b(de|em|mes de) marco\\b` : `\\b${nome}\\b`).test(t));
   if (m >= 0) return m + 1;
@@ -274,6 +275,17 @@ export async function responderJulia(pergunta: string): Promise<RespostaJulia> {
   const tem = (re: RegExp) => re.test(t);
   const cs = await carregarColaboradores();
   const mes = mesNaPergunta(t);
+
+  // Ajuda, conferência, comandos (com prévia), regras e páginas
+  const { textoAjuda, respostaPaginas, respostaRegras } = await import("./juliaConhecimento");
+  if (/\b(o que (voce|vc) (sabe|faz|pode)|ajuda|comandos|como (te )?uso)\b/.test(t)) return textoAjuda();
+  const { tentarComando } = await import("./juliaComandos");
+  const cmd = await tentarComando(pergunta, cs);
+  if (cmd) return cmd;
+  const regra = respostaRegras(t, cs as any);
+  if (regra) return regra;
+  const pag = respostaPaginas(t);
+  if (pag) return pag;
 
   // Listas (sem pessoa)
   if (tem(/\baniversariantes?\b|\baniversarios\b|quem faz aniversario/) && mes) return listaAniversariantes(mes, cs);

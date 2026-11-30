@@ -1,0 +1,162 @@
+// Júlia — conhecimento do sistema (páginas e regras). Textos fixos + dados ao vivo (VT por setor, VR padrão).
+import type { RespostaJulia } from "./julia";
+
+export const PAGINAS: { nome: string; caminho: string; secao: string; chaves: RegExp; texto: string }[] = [
+  { nome: "Dashboard", caminho: "/", secao: "Principal", chaves: /dashboard|inicio|painel/, texto: "Resumo geral: colaboradores ativos e inativos, férias urgentes (passaram ou estão perto da data limite da CLT), visão por empresa e alertas do mês." },
+  { nome: "Colaboradores", caminho: "/colaboradores", secao: "Principal", chaves: /colaboradores?|cadastro|ficha/, texto: "Cadastro de todos os colaboradores (Freire, Joanes, Solar e Sudoeste). Cada ficha tem dados pessoais, documentos, endereço, contrato, dependentes, benefícios (VR, VT, seguro, planos) e o Registro de Empregado. Inativar tira a pessoa das listas, do VR/VT do mês, do plano de saúde e do odontológico." },
+  { nome: "Férias", caminho: "/ferias", secao: "Principal", chaves: /^ferias$|controle de ferias|saldo de ferias/, texto: "Controle de férias de cada colaborador: período aquisitivo, vencimento, data limite, saldo e situação (em dia, atenção, crítico). O saldo é recalculado sozinho a cada lançamento." },
+  { nome: "Calendário", caminho: "/calendario", secao: "Principal", chaves: /calendario/, texto: "Calendário com férias, eventos e feriados do mês." },
+  { nome: "Relação de Férias", caminho: "/relacao-ferias", secao: "Relações", chaves: /relacao de ferias|lancar ferias|registrar ferias/, texto: "Lançamento e histórico de férias por mês (saída, retorno, dias, venda de 10 dias, período de referência). O retorno é o primeiro dia útil depois do fim, sem fins de semana e feriados nacionais, da Bahia e de Salvador. Também guarda o histórico de cancelamentos." },
+  { nome: "Relação de Abonos", caminho: "/relacao-abonos", secao: "Relações", chaves: /abonos?/, texto: "Registro de abonos (dias abonados) dos colaboradores por mês." },
+  { nome: "Relação de Atestados", caminho: "/relacao-atestados", secao: "Relações", chaves: /atestados?/, texto: "Registro de atestados médicos. Os dias de atestado descontam VR e VT na Planilha VR/VT do mês." },
+  { nome: "Relação de Aniversários", caminho: "/relacao-aniversarios", secao: "Relações", chaves: /aniversarios|aniversariantes/, texto: "Aniversariantes do mês em ordem de dia, com idade que completam. No dia do aniversário aparece um aviso no topo do sistema." },
+  { nome: "Relação de Folgas", caminho: "/relacao-folgas", secao: "Relações", chaves: /folgas?/, texto: "Controle de folgas (compensatória, normal ou outros com título, como prêmio). É só controle do RH: não desconta VR/VT." },
+  { nome: "Plano de Saúde", caminho: "/plano-saude", secao: "Saúde & Proteção", chaves: /plano de saude|amil|saude/, texto: "Beneficiários da AMIL (titulares e dependentes) por empresa, com nº do beneficiário, plano, valor, quanto a empresa paga e quanto o colaborador paga. Tem coparticipação, tabela de valores e simulador." },
+  { nome: "Plano Odontológico", caminho: "/plano-odontologico", secao: "Saúde & Proteção", chaves: /odonto|odontoprev/, texto: "Beneficiários da OdontoPrev por empresa, com nº, plano (Integral DOC ou Master), valor, empresa paga e colaborador paga." },
+  { nome: "Seguro de Vida", caminho: "/seguro-vida", secao: "Saúde & Proteção", chaves: /seguro/, texto: "Quem tem seguro de vida (Zurich), valor por empresa e a divisão entre empresa e colaborador." },
+  { nome: "Exames Periódicos", caminho: "/exames-periodicos", secao: "Saúde & Proteção", chaves: /exames?|aso|periodico/, texto: "Controle dos exames periódicos (ASO) e seus vencimentos." },
+  { nome: "Planilha VR/VT", caminho: "/planilha-vrvt", secao: "Benefícios", chaves: /planilha|planilha vr|planilha vt/, texto: "Cálculo mensal de VR e VT por quinzena, por setor. Dias a pagar = dias úteis da quinzena − ausências (férias, atestados e ausências manuais). Valor = dias × valor por dia do colaborador. A coluna de ausências pode ser editada (descontos manuais)." },
+  { nome: "Benefícios", caminho: "/relacao-beneficios", secao: "Benefícios", chaves: /relacao de beneficios|beneficios/, texto: "Relação dos valores de VR, VT, auxílios e forma de recebimento (Caju) de cada colaborador. É daqui que a Planilha VR/VT tira os valores por dia." },
+  { nome: "Folha do Mês", caminho: "/folha-mes", secao: "Financeiro", chaves: /folha/, texto: "Fechamento mensal por colaborador (valores e exceções do mês)." },
+  { nome: "Movimentação do Mês", caminho: "/movimentacao-mes", secao: "Financeiro", chaves: /movimentacao/, texto: "Inclusões e exclusões por competência: seguro de vida, auxílio notebook, plano de saúde, plano odontológico, vale-transporte, auxílio creche e bônus por indicação. Exporta Excel e PDF." },
+  { nome: "Auxílios & Bônus", caminho: "/auxilios-bonus", secao: "Financeiro", chaves: /auxilios?|bonus/, texto: "Painel dos auxílios ativos (notebook, creche) e bônus por indicação." },
+  { nome: "Setores", caminho: "/setores", secao: "Gestão", chaves: /setores?/, texto: "Cadastro de setores de cada empresa (ex.: Fábrica SSA, Fábrica FSA, Fábrica PA, Live)." },
+  { nome: "Relatórios", caminho: "/relatorio", secao: "Gestão", chaves: /relatorios?/, texto: "Relatórios em Excel: colaboradores, férias, histórico, atestados, abonos e outros." },
+  { nome: "Feriados", caminho: "/feriados", secao: "Gestão", chaves: /feriados?/, texto: "Feriados usados nos cálculos (nacionais, da Bahia e de Salvador)." },
+  { nome: "Cadastros", caminho: "/cadastros", secao: "Gestão", chaves: /cadastros|usuarios/, texto: "Usuários do sistema e permissões (administrador ou usuário)." },
+];
+
+export type ColabRegra = { status: string; cargo: string | null; setor: string | null; empresa: string | null; valorVR: string | null; valorVT: string | null };
+const n = (v: string | null) => (v == null || v === "" ? null : Number(v));
+const reais = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+/** Tipo de VR de uma pessoa: estagiário, mensal fixo ou CLT (diário). */
+export function tipoVR(c: { cargo: string | null; valorVR: string | null }): "estagiario" | "mensal" | "clt" | "sem" {
+  const v = n(c.valorVR);
+  if (!v) return "sem";
+  if (v > 100) return "mensal";
+  if (/estagi/i.test(c.cargo || "") || Math.abs(v - 26.59) < 0.005) return "estagiario";
+  return "clt";
+}
+
+/** Valor mais comum entre os números. */
+export function moda(valores: number[]): number | null {
+  const m = new Map<number, number>();
+  for (const v of valores) m.set(v, (m.get(v) ?? 0) + 1);
+  let melhor: number | null = null, q = 0;
+  m.forEach((c, v) => { if (c > q) { melhor = v; q = c; } });
+  return melhor;
+}
+
+export function regrasVR(cs: ColabRegra[]): RespostaJulia {
+  const at = cs.filter((c) => c.status === "ativo");
+  const clt = at.filter((c) => tipoVR(c) === "clt").map((c) => n(c.valorVR)!);
+  const est = at.filter((c) => tipoVR(c) === "estagiario");
+  const mens = at.filter((c) => tipoVR(c) === "mensal");
+  const sem = at.filter((c) => tipoVR(c) === "sem");
+  const padrao = moda(clt);
+  return {
+    titulo: "Regras do VR (vale-refeição)",
+    texto: "Como o VR funciona no sistema:",
+    linhas: [
+      { rotulo: "CLT", valor: `${padrao != null ? reais(padrao) : "—"} por dia útil (${clt.length} pessoas)` },
+      { rotulo: "Estagiário", valor: `${est.length ? reais(n(est[0].valorVR)!) : "R$ 26,59"} por dia (${est.length} pessoa(s))` },
+      { rotulo: "Valor mensal fixo", valor: mens.length ? mens.map((c) => `${reais(n(c.valorVR)!)}`).join(", ") + ` — ${mens.length} pessoa(s), valor do mês, não por dia` : "nenhum" },
+      { rotulo: "Sem VR", valor: `${sem.length} pessoa(s) ativa(s)` },
+      { rotulo: "Cálculo no mês", valor: "dias úteis − ausências (férias, atestados e descontos manuais) × valor por dia, por quinzena" },
+      { rotulo: "\"VR de todos\"", valor: "quer dizer os CLT; estagiários e valores mensais fixos ficam de fora" },
+    ],
+  };
+}
+
+export function regrasVT(cs: ColabRegra[]): RespostaJulia {
+  const at = cs.filter((c) => c.status === "ativo");
+  const porSetor = new Map<string, number[]>();
+  const fixos: number[] = [];
+  let sem = 0;
+  for (const c of at) {
+    const v = n(c.valorVT);
+    if (!v) { sem++; continue; }
+    if (v >= 100) { fixos.push(v); continue; }
+    const k = `${c.setor ?? "Sem setor"} (${c.empresa ?? ""})`;
+    porSetor.set(k, [...(porSetor.get(k) ?? []), v]);
+  }
+  const linhas = Array.from(porSetor.entries()).sort((a, b) => a[0].localeCompare(b[0])).map(([setor, vs]: [string, number[]]) => {
+    const cont = new Map<number, number>(); vs.forEach((v: number) => cont.set(v, (cont.get(v) ?? 0) + 1));
+    return [setor, Array.from(cont.entries()).sort((a, b) => b[1] - a[1]).map(([v, q]) => `${reais(v)} (${q})`).join(" · ")];
+  });
+  return {
+    titulo: "Regras do VT (vale-transporte)",
+    texto: `O VT é por dia e muda conforme o local/deslocamento de cada pessoa (Salvador tem um valor, o interior tem outros). ${fixos.length} pessoa(s) têm valor fixo mensal (R$ 400 ou R$ 1.000, auxílio veículo) e ${sem} não recebem VT. Valores por setor hoje:`,
+    tabela: { colunas: ["Setor", "Valor por dia (quantidade)"], linhas },
+  };
+}
+
+export const REGRAS_TEXTO: { chaves: RegExp; titulo: string; linhas: [string, string][] }[] = [
+  { chaves: /ferias|periodo|vencimento|data limite|antecip/, titulo: "Regras de férias", linhas: [
+    ["Período aquisitivo", "12 meses a partir da admissão; ao completar, ganha 30 dias de direito."],
+    ["Vencimento", "último dia do período aquisitivo."],
+    ["Data limite", "vencimento + 11 meses: até quando a pessoa precisa sair de férias."],
+    ["Saída antecipada", "pode sair até 1 mês antes do vencimento, perdendo 1 dia (venda de 10 ou fracionada) ou 2 dias (30 corridos)."],
+    ["Venda", "até 10 dias vendidos (\"VENDA 10\"); \"VENDA 100%\" é vender o período sem gozar."],
+    ["Retorno", "primeiro dia útil depois do fim, sem fim de semana e feriados nacionais, da Bahia e de Salvador."],
+    ["Saldo", "recalculado sozinho a cada lançamento; o período nunca volta para trás."],
+  ] },
+  { chaves: /plano de saude|amil|subsidio|saude/, titulo: "Regras do plano de saúde (AMIL)", linhas: [
+    ["Subsídio", "a empresa paga 70% do Prata QC do titular, da mesma empresa e faixa etária, limitado ao valor do plano."],
+    ["Dependente", "sem subsídio: o colaborador paga o valor inteiro."],
+    ["Faixa etária", "muda sozinha no dia do aniversário do beneficiário."],
+    ["Desligamento", "inativar o colaborador tira ele e os dependentes do plano."],
+  ] },
+  { chaves: /odonto|odontoprev/, titulo: "Regras do odontológico (OdontoPrev)", linhas: [
+    ["Planos", "Integral DOC R$ 13,90 e Master R$ 99,90 por pessoa."],
+    ["Titular", "a empresa paga R$ 6,95 (50% do Integral DOC); o colaborador paga o resto."],
+    ["Dependente", "sem subsídio."],
+  ] },
+  { chaves: /seguro/, titulo: "Regras do seguro de vida (Zurich)", linhas: [
+    ["Valor", "definido por empresa (Freire, Joanes, Solar e Sudoeste)."],
+    ["Divisão", "a empresa paga 50% (arredondado para baixo no centavo) e o colaborador o restante."],
+  ] },
+  { chaves: /folga/, titulo: "Regras das folgas", linhas: [
+    ["Tipos", "compensatória, normal ou outros (com título, ex.: prêmio)."],
+    ["VR/VT", "folga não desconta VR/VT; só atestado e ausências manuais descontam."],
+  ] },
+];
+
+export function textoAjuda(): RespostaJulia {
+  return {
+    titulo: "O que eu sei fazer",
+    texto: "Pergunte ou mande um comando — toda alteração passa por uma prévia e só é gravada quando você clicar em Confirmar.",
+    linhas: [
+      { rotulo: "Consultas", valor: "nascimento, admissão, cargo, setor, CPF, contato, plano (nº e dependentes), benefícios, férias e folgas de qualquer colaborador" },
+      { rotulo: "Listas", valor: "aniversariantes do mês, quem está de férias no mês" },
+      { rotulo: "Regras", valor: "\"regras do VR\", \"regras do VT\", \"regras de férias\", \"regras do plano de saúde\", \"regras do seguro\"" },
+      { rotulo: "Páginas", valor: "\"como funciona a Planilha VR/VT\", \"o que tem no sistema\"" },
+      { rotulo: "Alterar VR/VT", valor: "\"alterar VR de todos para 42,50\", \"alterar VR da Sudoeste para 42,50\", \"alterar VT do Igor para 11,80\", \"alterar VT de quem recebe 11,80 para 12,00\"" },
+      { rotulo: "Descontos", valor: "\"descontar 5 dias do Igor em dezembro\" (Planilha VR/VT)" },
+      { rotulo: "Folgas", valor: "\"registrar folga compensatória do Igor dia 05/12\"" },
+      { rotulo: "Seguro", valor: "\"incluir a Lorena no seguro\", \"tirar o Fulano do seguro\"" },
+      { rotulo: "Conferência", valor: "\"confere o sistema\" — aponto o que estiver fora de ordem" },
+      { rotulo: "Documentos", valor: "📎 Word ou Excel de férias: confiro e lanço após o Confirmar" },
+    ],
+  };
+}
+
+export function respostaPaginas(t: string): RespostaJulia | null {
+  if (/\b(o que tem|quais (as )?paginas|quais (as )?abas|como (e|funciona) o sistema|mapa do sistema|me (mostra|explica) o sistema)\b/.test(t)) {
+    return { titulo: "Mapa do sistema", texto: "Páginas do menu, por seção:", tabela: { colunas: ["Seção", "Página", "Para que serve"], linhas: PAGINAS.map((p) => [p.secao, p.nome, p.texto]) } };
+  }
+  if (/\b(como funciona|o que e|o que faz|para que serve|explica|explique)\b/.test(t)) {
+    const p = PAGINAS.find((x) => x.chaves.test(t));
+    if (p) return { titulo: p.nome, texto: p.texto, linhas: [{ rotulo: "Onde fica", valor: `menu ${p.secao} › ${p.nome}` }] };
+  }
+  return null;
+}
+
+export function respostaRegras(t: string, cs: ColabRegra[]): RespostaJulia | null {
+  if (!/\b(regras?|como e calculad|como calcula|como funciona)\b/.test(t)) return null;
+  if (/\bvt\b|vale transporte/.test(t)) return regrasVT(cs);
+  if (/\bvr\b|vale refeicao/.test(t)) return regrasVR(cs);
+  const r = REGRAS_TEXTO.find((x) => x.chaves.test(t));
+  return r ? { titulo: r.titulo, texto: "", linhas: r.linhas.map(([rotulo, valor]) => ({ rotulo, valor })) } : null;
+}
