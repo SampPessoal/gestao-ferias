@@ -46,3 +46,10 @@ describe("Júlia — relatórios e ficha", () => {
     expect(respostaRegras(normalizar("qual a diferença entre ativo e desligado?"), cs)!.titulo).toBe("Ativos e desligados");
   });
 });
+
+import { metadeEmpresa } from "../shared/seguroVida";
+describe("seguro: metade da empresa sem erro de centavo", () => {
+  it("10,12 → 5,06; 8,27 → 4,13; 6,33 → 3,16; 6,14 → 3,07", () => {
+    expect([10.12, 8.27, 6.33, 6.14].map(metadeEmpresa)).toEqual([5.06, 4.13, 3.16, 3.07]);
+  });
+});

@@ -1,4 +1,5 @@
 // Júlia — relatórios em Excel e ficha do colaborador, baixados na hora (não alteram nada).
+import { metadeEmpresa } from "../shared/seguroVida";
 import { and, eq, gte, lte } from "drizzle-orm";
 import { folgas, historicoFerias, planoOdontologico, planoSaude } from "../drizzle/schema";
 import { getDb } from "./db";
@@ -90,7 +91,7 @@ export async function tentarRelatorio(pergunta: string, cs: Colab[]): Promise<Re
     const l = ativos.filter((c) => c.temSeguroVida);
     return pronto({ arquivo: arq(["Seguro_de_vida", emp ?? ""]), titulo: `Seguro de vida${sufEmp}`,
       colunas: ["Colaborador", "Empresa", "Setor", "Valor", "Empresa paga", "Colaborador paga"],
-      linhas: l.map((c) => { const v = num(c.valorSeguroVida) ?? num(c.seguroEmpresa); const e = v != null ? Math.floor(v * 50) / 100 : null; return [nomeBonito(c.nome), c.empresa, c.setor, v, e, v != null && e != null ? Math.round((v - e) * 100) / 100 : null]; }) });
+      linhas: l.map((c) => { const v = num(c.valorSeguroVida) ?? num(c.seguroEmpresa); const e = v != null ? metadeEmpresa(v) : null; return [nomeBonito(c.nome), c.empresa, c.setor, v, e, v != null && e != null ? Math.round((v - e) * 100) / 100 : null]; }) });
   }
   if (/\bodonto|\bodontoprev\b/.test(t)) {
     const l = await db.select().from(planoOdontologico).where(eq(planoOdontologico.ativo, true));

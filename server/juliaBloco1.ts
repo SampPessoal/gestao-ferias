@@ -1,5 +1,6 @@
 // Júlia — Bloco 1: editar colaborador, inativar/reativar, férias por comando e cancelamento,
 // atestados, abonos, exames periódicos e totais do mês. Alterações sempre com prévia + Confirmar.
+import { metadeEmpresa } from "../shared/seguroVida";
 import { and, eq, gte, lte } from "drizzle-orm";
 import { abonos, atestados, empresas, historicoFerias, planoOdontologico, setores } from "../drizzle/schema";
 import {
@@ -268,7 +269,7 @@ async function cmdTotais(t: string, cs: Colab[]): Promise<RespostaB1 | null> {
   }
   if (quer(/\bseguro\b/)) {
     let tot = 0, emp = 0;
-    for (const c of ativos) if (c.temSeguroVida) { const v = Number(String(c.valorSeguroVida ?? c.seguroEmpresa ?? "0").replace(",", ".")); tot += v; emp += Math.floor(v * 50) / 100; }
+    for (const c of ativos) if (c.temSeguroVida) { const v = Number(String(c.valorSeguroVida ?? c.seguroEmpresa ?? "0").replace(",", ".")); tot += v; emp += metadeEmpresa(v); }
     linhas.push({ rotulo: "Seguro de vida (mês)", valor: `${reais(tot)} — empresa ${reais(emp)} · colaboradores ${reais(tot - emp)}` });
   }
   if (quer(/\bodonto/)) {

@@ -1,6 +1,7 @@
 // Júlia — assistente do próprio sistema (sem IA externa, nenhum dado sai do servidor).
 // Entende perguntas por palavras-chave + nome do colaborador (tolerante a erros de digitação)
 // e responde com os dados do banco.
+import { metadeEmpresa } from "../shared/seguroVida";
 import { TRPCError } from "@trpc/server";
 import { and, eq, gte, lte, sql } from "drizzle-orm";
 import { z } from "zod/v4";
@@ -188,7 +189,7 @@ async function respostaBeneficios(c: Colab): Promise<RespostaJulia> {
   const linhas: LinhaJulia[] = [
     { rotulo: "Plano de saúde", valor: p.saude ? `${p.saude.plano} · nº ${p.saude.linhas[0]?.numero} · ${p.saude.linhas.length - 1} dependente(s) · colaborador paga ${reais(p.saude.total.colaboradorPaga)}` : "não possui" },
     { rotulo: "Plano odontológico", valor: p.odonto ? `${p.odonto.plano} · nº ${p.odonto.linhas[0]?.numero} · ${p.odonto.linhas.length - 1} dependente(s) · colaborador paga ${reais(p.odonto.total.colaboradorPaga)}` : "não possui" },
-    { rotulo: "Seguro de vida", valor: c.temSeguroVida ? `sim · ${reais(seg)} (empresa ${reais(seg != null ? Math.floor(seg * 50) / 100 : null)} · colaborador ${reais(seg != null ? seg - Math.floor(seg * 50) / 100 : null)})` : "não possui" },
+    { rotulo: "Seguro de vida", valor: c.temSeguroVida ? `sim · ${reais(seg)} (empresa ${reais(seg != null ? metadeEmpresa(seg) : null)} · colaborador ${reais(seg != null ? seg - metadeEmpresa(seg) : null)})` : "não possui" },
     { rotulo: "Vale-refeição", valor: vr ? `${reais(vr)} ${vr > 100 ? "por mês" : "por dia"}` : "não possui" },
     { rotulo: "Vale-transporte", valor: vt ? (vt >= 100 ? `${reais(vt)} (valor fixo)` : `${reais(vt)} por dia`) : "não possui" },
   ];
