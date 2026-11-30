@@ -363,6 +363,10 @@ export const juliaProcedure = protectedProcedure
   .input(z.object({ pergunta: z.string().max(500) }))
   .mutation(async ({ input, ctx }) => {
     const role = (ctx as any).systemUser?.role ?? ((ctx as any).user?.role === "admin" ? "admin" : "usuario");
-    if (role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "A Júlia está disponível só para administradores." });
-    return responderJulia(input.pergunta, ctx);
+    if (role === "admin") return responderJulia(input.pergunta, ctx);
+    // Usuários: só consultas, relatórios e explicações (sem alterações, sem CPF)
+    const { bloqueadoParaUsuario, paraUsuario } = await import("./juliaUsuario");
+    const bloqueio = bloqueadoParaUsuario(input.pergunta);
+    if (bloqueio) return bloqueio;
+    return paraUsuario(await responderJulia(input.pergunta, ctx), input.pergunta);
   });
