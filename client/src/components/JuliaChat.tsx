@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Bot, Send, X, Sparkles } from "lucide-react";
+import { Bot, Send, X, Sparkles, Paperclip, CheckCircle2, AlertTriangle, XCircle, SkipForward } from "lucide-react";
+import { lerDocumentoFerias } from "@/lib/lerDocumento";
 import { trpc } from "@/lib/trpc";
 import { useSystemAuth } from "@/hooks/useSystemAuth";
 
@@ -9,10 +10,77 @@ type Resposta = {
   tabela?: { colunas: string[]; linhas: string[][] };
   sugestoes?: string[];
 };
-type Mensagem = { de: "eu"; texto: string } | { de: "julia"; r: Resposta };
+type ItemFerias = {
+  linha: string; status: "ok" | "aviso" | "ja_lancado" | "erro"; mensagens: string[];
+  colaboradorId?: number; nome?: string; empresa?: string; empresaId?: number | null; setorId?: number | null;
+  dataSaida?: string; dataFim?: string; dataRetorno?: string; diasGozados?: number;
+  venda10?: "SIM" | "NAO"; diasVendidos?: number; periodoRef?: string;
+};
+type Mensagem =
+  | { de: "eu"; texto: string }
+  | { de: "julia"; r: Resposta }
+  | { de: "previa"; arquivo: string; itens: ItemFerias[]; estado: "aguardando" | "lancando" | "feito" | "cancelado"; resultado?: string };
+
+const brData = (s?: string) => (s ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : "—");
+const ICONE = {
+  ok: <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" aria-label="ok" />,
+  aviso: <AlertTriangle className="h-3.5 w-3.5 text-amber-600" aria-label="atenção" />,
+  ja_lancado: <SkipForward className="h-3.5 w-3.5 text-muted-foreground" aria-label="já lançado" />,
+  erro: <XCircle className="h-3.5 w-3.5 text-red-600" aria-label="não será lançado" />,
+};
+
+/** Prévia das férias lidas do documento: só lança o que estiver ok/atenção, depois do Confirmar. */
+function PreviaFerias({ m, onConfirmar, onCancelar }: { m: Extract<Mensagem, { de: "previa" }>; onConfirmar: () => void; onCancelar: () => void }) {
+  const lancaveis = m.itens.filter((i) => i.status === "ok" || i.status === "aviso");
+  const cont = (s: ItemFerias["status"]) => m.itens.filter((i) => i.status === s).length;
+  return (
+    <div className="space-y-2">
+      <p className="font-semibold text-foreground">Li o documento “{m.arquivo}”: {m.itens.length} férias</p>
+      <p className="text-xs text-muted-foreground">
+        {cont("ok")} ok · {cont("aviso")} com atenção · {cont("ja_lancado")} já lançadas · {cont("erro")} não serão lançadas
+      </p>
+      <div className="max-h-72 overflow-auto rounded-md border bg-background">
+        <table className="w-full text-xs">
+          <thead className="sticky top-0 bg-muted">
+            <tr><th className="px-2 py-1.5" /><th className="px-2 py-1.5 text-left">Colaborador</th><th className="px-2 py-1.5 text-left">Saída</th><th className="px-2 py-1.5 text-left">Retorno</th><th className="px-2 py-1.5 text-left">Dias</th></tr>
+          </thead>
+          <tbody>
+            {m.itens.map((i, k) => (
+              <tr key={k} className="border-t align-top">
+                <td className="px-2 py-1">{ICONE[i.status]}</td>
+                <td className="px-2 py-1">
+                  <span className="font-medium">{i.nome ?? i.linha.split(/[–—-]/)[0]}</span>
+                  {i.empresa && <span className="text-muted-foreground"> · {i.empresa}</span>}
+                  {i.mensagens.map((t, j) => <span key={j} className={`block ${i.status === "erro" ? "text-red-700" : i.status === "aviso" ? "text-amber-700" : "text-muted-foreground"}`}>{t}</span>)}
+                </td>
+                <td className="px-2 py-1 whitespace-nowrap">{brData(i.dataSaida)}</td>
+                <td className="px-2 py-1 whitespace-nowrap">{i.diasGozados === 0 ? "—" : brData(i.dataRetorno)}</td>
+                <td className="px-2 py-1 whitespace-nowrap">{i.diasGozados === 0 ? `vende ${i.diasVendidos}` : `${i.diasGozados ?? "—"}${i.diasVendidos ? ` + venda ${i.diasVendidos}` : ""}`}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {m.estado === "aguardando" && (
+        lancaveis.length ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" onClick={onConfirmar} className="rounded-md px-3 py-1.5 text-xs font-semibold text-white" style={{ background: "oklch(0.48 0.20 252)" }}>
+              Confirmar lançamento ({lancaveis.length})
+            </button>
+            <button type="button" onClick={onCancelar} className="rounded-md border px-3 py-1.5 text-xs">Cancelar</button>
+            <span className="text-[11px] text-muted-foreground">Nada foi gravado ainda.</span>
+          </div>
+        ) : <p className="text-xs text-muted-foreground">Não há férias novas para lançar.</p>
+      )}
+      {m.estado === "lancando" && <p className="text-xs text-muted-foreground">Lançando…</p>}
+      {m.estado === "cancelado" && <p className="text-xs text-muted-foreground">Cancelado. Nada foi gravado.</p>}
+      {m.estado === "feito" && <p className="text-xs font-medium text-emerald-700">{m.resultado}</p>}
+    </div>
+  );
+}
 
 const BOAS_VINDAS: Resposta = {
-  texto: "Oi! Eu sou a Júlia, assistente do sistema. Pergunte sobre um colaborador — nascimento, admissão, cargo, plano (com nº do beneficiário e dependentes), benefícios, férias ou folgas — ou peça listas como aniversariantes e férias do mês.",
+  texto: "Oi! Eu sou a Júlia, assistente do sistema. Pergunte sobre um colaborador — nascimento, admissão, cargo, plano (com nº do beneficiário e dependentes), benefícios, férias ou folgas — ou peça listas como aniversariantes e férias do mês.\n\n📎 Você também pode anexar o Word ou Excel de férias: eu confiro tudo e só lanço depois do seu “Confirmar”.",
   sugestoes: ["Data de nascimento do Igor Santos", "Plano do Wellington Wanderley", "Benefícios da Ana Carolina", "Aniversariantes de dezembro", "Quem está de férias em dezembro?"],
 };
 
@@ -65,13 +133,51 @@ export function JuliaChat() {
   const [msgs, setMsgs] = useState<Mensagem[]>([{ de: "julia", r: BOAS_VINDAS }]);
   const fimRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const arquivoRef = useRef<HTMLInputElement>(null);
+  const [lendo, setLendo] = useState(false);
+  const utils = trpc.useUtils();
+  const analisar = trpc.juliaFerias.analisar.useMutation();
+  const lancar = trpc.juliaFerias.lancar.useMutation();
   const perguntar = trpc.julia.useMutation({
     onSuccess: (r) => setMsgs((m) => [...m, { de: "julia", r: r as Resposta }]),
     onError: (e) => setMsgs((m) => [...m, { de: "julia", r: { texto: `Não consegui responder: ${e.message}` } }]),
   });
-  useEffect(() => { fimRef.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs, perguntar.isPending]);
+  useEffect(() => { fimRef.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs, perguntar.isPending, lendo]);
   useEffect(() => { if (aberto) setTimeout(() => inputRef.current?.focus(), 50); }, [aberto]);
   if (!isAdmin) return null;
+
+  const anexar = async (arq: File) => {
+    setMsgs((m) => [...m, { de: "eu", texto: `📎 ${arq.name}` }]);
+    setLendo(true);
+    try {
+      const texto = await lerDocumentoFerias(arq);
+      const itens = (await analisar.mutateAsync({ texto })) as ItemFerias[];
+      if (!itens.length) setMsgs((m) => [...m, { de: "julia", r: { texto: "Não encontrei férias nesse documento. O modelo esperado é: NOME – dd/mm/aaaa a dd/mm/aaaa | N dias | observação (com “EMPRESA: X” separando as empresas). No Excel, colunas Nome, Saída, Fim/Dias e Observação." } }]);
+      else setMsgs((m) => [...m, { de: "previa", arquivo: arq.name, itens, estado: "aguardando" }]);
+    } catch (e) {
+      setMsgs((m) => [...m, { de: "julia", r: { texto: e instanceof Error ? e.message : "Não consegui ler o documento." } }]);
+    } finally { setLendo(false); }
+  };
+
+  const confirmar = async (idx: number) => {
+    const m = msgs[idx];
+    if (!m || m.de !== "previa") return;
+    const itens = m.itens.filter((i) => (i.status === "ok" || i.status === "aviso") && i.colaboradorId && i.dataSaida && i.dataFim && i.dataRetorno);
+    setMsgs((ms) => ms.map((x, k) => (k === idx && x.de === "previa" ? { ...x, estado: "lancando" } : x)));
+    try {
+      const r = await lancar.mutateAsync({ itens: itens.map((i) => ({
+        colaboradorId: i.colaboradorId!, empresaId: i.empresaId ?? null, setorId: i.setorId ?? null,
+        dataSaida: i.dataSaida!, dataFim: i.dataFim!, dataRetorno: i.dataRetorno!, diasGozados: i.diasGozados ?? 0,
+        venda10: i.venda10 ?? "NAO", diasVendidos: i.diasVendidos ?? 0, periodoRef: i.periodoRef,
+      })) });
+      const ok = r.filter((x) => x.ok).length, falhas = r.filter((x) => !x.ok);
+      utils.invalidate();
+      setMsgs((ms) => ms.map((x, k) => (k === idx && x.de === "previa" ? { ...x, estado: "feito", resultado: `✓ ${ok} férias lançadas${falhas.length ? ` · ${falhas.length} não lançadas (${falhas.map((f) => f.mensagem).join("; ")})` : ""}. Os saldos já foram recalculados.` } : x)));
+    } catch (e) {
+      setMsgs((ms) => ms.map((x, k) => (k === idx && x.de === "previa" ? { ...x, estado: "aguardando" } : x)));
+      setMsgs((ms) => [...ms, { de: "julia", r: { texto: `Não consegui lançar: ${e instanceof Error ? e.message : "erro"}` } }]);
+    }
+  };
 
   const enviar = (p?: string) => {
     const q = (p ?? texto).trim();
@@ -92,7 +198,7 @@ export function JuliaChat() {
       )}
       {aberto && (
         <section role="dialog" aria-label="Júlia, assistente do sistema"
-          className="fixed bottom-4 right-4 z-50 flex h-[min(620px,calc(100vh-2rem))] w-[min(440px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border bg-card shadow-2xl">
+          className="fixed bottom-4 right-4 z-[60] flex h-[min(640px,calc(100dvh-6rem))] w-[min(480px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border bg-card shadow-2xl">
           <header className="flex items-center gap-3 px-4 py-3 text-white" style={{ background: "linear-gradient(135deg, oklch(0.14 0.07 254), oklch(0.22 0.08 270))" }}>
             <div className="flex h-9 w-9 items-center justify-center rounded-full" style={{ background: "oklch(0.48 0.20 252)" }}><Bot className="h-5 w-5" /></div>
             <div className="flex-1">
@@ -104,15 +210,27 @@ export function JuliaChat() {
           <div className="flex-1 space-y-3 overflow-y-auto bg-muted/30 p-3 text-sm">
             {msgs.map((m, i) => m.de === "eu" ? (
               <div key={i} className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm px-3 py-2 text-white" style={{ background: "oklch(0.48 0.20 252)" }}>{m.texto}</div>
+            ) : m.de === "previa" ? (
+              <div key={i} className="max-w-full rounded-2xl rounded-bl-sm border bg-card px-3 py-2.5 text-foreground/90">
+                <PreviaFerias m={m} onConfirmar={() => void confirmar(i)}
+                  onCancelar={() => setMsgs((ms) => ms.map((x, k) => (k === i && x.de === "previa" ? { ...x, estado: "cancelado" } : x)))} />
+              </div>
             ) : (
               <div key={i} className="max-w-[95%] rounded-2xl rounded-bl-sm border bg-card px-3 py-2.5 text-foreground/90">
                 <RespostaJulia r={m.r} onSugestao={enviar} />
               </div>
             ))}
             {perguntar.isPending && <div className="w-fit rounded-2xl border bg-card px-3 py-2 text-muted-foreground">Júlia está procurando…</div>}
+            {lendo && <div className="w-fit rounded-2xl border bg-card px-3 py-2 text-muted-foreground">Júlia está lendo o documento e conferindo cada férias…</div>}
             <div ref={fimRef} />
           </div>
           <form className="flex items-center gap-2 border-t p-2" onSubmit={(e) => { e.preventDefault(); enviar(); }}>
+            <input ref={arquivoRef} type="file" accept=".docx,.xlsx,.xls,.csv,.doc" className="hidden"
+              onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void anexar(f); }} />
+            <button type="button" onClick={() => arquivoRef.current?.click()} disabled={lendo} aria-label="Anexar documento de férias (Word ou Excel)"
+              title="Anexar Word ou Excel de férias" className="flex h-9 w-9 items-center justify-center rounded-full border text-muted-foreground hover:bg-muted disabled:opacity-40">
+              <Paperclip className="h-4 w-4" />
+            </button>
             <input ref={inputRef} value={texto} onChange={(e) => setTexto(e.target.value)} maxLength={500}
               placeholder="Pergunte algo… ex.: plano do Igor Santos" aria-label="Pergunta para a Júlia"
               className="flex-1 rounded-full border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/30" />
