@@ -39,7 +39,7 @@ function distancia(a: string, b: string): number {
 export function palavraConfere(q: string, n: string): boolean {
   if (q === n) return true;
   if (q.length >= 4 && n.startsWith(q)) return true;
-  if (q.length < 4) return false;
+  if (q.length < 4 || q[0] !== n[0]) return false; // erro de digitação só depois da 1ª letra
   return distancia(q, n) <= (q.length >= 8 ? 2 : 1);
 }
 
