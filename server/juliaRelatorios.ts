@@ -14,8 +14,15 @@ const hojeIso = () => new Date().toISOString().slice(0, 10);
 const arq = (partes: string[]) => `${partes.filter(Boolean).join("_").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9_-]+/g, "_")}_${hojeIso()}.xlsx`;
 const anoDoMes = (mes: number) => { const h = new Date(); return mes < h.getMonth() + 1 - 6 ? h.getFullYear() + 1 : h.getFullYear(); };
 
+const PREVIA = 25;
 function pronto(p: PlanilhaJulia, extra = ""): RespostaJulia {
-  return { titulo: p.titulo, texto: `${p.linhas.length ? `📥 Baixei o Excel “${p.arquivo}” com ${p.linhas.length} linha(s).` : "Não há dados para esse relatório — gerei o arquivo vazio."}${extra}`, planilha: p };
+  const fmt = (v: string | number | null) => (v == null ? "" : typeof v === "number" && !Number.isInteger(v) ? v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : String(v));
+  return {
+    titulo: p.titulo,
+    texto: `${p.linhas.length ? `📥 Baixei o Excel “${p.arquivo}” com ${p.linhas.length} linha(s).${p.linhas.length > PREVIA ? ` Abaixo, as primeiras ${PREVIA}.` : ""}` : "Não há dados para esse relatório — gerei o arquivo vazio."}${extra}`,
+    planilha: p,
+    tabela: p.linhas.length ? { colunas: p.colunas, linhas: p.linhas.slice(0, PREVIA).map((l) => l.map(fmt)) } : undefined,
+  };
 }
 
 function filtroEmpresa(t: string, cs: Colab[]): string | null {
@@ -42,7 +49,8 @@ export async function tentarRelatorio(pergunta: string, cs: Colab[]): Promise<Re
     };
   }
 
-  if (!/\b(relatorios?|exporta\w*|baix\w*|planilha (de|do|da|dos|das)|lista em excel|excel)\b/.test(t)) return null;
+  if (!/\b(relatorios?|relacao|relacoes|listagem|exporta\w*|baix\w*|planilha (de|do|da|dos|das)|lista em excel|excel)\b/.test(t)) return null;
+  if (/\b(como funciona|o que e|para que serve|explica\w*)\b/.test(t)) return null; // "como funciona a Relação de Férias" é explicação da página
   if (/\b(exames?|aso|atestados?|abonos?|bonus|indicac\w*|auxilios?|movimenta\w*)\b/.test(t)) return null; // relatórios próprios nos Blocos 1 e 3
   const emp = filtroEmpresa(t, cs);
   const sufEmp = emp ? ` da ${emp}` : "";
@@ -93,19 +101,33 @@ export async function tentarRelatorio(pergunta: string, cs: Colab[]): Promise<Re
       colunas: ["Colaborador", "Empresa", "Setor", "Valor", "Empresa paga", "Colaborador paga"],
       linhas: l.map((c) => { const v = num(c.valorSeguroVida) ?? num(c.seguroEmpresa); const e = v != null ? metadeEmpresa(v) : null; return [nomeBonito(c.nome), c.empresa, c.setor, v, e, v != null && e != null ? Math.round((v - e) * 100) / 100 : null]; }) });
   }
+  // Planos: todos, só dependentes ou só titulares ("relação dos dependentes do odonto")
+  const soDep = /\bdependentes?\b/.test(t), soTit = /\btitulares?\b/.test(t) && !soDep;
+  const recorte = soDep ? " — dependentes" : soTit ? " — titulares" : "";
+  const nomeL = (n: string) => nomeBonito(n.replace(/\d+/g, " ").replace(/\s+/g, " ").trim());
   if (/\bodonto|\bodontoprev\b/.test(t)) {
     const l = await db.select().from(planoOdontologico).where(eq(planoOdontologico.ativo, true));
-    const f = l.filter((x) => !emp || x.empresa === emp).sort((a, b) => String(a.empresa).localeCompare(String(b.empresa)) || String(a.titularNumeroOdontoprev ?? a.numeroOdontoprev).localeCompare(String(b.titularNumeroOdontoprev ?? b.numeroOdontoprev)) || (a.tipo === "T" ? -1 : 1));
-    return pronto({ arquivo: arq(["Plano_odontologico", emp ?? ""]), titulo: `Plano odontológico${sufEmp}`,
+    const titularDe = new Map(l.filter((x) => x.tipo === "T").map((x) => [x.numeroOdontoprev, x.nome]));
+    const f = l.filter((x) => (!emp || x.empresa === emp) && (!soDep || x.tipo === "D") && (!soTit || x.tipo === "T"))
+      .sort((a, b) => String(a.empresa).localeCompare(String(b.empresa)) || String(a.titularNumeroOdontoprev ?? a.numeroOdontoprev).localeCompare(String(b.titularNumeroOdontoprev ?? b.numeroOdontoprev)) || (a.tipo === "T" ? -1 : 1));
+    if (soDep) return pronto({ arquivo: arq(["Odonto_dependentes", emp ?? ""]), titulo: `Plano odontológico${recorte}${sufEmp}`,
+      colunas: ["Empresa", "Dependente", "Parentesco", "Titular", "Nº OdontoPrev", "Nº do titular", "Plano", "Valor"],
+      linhas: f.map((x) => [x.empresa, nomeL(x.nome), x.parentesco ?? "", nomeL(titularDe.get(x.titularNumeroOdontoprev ?? "") ?? "—"), x.numeroOdontoprev, x.titularNumeroOdontoprev ?? "", x.plano, num(x.valor)]) });
+    return pronto({ arquivo: arq([soTit ? "Odonto_titulares" : "Plano_odontologico", emp ?? ""]), titulo: `Plano odontológico${recorte}${sufEmp}`,
       colunas: ["Empresa", "Tipo", "Nome", "Nº OdontoPrev", "Nº do titular", "Parentesco", "Plano", "Valor"],
-      linhas: f.map((x) => [x.empresa, x.tipo === "T" ? "Titular" : "Dependente", nomeBonito(x.nome), x.numeroOdontoprev, x.titularNumeroOdontoprev ?? "", x.parentesco ?? "", x.plano, num(x.valor)]) });
+      linhas: f.map((x) => [x.empresa, x.tipo === "T" ? "Titular" : "Dependente", nomeL(x.nome), x.numeroOdontoprev, x.titularNumeroOdontoprev ?? "", x.parentesco ?? "", x.plano, num(x.valor)]) });
   }
   if (/\bplanos?\b|\bsaude\b|\bamil\b/.test(t)) {
     const l = await db.select().from(planoSaude).where(eq(planoSaude.ativo, true));
-    const f = l.filter((x) => !emp || x.empresa === emp).sort((a, b) => String(a.empresa).localeCompare(String(b.empresa)) || String(a.titularNumeroBeneficiario ?? a.numeroBeneficiario).localeCompare(String(b.titularNumeroBeneficiario ?? b.numeroBeneficiario)) || (a.tipo === "T" ? -1 : 1));
-    return pronto({ arquivo: arq(["Plano_de_saude", emp ?? ""]), titulo: `Plano de saúde (AMIL)${sufEmp}`,
+    const titularDe = new Map(l.filter((x) => x.tipo === "T").map((x) => [x.numeroBeneficiario, x.nome]));
+    const f = l.filter((x) => (!emp || x.empresa === emp) && (!soDep || x.tipo === "D") && (!soTit || x.tipo === "T"))
+      .sort((a, b) => String(a.empresa).localeCompare(String(b.empresa)) || String(a.titularNumeroBeneficiario ?? a.numeroBeneficiario).localeCompare(String(b.titularNumeroBeneficiario ?? b.numeroBeneficiario)) || (a.tipo === "T" ? -1 : 1));
+    if (soDep) return pronto({ arquivo: arq(["Plano_de_saude_dependentes", emp ?? ""]), titulo: `Plano de saúde (AMIL)${recorte}${sufEmp}`,
+      colunas: ["Empresa", "Dependente", "Parentesco", "Titular", "Nº beneficiário", "Nº do titular", "Plano", "Idade", "Mensalidade"],
+      linhas: f.map((x) => [x.empresa, nomeL(x.nome), x.tipoDepend ?? "", nomeL(titularDe.get(x.titularNumeroBeneficiario ?? "") ?? "—"), x.numeroBeneficiario, x.titularNumeroBeneficiario ?? "", x.plano, x.idade, num(x.mensalidade)]) });
+    return pronto({ arquivo: arq([soTit ? "Plano_de_saude_titulares" : "Plano_de_saude", emp ?? ""]), titulo: `Plano de saúde (AMIL)${recorte}${sufEmp}`,
       colunas: ["Empresa", "Tipo", "Nome", "Nº beneficiário", "Nº do titular", "Plano", "Idade", "Mensalidade"],
-      linhas: f.map((x) => [x.empresa, x.tipo === "T" ? "Titular" : "Dependente", nomeBonito(x.nome), x.numeroBeneficiario, x.titularNumeroBeneficiario ?? "", x.plano, x.idade, num(x.mensalidade)]) });
+      linhas: f.map((x) => [x.empresa, x.tipo === "T" ? "Titular" : "Dependente", nomeL(x.nome), x.numeroBeneficiario, x.titularNumeroBeneficiario ?? "", x.plano, x.idade, num(x.mensalidade)]) });
   }
   if (/\bvr\b|\bvt\b|\bvale\b|\bbeneficios?\b/.test(t)) {
     const rot = { clt: "CLT (por dia)", estagiario: "Estagiário (por dia)", mensal: "Mensal fixo", sem: "Sem VR" } as const;
