@@ -175,6 +175,7 @@ export function JuliaChat() {
   const utils = trpc.useUtils();
   const analisar = trpc.juliaFerias.analisar.useMutation();
   const lancar = trpc.juliaFerias.lancar.useMutation();
+  const conferirFatura = trpc.juliaFaturas.conferir.useMutation();
   const executar = trpc.juliaAcao.executar.useMutation();
   const marcar = (idx: number, mud: Partial<{ estado: "aguardando" | "executando" | "feito" | "cancelado"; resultado: string }>) =>
     setMsgs((ms) => ms.map((x, k) => (k === idx && x.de === "julia" ? { ...x, ...mud } : x)));
@@ -214,6 +215,18 @@ export function JuliaChat() {
   const anexar = async (arq: File) => {
     setMsgs((m) => [...m, { de: "eu", texto: `📎 ${arq.name}` }]);
     setLendo(true);
+    if (/\.pdf$/i.test(arq.name)) {
+      try {
+        if (arq.size > 8 * 1024 * 1024) throw new Error("PDF muito grande (máx. 8 MB).");
+        const buf = new Uint8Array(await arq.arrayBuffer());
+        let bin = ""; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, Array.from(buf.subarray(i, i + 0x8000)));
+        const r = (await conferirFatura.mutateAsync({ nome: arq.name, base64: btoa(bin) })) as Resposta;
+        setMsgs((m) => [...m, { de: "julia", r }]);
+      } catch (e) {
+        setMsgs((m) => [...m, { de: "julia", r: { texto: e instanceof Error ? e.message : "Não consegui ler o PDF." } }]);
+      } finally { setLendo(false); }
+      return;
+    }
     try {
       const texto = await lerDocumentoFerias(arq);
       const itens = (await analisar.mutateAsync({ texto })) as ItemFerias[];
@@ -295,10 +308,10 @@ export function JuliaChat() {
             <div ref={fimRef} />
           </div>
           <form className="flex items-center gap-2 border-t p-2" onSubmit={(e) => { e.preventDefault(); enviar(); }}>
-            <input ref={arquivoRef} type="file" accept=".docx,.xlsx,.xls,.csv,.doc" className="hidden"
+            <input ref={arquivoRef} type="file" accept=".docx,.xlsx,.xls,.csv,.doc,.pdf" className="hidden"
               onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void anexar(f); }} />
-            <button type="button" onClick={() => arquivoRef.current?.click()} disabled={lendo} aria-label="Anexar documento de férias (Word ou Excel)"
-              title="Anexar Word ou Excel de férias" className="flex h-9 w-9 items-center justify-center rounded-full border text-muted-foreground hover:bg-muted disabled:opacity-40">
+            <button type="button" onClick={() => arquivoRef.current?.click()} disabled={lendo} aria-label="Anexar Word/Excel de férias ou PDF de fatura"
+              title="Anexar Word/Excel de férias ou PDF de fatura (AMIL, OdontoPrev, Zurich)" className="flex h-9 w-9 items-center justify-center rounded-full border text-muted-foreground hover:bg-muted disabled:opacity-40">
               <Paperclip className="h-4 w-4" />
             </button>
             <input ref={inputRef} value={texto} onChange={(e) => setTexto(e.target.value)} maxLength={500}
