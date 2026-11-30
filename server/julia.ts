@@ -22,7 +22,7 @@ export type RespostaJulia = {
 export const normalizar = (s: string | null | undefined) =>
   (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9/ ]/g, " ").replace(/\s+/g, " ").trim();
 const PARTICULAS = new Set(["de", "da", "do", "dos", "das", "e"]);
-const tokens = (s: string) => normalizar(s).split(" ").filter((t) => t && !PARTICULAS.has(t));
+export const tokens = (s: string) => normalizar(s).split(" ").filter((t) => t && !PARTICULAS.has(t));
 
 function distancia(a: string, b: string): number {
   if (a === b) return 0;
