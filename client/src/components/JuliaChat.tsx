@@ -90,6 +90,11 @@ function PreviaFerias({ m, onConfirmar, onCancelar }: { m: Extract<Mensagem, { d
   );
 }
 
+const BOAS_VINDAS_USUARIO: Resposta = {
+  texto: "Oi! Eu sou a Júlia, assistente do sistema. Pergunte sobre um colaborador — nascimento, admissão, cargo, setor, plano, benefícios, férias ou folgas —, peça listas (aniversariantes, férias do mês), relatórios em Excel, a ficha de alguém ou como funciona qualquer página. As alterações no sistema são feitas pelos administradores.",
+  sugestoes: ["O que você sabe fazer?", "Aniversariantes de dezembro", "Quem está de férias em dezembro", "Relatório de colaboradores ativos", "Como funciona a Planilha VR/VT"],
+};
+
 const BOAS_VINDAS: Resposta = {
   texto: "Oi! Eu sou a Júlia, assistente do sistema. Pergunte sobre um colaborador — nascimento, admissão, cargo, plano (com nº do beneficiário e dependentes), benefícios, férias ou folgas — ou peça listas como aniversariantes e férias do mês.\n\n📎 Você também pode anexar o Word ou Excel de férias: eu confiro tudo e só lanço depois do seu “Confirmar”.",
   sugestoes: ["O que você sabe fazer?", "Relatório de colaboradores ativos", "Ficha do João Vitor", "Confere o sistema", "Regras do VR", "Regras do VT"],
@@ -162,12 +167,13 @@ function AcaoPrevia({ a, estado, resultado, onConfirmar, onCancelar }: { a: Acao
   );
 }
 
-/** Júlia — assistente do próprio sistema (sem IA externa). Só para administradores. */
+/** Júlia — assistente do próprio sistema (sem IA externa). Administradores: tudo; usuários: só consultas. */
 export function JuliaChat() {
-  const { isAdmin } = useSystemAuth() as { isAdmin?: boolean };
+  const { isAdmin, isLoggedIn } = useSystemAuth() as { isAdmin?: boolean; isLoggedIn?: boolean };
   const [aberto, setAberto] = useState(false);
   const [texto, setTexto] = useState("");
-  const [msgs, setMsgs] = useState<Mensagem[]>([{ de: "julia", r: BOAS_VINDAS }]);
+  const [msgs, setMsgs] = useState<Mensagem[]>([{ de: "julia", r: isAdmin === false ? BOAS_VINDAS_USUARIO : BOAS_VINDAS }]);
+  useEffect(() => { setMsgs((m) => (m.length === 1 && m[0].de === "julia" ? [{ de: "julia", r: isAdmin ? BOAS_VINDAS : BOAS_VINDAS_USUARIO }] : m)); }, [isAdmin]);
   const fimRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const arquivoRef = useRef<HTMLInputElement>(null);
@@ -210,7 +216,7 @@ export function JuliaChat() {
   });
   useEffect(() => { fimRef.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs, perguntar.isPending, lendo]);
   useEffect(() => { if (aberto) setTimeout(() => inputRef.current?.focus(), 50); }, [aberto]);
-  if (!isAdmin) return null;
+  if (!isLoggedIn) return null;
 
   const anexar = async (arq: File) => {
     setMsgs((m) => [...m, { de: "eu", texto: `📎 ${arq.name}` }]);
@@ -310,10 +316,10 @@ export function JuliaChat() {
           <form className="flex items-center gap-2 border-t p-2" onSubmit={(e) => { e.preventDefault(); enviar(); }}>
             <input ref={arquivoRef} type="file" accept=".docx,.xlsx,.xls,.csv,.doc,.pdf" className="hidden"
               onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void anexar(f); }} />
-            <button type="button" onClick={() => arquivoRef.current?.click()} disabled={lendo} aria-label="Anexar Word/Excel de férias ou PDF de fatura"
+            {isAdmin && <button type="button" onClick={() => arquivoRef.current?.click()} disabled={lendo} aria-label="Anexar Word/Excel de férias ou PDF de fatura"
               title="Anexar Word/Excel de férias ou PDF de fatura (AMIL, OdontoPrev, Zurich)" className="flex h-9 w-9 items-center justify-center rounded-full border text-muted-foreground hover:bg-muted disabled:opacity-40">
               <Paperclip className="h-4 w-4" />
-            </button>
+            </button>}
             <input ref={inputRef} value={texto} onChange={(e) => setTexto(e.target.value)} maxLength={500}
               placeholder="Pergunte algo… ex.: plano do Igor Santos" aria-label="Pergunta para a Júlia"
               className="flex-1 rounded-full border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/30" />
