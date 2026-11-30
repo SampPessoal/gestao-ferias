@@ -1,0 +1,20 @@
+import { describe, expect, it } from "vitest";
+import { acharPorNome, palavraConfere } from "./julia";
+const L = [
+  { nome: "IGOR SANTOS SILVA", status: "ativo" }, { nome: "CLEILSON SANTANA GOMES", status: "ativo" },
+  { nome: "WELLINGTON WANDERLEY DE MORAES", status: "ativo" }, { nome: "WELLINGTON GAUTAMA COSTA BORGES JUNIOR", status: "ativo" },
+  { nome: "MARCO ANTONIO OLIVEIRA RIBEIRO", status: "ativo" }, { nome: "MARCO ANTONIO BARRETO DOS SANTOS", status: "ativo" },
+];
+describe("Júlia — nomes", () => {
+  it("aceita erro de digitação", () => {
+    expect(palavraConfere("cleison", "cleilson")).toBe(true);
+    expect(acharPorNome(["cleison", "santana"], L).map((c) => c.nome)).toEqual(["CLEILSON SANTANA GOMES"]);
+  });
+  it("primeiro + último nome", () => {
+    expect(acharPorNome(["igor", "silva"], L).map((c) => c.nome)).toEqual(["IGOR SANTOS SILVA"]);
+    expect(acharPorNome(["wellington", "wanderley"], L).map((c) => c.nome)).toEqual(["WELLINGTON WANDERLEY DE MORAES"]);
+  });
+  it("ambíguo devolve as opções", () => {
+    expect(acharPorNome(["marco", "antonio"], L).length).toBe(2);
+  });
+});
