@@ -45,14 +45,19 @@ export async function fotografar(esc: Escopo[]): Promise<Foto[]> {
   return Promise.all(esc.map(async (e) => ({ ...e, antes: await linhas(e) })));
 }
 
+export class HistoricoAusente extends Error { constructor() { super("TABELA_HISTORICO_AUSENTE"); } }
 let tabelaOk = false;
 async function garantirTabela() {
   if (tabelaOk) return;
   const db = (await getDb())!;
-  await db.execute(sql`CREATE TABLE IF NOT EXISTS "juliaHistorico" (
-    "id" serial PRIMARY KEY, "criadoEm" timestamptz NOT NULL DEFAULT now(), "usuario" varchar(200), "tipo" varchar(40) NOT NULL,
-    "descricao" varchar(500) NOT NULL, "dados" jsonb NOT NULL, "desfeito" boolean NOT NULL DEFAULT false, "desfeitoEm" timestamptz)`);
-  tabelaOk = true;
+  const [r] = (await db.execute(sql`SELECT to_regclass('public."juliaHistorico"') IS NOT NULL AS existe`)) as unknown as { existe: boolean }[];
+  if (r?.existe) { tabelaOk = true; return; }
+  try {
+    await db.execute(sql`CREATE TABLE IF NOT EXISTS "juliaHistorico" (
+      "id" serial PRIMARY KEY, "criadoEm" timestamptz NOT NULL DEFAULT now(), "usuario" varchar(200), "tipo" varchar(40) NOT NULL,
+      "descricao" varchar(500) NOT NULL, "dados" jsonb NOT NULL, "desfeito" boolean NOT NULL DEFAULT false, "desfeitoEm" timestamptz)`);
+    tabelaOk = true;
+  } catch { throw new HistoricoAusente(); } // sem permissão para criar: precisa da migração 20261130_julia_historico.sql
 }
 
 const NOMES: Record<string, string> = {
