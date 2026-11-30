@@ -10,7 +10,10 @@ import { getDb } from "./db";
 import { planosDoColaborador } from "./planosColaborador";
 
 export type LinhaJulia = { rotulo: string; valor: string };
+export type PlanilhaJulia = { arquivo: string; titulo: string; colunas: string[]; linhas: (string | number | null)[][] };
 export type RespostaJulia = {
+  planilha?: PlanilhaJulia;
+  ficha?: { colaboradorId: number; formato: "pdf" | "docx" | "xlsx"; nome: string };
   acao?: { tipo: string; titulo: string; colunas: string[]; itens: { id: number; nome: string; cols: string[]; dados: Record<string, string | number | null> }[]; foraDoAlcance?: string[] };
   texto: string;
   titulo?: string;
@@ -111,6 +114,7 @@ export type Colab = {
   periodoAquisitivo: unknown; vencimento: unknown; dataLimite: unknown; saldo: number | null; diasDireito: number | null;
   temSeguroVida: boolean | null; valorSeguroVida: string | null; valorVR: string | null; valorVT: string | null; auxilioVeiculo: string | null;
   celular: string | null; emailCorporativo: string | null; empresa: string | null; setor: string | null; seguroEmpresa: string | null;
+  dataDemissao?: unknown;
 };
 
 export async function carregarColaboradores(): Promise<Colab[]> {
@@ -123,6 +127,7 @@ export async function carregarColaboradores(): Promise<Colab[]> {
     temSeguroVida: colaboradores.temSeguroVida, valorSeguroVida: colaboradores.valorSeguroVida, valorVR: colaboradores.valorVR,
     valorVT: colaboradores.valorVT, auxilioVeiculo: colaboradores.auxilioVeiculo, celular: colaboradores.celular,
     emailCorporativo: colaboradores.emailCorporativo, empresa: empresas.nome, setor: setores.nome, seguroEmpresa: empresas.valorSeguroVida,
+    dataDemissao: colaboradores.dataDemissao,
   }).from(colaboradores)
     .leftJoin(empresas, eq(colaboradores.empresaId, empresas.id))
     .leftJoin(setores, eq(colaboradores.setorId, setores.id))) as unknown as Colab[];
@@ -279,6 +284,9 @@ export async function responderJulia(pergunta: string): Promise<RespostaJulia> {
   // Ajuda, conferência, comandos (com prévia), regras e páginas
   const { textoAjuda, respostaPaginas, respostaRegras } = await import("./juliaConhecimento");
   if (/\b(o que (voce|vc) (sabe|faz|pode)|ajuda|comandos|como (te )?uso)\b/.test(t)) return textoAjuda();
+  const { tentarRelatorio } = await import("./juliaRelatorios");
+  const rel = await tentarRelatorio(pergunta, cs);
+  if (rel) return rel;
   const { tentarComando } = await import("./juliaComandos");
   const cmd = await tentarComando(pergunta, cs);
   if (cmd) return cmd;
