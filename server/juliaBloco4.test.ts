@@ -29,7 +29,7 @@ describe("Júlia — Bloco 4", () => {
     expect((await tentarBloco4("excluir a folga do Igor Santos do dia 05/12/2026", cs))!.acao!.tipo).toBe("folgaExcluir");
   });
   it("dependentes da ficha", async () => {
-    expect((await tentarBloco4("dependentes do Igor Santos", cs))!.tabela!.linhas[0]).toEqual(["Maria Silva", "Filha", "10/05/2015", "Sim"]);
+    expect((await tentarBloco4("dependentes do Igor Santos", cs))!.tabela!.linhas[0]).toEqual(["Maria Silva", "Filha", "10/05/2015", "Ficha · IR"]);
     const n = (await tentarBloco4("cadastrar dependente Pedro Silva, filho do Igor Santos, nascido em 01/02/2020, CPF 123.456.789-01", cs))!;
     expect(n.acao!.itens[0].dados).toMatchObject({ nome: "PEDRO SILVA", parentesco: "filho", nasc: "2020-02-01", cpf: "12345678901" });
     expect((await tentarBloco4("excluir dependente Maria Silva do Igor Santos", cs))!.acao!.itens[0].id).toBe(3);
