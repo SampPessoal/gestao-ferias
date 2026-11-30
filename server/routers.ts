@@ -6,6 +6,7 @@ import { folgasRouter } from "./folgas";
 import { juliaProcedure } from "./julia";
 import { juliaFeriasRouter } from "./juliaFerias";
 import { juliaAcaoRouter } from "./juliaComandos";
+import { juliaFaturasRouter } from "./juliaFaturas";
 
 /** Função centralizada de cálculo CLT de período aquisitivo (backend).
  *  Regra: PA = base, vencimento = PA + 1 ano - 1 dia, dataLimite = vencimento + 11 meses + 1 dia.
@@ -1232,6 +1233,7 @@ export const appRouter = router({
   julia: juliaProcedure,
   juliaFerias: juliaFeriasRouter,
   juliaAcao: juliaAcaoRouter,
+  juliaFaturas: juliaFaturasRouter,
   folgas: folgasRouter,
   aniversariantes: aniversariantesProcedure,
   planosColaborador: planosColaboradorProcedure,

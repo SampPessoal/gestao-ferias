@@ -147,6 +147,7 @@ export function textoAjuda(): RespostaJulia {
       { rotulo: "Relatórios (baixo o Excel na hora)", valor: "\"relatório de colaboradores ativos\", \"relatório dos desligados\", \"relatório dos ativos da Sudoeste\", \"relatório de aniversariantes de dezembro\", \"relatório de férias de janeiro\", \"relatório de saldo de férias\", \"relatório de VR e VT\", \"relatório do seguro\", \"relatório do plano de saúde\", \"relatório do odontológico\", \"relatório de folgas de dezembro\"" },
       { rotulo: "Ficha do colaborador", valor: "\"ficha do João Vitor\" (PDF), \"ficha do João Vitor em Word\" ou \"em Excel\" — baixo na hora" },
       { rotulo: "Documentos", valor: "📎 Word ou Excel de férias: confiro e lanço após o Confirmar" },
+      { rotulo: "Faturas em PDF", valor: "📎 AMIL (técnica ou completa), OdontoPrev e Zurich: confiro com o sistema e aponto as diferenças (sem alterar nada)" },
     ],
   };
 }
