@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Bot, Send, X, Sparkles, Paperclip, CheckCircle2, AlertTriangle, XCircle, SkipForward } from "lucide-react";
 import { lerDocumentoFerias } from "@/lib/lerDocumento";
+import { baixarFichaJulia, baixarPlanilhaJulia } from "@/lib/juliaDownload";
 import { trpc } from "@/lib/trpc";
 import { useSystemAuth } from "@/hooks/useSystemAuth";
 
@@ -9,8 +10,11 @@ type Acao = {
   itens: { id: number; nome: string; cols: string[]; dados: Record<string, string | number | null> }[];
   foraDoAlcance?: string[];
 };
+type Planilha = { arquivo: string; titulo: string; colunas: string[]; linhas: (string | number | null)[][] };
 type Resposta = {
   acao?: Acao;
+  planilha?: Planilha;
+  ficha?: { colaboradorId: number; formato: "pdf" | "docx" | "xlsx"; nome: string };
   texto: string; titulo?: string;
   linhas?: { rotulo: string; valor: string }[];
   tabela?: { colunas: string[]; linhas: string[][] };
@@ -87,7 +91,7 @@ function PreviaFerias({ m, onConfirmar, onCancelar }: { m: Extract<Mensagem, { d
 
 const BOAS_VINDAS: Resposta = {
   texto: "Oi! Eu sou a Júlia, assistente do sistema. Pergunte sobre um colaborador — nascimento, admissão, cargo, plano (com nº do beneficiário e dependentes), benefícios, férias ou folgas — ou peça listas como aniversariantes e férias do mês.\n\n📎 Você também pode anexar o Word ou Excel de férias: eu confiro tudo e só lanço depois do seu “Confirmar”.",
-  sugestoes: ["O que você sabe fazer?", "Confere o sistema", "Regras do VR", "Regras do VT", "Plano do Wellington Wanderley", "Aniversariantes de dezembro"],
+  sugestoes: ["O que você sabe fazer?", "Relatório de colaboradores ativos", "Ficha do João Vitor", "Confere o sistema", "Regras do VR", "Regras do VT"],
 };
 
 function RespostaJulia({ r, onSugestao }: { r: Resposta; onSugestao: (s: string) => void }) {
@@ -186,8 +190,16 @@ export function JuliaChat() {
       setMsgs((ms) => [...ms, { de: "julia", r: { texto: `Não consegui gravar: ${e instanceof Error ? e.message : "erro"}` } }]);
     }
   };
+  const baixar = async (r: Resposta) => {
+    try {
+      if (r.planilha) await baixarPlanilhaJulia(r.planilha);
+      if (r.ficha) await baixarFichaJulia(r.ficha.colaboradorId, r.ficha.formato);
+    } catch (e) {
+      setMsgs((m) => [...m, { de: "julia", r: { texto: `Não consegui baixar: ${e instanceof Error ? e.message : "erro"}` } }]);
+    }
+  };
   const perguntar = trpc.julia.useMutation({
-    onSuccess: (r) => setMsgs((m) => [...m, { de: "julia", r: r as Resposta }]),
+    onSuccess: (r) => { setMsgs((m) => [...m, { de: "julia", r: r as Resposta }]); void baixar(r as Resposta); },
     onError: (e) => setMsgs((m) => [...m, { de: "julia", r: { texto: `Não consegui responder: ${e.message}` } }]),
   });
   useEffect(() => { fimRef.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs, perguntar.isPending, lendo]);
@@ -266,6 +278,9 @@ export function JuliaChat() {
             ) : (
               <div key={i} className="max-w-[95%] rounded-2xl rounded-bl-sm border bg-card px-3 py-2.5 text-foreground/90">
                 <RespostaJulia r={m.r} onSugestao={enviar} />
+                {(m.r.planilha || m.r.ficha) && (
+                  <button type="button" onClick={() => void baixar(m.r)} className="mt-2 rounded-md border px-2.5 py-1 text-[11px] hover:bg-muted">⬇ Baixar de novo</button>
+                )}
                 {m.r.acao && <AcaoPrevia a={m.r.acao} estado={m.estado} resultado={m.resultado}
                   onConfirmar={() => void confirmarAcao(i)} onCancelar={() => marcar(i, { estado: "cancelado" })} />}
               </div>
