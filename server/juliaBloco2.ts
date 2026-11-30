@@ -22,6 +22,16 @@ const PARENTESCO = (t: string): { saude: "Filho/Filha" | "Conjuge" | "Agregado";
 const numeroNoTexto = (t: string) => /\b(?:numero|n|no|carteirinha|beneficiario|matricula|odontoprev)?\s*[:º°]?\s*(\d{6,12})\b/.exec(t)?.[1] ?? null;
 const dataBR = (t: string) => { const m = /\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/.exec(t); return m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : null; };
 const ativo = (c: Colab) => c.status === "ativo";
+const soDig = (x: string | null | undefined) => (x || "").replace(/\D/g, "");
+const semNumeros = (n: string) => normalizar(n.replace(/\d+/g, " "));
+/** Titular do colaborador no plano: pelo vínculo, pelo CPF ou pelo nome (ignorando números colados no nome). */
+export function acharTitular<T extends { tipo: string; colaboradorId: number | null; cpf?: string | null; nome: string }>(ben: T[], c: Colab): T | undefined {
+  const cpf = soDig(c.cpf);
+  return ben.find((b) => b.tipo === "T" && b.colaboradorId === c.id)
+    ?? (cpf.length === 11 ? ben.find((b) => b.tipo === "T" && soDig(b.cpf) === cpf) : undefined)
+    ?? ben.find((b) => b.tipo === "T" && semNumeros(b.nome) === normalizar(c.nome));
+}
+const nomeLimpo = (n: string) => nomeBonito(n.replace(/\d+/g, " ").replace(/\s+/g, " ").trim());
 
 /** "dependente MARIA CLARA DE MORAES, filha do WELLINGTON WANDERLEY, no plano ..." → nome do dependente e do titular. */
 export function lerDependente(t: string): { nomeDep: string; titular: string } | null {
@@ -52,14 +62,14 @@ async function planoSaudeCmd(t: string, cs: Colab[]): Promise<R2 | null> {
 
   if (excluir) {
     const pal = tira(t, [VERBOS, PALAVRAS_PLANO]);
-    const a = acharPorNome(pal, ben.map((b) => ({ ...b, status: "ativo" })));
+    const a = acharPorNome(pal, ben.map((b) => ({ ...b, nome: b.nome.replace(/\d+/g, " "), status: "ativo" })));
     if (!pal.length || !a.length) return { texto: `Não encontrei "${pal.join(" ")}" no plano de saúde.` };
-    if (a.length > 1) return { texto: `Encontrei ${a.length} beneficiários: ${a.slice(0, 6).map((b) => `${nomeBonito(b.nome)} (${b.tipo === "T" ? "titular" : "dependente"})`).join(", ")}. Use o nome completo.` };
+    if (a.length > 1) return { texto: `Encontrei ${a.length} beneficiários: ${a.slice(0, 6).map((b) => `${nomeLimpo(b.nome)} (${b.tipo === "T" ? "titular" : "dependente"})`).join(", ")}. Use o nome completo.` };
     const b = a[0];
     const familia = b.tipo === "T" ? ben.filter((x) => x.id === b.id || x.titularNumeroBeneficiario === b.numeroBeneficiario) : [b];
     return {
-      titulo: `Excluir ${nomeBonito(b.nome)} do plano de saúde`, texto: `${b.tipo === "T" ? `É titular: sai com ${familia.length - 1} dependente(s). ` : ""}O histórico fica guardado. Lembre de excluir também na AMIL. Nada foi gravado ainda.`,
-      acao: { tipo: "planoExcluir" as any, titulo: "Excluir do plano", colunas: ["Beneficiário", "Tipo", "Nº", "Plano", "Mensalidade"], itens: familia.map((x) => ({ id: x.id, nome: nomeBonito(x.nome), cols: [nomeBonito(x.nome), x.tipo === "T" ? "Titular" : "Dependente", x.numeroBeneficiario, nomePlano(x.plano), reais(Number(x.mensalidade))], dados: { principal: x.id === b.id ? 1 : 0 } })).sort((p, q) => q.dados.principal - p.dados.principal) },
+      titulo: `Excluir ${nomeLimpo(b.nome)} do plano de saúde`, texto: `${b.tipo === "T" ? `É titular: sai com ${familia.length - 1} dependente(s). ` : ""}O histórico fica guardado. Lembre de excluir também na AMIL. Nada foi gravado ainda.`,
+      acao: { tipo: "planoExcluir" as any, titulo: "Excluir do plano", colunas: ["Beneficiário", "Tipo", "Nº", "Plano", "Mensalidade"], itens: familia.map((x) => ({ id: x.id, nome: nomeLimpo(x.nome), cols: [nomeLimpo(x.nome), x.tipo === "T" ? "Titular" : "Dependente", x.numeroBeneficiario, nomePlano(x.plano), reais(Number(x.mensalidade))], dados: { principal: x.id === b.id ? 1 : 0 } })).sort((p, q) => q.dados.principal - p.dados.principal) },
     };
   }
 
@@ -69,7 +79,7 @@ async function planoSaudeCmd(t: string, cs: Colab[]): Promise<R2 | null> {
     const p = umColab(tira(t.split(/\bpara\b/)[0], [VERBOS, PALAVRAS_PLANO]), cs);
     if (p.erro) return p.erro;
     const c = p.c!;
-    const tit = ben.find((b) => b.tipo === "T" && (b.colaboradorId === c.id || normalizar(b.nome) === normalizar(c.nome)));
+    const tit = acharTitular(ben, c);
     if (!tit) return { texto: `${nomeBonito(c.nome)} não está no plano de saúde.` };
     const familia = ben.filter((x) => x.id === tit.id || x.titularNumeroBeneficiario === tit.numeroBeneficiario);
     const itens = [];
@@ -77,7 +87,7 @@ async function planoSaudeCmd(t: string, cs: Colab[]): Promise<R2 | null> {
       const v = await getValorPorFaixaEtaria(x.empresa, planoNovo.cod, x.idade ?? 0);
       if (!v) return { texto: `Não achei o valor do ${planoNovo.nome} na tabela da ${x.empresa} para ${x.idade} anos.` };
       const novo = x.tipo === "T" ? v.valorTitular : v.valorDependente;
-      itens.push({ id: x.id, nome: nomeBonito(x.nome), cols: [nomeBonito(x.nome), x.tipo === "T" ? "Titular" : "Dependente", `${nomePlano(x.plano)} → ${planoNovo.nome}`, `${reais(Number(x.mensalidade))} → ${reais(novo)}`], dados: { plano: planoNovo.cod, mensalidade: novo } });
+      itens.push({ id: x.id, nome: nomeLimpo(x.nome), cols: [nomeLimpo(x.nome), x.tipo === "T" ? "Titular" : "Dependente", `${nomePlano(x.plano)} → ${planoNovo.nome}`, `${reais(Number(x.mensalidade))} → ${reais(novo)}`], dados: { plano: planoNovo.cod, mensalidade: novo } });
     }
     return { titulo: `Trocar o plano de ${nomeBonito(c.nome)} para ${planoNovo.nome}`, texto: "A família toda muda de plano, com o valor da faixa de idade de cada um. Lembre de pedir a troca na AMIL. Nada foi gravado ainda.", acao: { tipo: "planoTrocar" as any, titulo: "Trocar plano", colunas: ["Beneficiário", "Tipo", "Plano", "Mensalidade"], itens } };
   }
@@ -95,7 +105,7 @@ async function planoSaudeCmd(t: string, cs: Colab[]): Promise<R2 | null> {
     const p = umColab(palavrasDoNome(ld.titular), cs);
     if (p.erro) return p.erro;
     const c = p.c!;
-    const tit = ben.find((b) => b.tipo === "T" && (b.colaboradorId === c.id || normalizar(b.nome) === normalizar(c.nome)));
+    const tit = acharTitular(ben, c);
     if (!tit) return { texto: `${nomeBonito(c.nome)} não está no plano de saúde como titular. Inclua o titular primeiro.` };
     const nomeDep = ld.nomeDep;
     const id = idade(nasc)!;
@@ -111,7 +121,7 @@ async function planoSaudeCmd(t: string, cs: Colab[]): Promise<R2 | null> {
   const p = umColab(tira(t, [VERBOS, PALAVRAS_PLANO]), cs);
   if (p.erro) return p.erro;
   const c = p.c!;
-  if (ben.some((b) => b.tipo === "T" && (b.colaboradorId === c.id || normalizar(b.nome) === normalizar(c.nome)))) return { texto: `${nomeBonito(c.nome)} já está no plano de saúde. Para mudar de plano: "trocar o plano do ${nomeBonito(c.nome)} para ${planoNovo.nome}".` };
+  if (!!acharTitular(ben, c)) return { texto: `${nomeBonito(c.nome)} já está no plano de saúde. Para mudar de plano: "trocar o plano do ${nomeBonito(c.nome)} para ${planoNovo.nome}".` };
   const empresa = (c.empresa ?? "").toUpperCase();
   const nasc = iso(c.dataNascimento);
   const id = idade(nasc);
@@ -136,14 +146,14 @@ async function odontoCmd(t: string, cs: Colab[]): Promise<R2 | null> {
 
   if (excluir) {
     const pal = tira(t, [VERBOS, PALAVRAS_PLANO]);
-    const a = acharPorNome(pal, ben.map((b) => ({ ...b, status: "ativo" })));
+    const a = acharPorNome(pal, ben.map((b) => ({ ...b, nome: b.nome.replace(/\d+/g, " "), status: "ativo" })));
     if (!pal.length || !a.length) return { texto: `Não encontrei "${pal.join(" ")}" no odontológico.` };
-    if (a.length > 1) return { texto: `Encontrei ${a.length}: ${a.slice(0, 6).map((b) => nomeBonito(b.nome)).join(", ")}. Use o nome completo.` };
+    if (a.length > 1) return { texto: `Encontrei ${a.length}: ${a.slice(0, 6).map((b) => nomeLimpo(b.nome)).join(", ")}. Use o nome completo.` };
     const b = a[0];
     const familia = b.tipo === "T" ? ben.filter((x) => x.id === b.id || x.titularNumeroOdontoprev === b.numeroOdontoprev) : [b];
     return {
-      titulo: `Excluir ${nomeBonito(b.nome)} do odontológico`, texto: `${b.tipo === "T" ? `É titular: sai com ${familia.length - 1} dependente(s). ` : ""}Lembre de excluir também na OdontoPrev. Nada foi gravado ainda.`,
-      acao: { tipo: "odontoExcluir" as any, titulo: "Excluir do odonto", colunas: ["Beneficiário", "Tipo", "Nº", "Plano", "Valor"], itens: familia.map((x) => ({ id: x.id, nome: nomeBonito(x.nome), cols: [nomeBonito(x.nome), x.tipo === "T" ? "Titular" : "Dependente", x.numeroOdontoprev, x.plano, reais(Number(x.valor))], dados: { principal: x.id === b.id ? 1 : 0 } })).sort((p, q) => q.dados.principal - p.dados.principal) },
+      titulo: `Excluir ${nomeLimpo(b.nome)} do odontológico`, texto: `${b.tipo === "T" ? `É titular: sai com ${familia.length - 1} dependente(s). ` : ""}Lembre de excluir também na OdontoPrev. Nada foi gravado ainda.`,
+      acao: { tipo: "odontoExcluir" as any, titulo: "Excluir do odonto", colunas: ["Beneficiário", "Tipo", "Nº", "Plano", "Valor"], itens: familia.map((x) => ({ id: x.id, nome: nomeLimpo(x.nome), cols: [nomeLimpo(x.nome), x.tipo === "T" ? "Titular" : "Dependente", x.numeroOdontoprev, x.plano, reais(Number(x.valor))], dados: { principal: x.id === b.id ? 1 : 0 } })).sort((p, q) => q.dados.principal - p.dados.principal) },
     };
   }
   if (trocar && !incluir) {
@@ -151,12 +161,12 @@ async function odontoCmd(t: string, cs: Colab[]): Promise<R2 | null> {
     const p = umColab(tira(t.split(/\bpara\b/)[0], [VERBOS, PALAVRAS_PLANO]), cs);
     if (p.erro) return p.erro;
     const c = p.c!;
-    const tit = ben.find((b) => b.tipo === "T" && (b.colaboradorId === c.id || normalizar(b.nome) === normalizar(c.nome)));
+    const tit = acharTitular(ben, c);
     if (!tit) return { texto: `${nomeBonito(c.nome)} não está no odontológico.` };
     const familia = ben.filter((x) => x.id === tit.id || x.titularNumeroOdontoprev === tit.numeroOdontoprev);
     return {
       titulo: `Trocar o odonto de ${nomeBonito(c.nome)} para ${planoNovo}`, texto: "A família toda muda de plano. Lembre de pedir na OdontoPrev. Nada foi gravado ainda.",
-      acao: { tipo: "odontoTrocar" as any, titulo: "Trocar plano odonto", colunas: ["Beneficiário", "Tipo", "Plano", "Valor"], itens: familia.map((x) => ({ id: x.id, nome: nomeBonito(x.nome), cols: [nomeBonito(x.nome), x.tipo === "T" ? "Titular" : "Dependente", `${x.plano} → ${planoNovo}`, `${reais(Number(x.valor))} → ${reais(ODONTO[planoNovo])}`], dados: { plano: planoNovo, valor: ODONTO[planoNovo] } })) },
+      acao: { tipo: "odontoTrocar" as any, titulo: "Trocar plano odonto", colunas: ["Beneficiário", "Tipo", "Plano", "Valor"], itens: familia.map((x) => ({ id: x.id, nome: nomeLimpo(x.nome), cols: [nomeLimpo(x.nome), x.tipo === "T" ? "Titular" : "Dependente", `${x.plano} → ${planoNovo}`, `${reais(Number(x.valor))} → ${reais(ODONTO[planoNovo])}`], dados: { plano: planoNovo, valor: ODONTO[planoNovo] } })) },
     };
   }
   const numero = numeroNoTexto(t);
@@ -170,7 +180,7 @@ async function odontoCmd(t: string, cs: Colab[]): Promise<R2 | null> {
     const p = umColab(palavrasDoNome(ld.titular), cs);
     if (p.erro) return p.erro;
     const c = p.c!;
-    const tit = ben.find((b) => b.tipo === "T" && (b.colaboradorId === c.id || normalizar(b.nome) === normalizar(c.nome)));
+    const tit = acharTitular(ben, c);
     if (!tit) return { texto: `${nomeBonito(c.nome)} não está no odonto como titular. Inclua o titular primeiro.` };
     const nomeDep = ld.nomeDep;
     const pl = planoNovo ?? tit.plano;
@@ -182,7 +192,7 @@ async function odontoCmd(t: string, cs: Colab[]): Promise<R2 | null> {
   const p = umColab(tira(t, [VERBOS, PALAVRAS_PLANO]), cs);
   if (p.erro) return p.erro;
   const c = p.c!;
-  if (ben.some((b) => b.tipo === "T" && (b.colaboradorId === c.id || normalizar(b.nome) === normalizar(c.nome)))) return { texto: `${nomeBonito(c.nome)} já está no odontológico.` };
+  if (!!acharTitular(ben, c)) return { texto: `${nomeBonito(c.nome)} já está no odontológico.` };
   return {
     titulo: `Incluir ${nomeBonito(c.nome)} no odontológico`, texto: `Empresa paga R$ 6,95; colaborador paga ${reais(ODONTO[plano] - 6.95)}. Nada foi gravado ainda.`,
     acao: { tipo: "odontoIncluir" as any, titulo: "Incluir no odonto", colunas: ["Beneficiário", "Tipo", "Nº", "Plano", "Valor"], itens: [{ id: c.id, nome: nomeBonito(c.nome), cols: [nomeBonito(c.nome), "Titular", numero, plano, reais(ODONTO[plano])], dados: { empresa: (c.empresa ?? "").toUpperCase(), numero, nome: c.nome, tipo: "T", parentesco: "", plano, titular: null, valor: ODONTO[plano], cpf: (c.cpf ?? "").replace(/\D/g, "") } }] },
