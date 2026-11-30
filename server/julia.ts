@@ -52,7 +52,16 @@ const PALAVRAS_PERGUNTA = new Set(normalizar(`qual quais quem quando onde como q
  plano planos saude odonto odontologico amil odontoprev beneficiario numero carteirinha dependente dependentes
  beneficio beneficios vr vt vale refeicao transporte seguro vida auxilio
  ferias saldo vencimento periodo aquisitivo limite dias folga folgas mes ano hoje semana proximo proximos
- janeiro fevereiro marco abril maio junho julho agosto setembro outubro novembro dezembro colaborador colaboradora funcionario funcionaria`).split(" "));
+ janeiro fevereiro abril maio junho julho agosto setembro outubro novembro dezembro colaborador colaboradora funcionario funcionaria
+ foi foram eh sao ser era sera ta tava vai ira ele ela eles elas dele dela deles delas esse essa este esta isso desse dessa deste
+ meu minha nosso nossa seu sua quanto quantos quanta quantas paga pagam pago valor valores numeros quero queria gostaria saber
+ consegue pode poderia preciso favor obrigado obrigada ai la aqui ja ainda tambem mais menos atual atualmente hoje agora com sem`).split(" "));
+
+/** Palavras da pergunta que sobram para o nome (tira as de pergunta e números). */
+export function palavrasDoNome(pergunta: string): string[] {
+  const t = normalizar(pergunta).replace(/\b(de|em|mes de) marco\b/g, " ");
+  return tokens(t).filter((w) => !PALAVRAS_PERGUNTA.has(w) && !/^\d/.test(w));
+}
 
 const MESES = ["janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 const MESES_BR = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
@@ -136,7 +145,8 @@ export function acharPorNome<T extends { nome: string; status: string }>(palavra
 }
 
 function mesNaPergunta(t: string): number | null {
-  const m = MESES.findIndex((nome) => new RegExp(`\\b${nome}\\b`).test(t));
+  // "marco" só é março quando vier como "de/em março" (senão pode ser o nome Marco)
+  const m = MESES.findIndex((nome) => new RegExp(nome === "marco" ? `\\b(de|em|mes de) marco\\b` : `\\b${nome}\\b`).test(t));
   if (m >= 0) return m + 1;
   if (/\beste mes\b|\bmes atual\b|\bdeste mes\b|\bdo mes\b/.test(t)) return new Date().getMonth() + 1;
   if (/\bproximo mes\b/.test(t)) return ((new Date().getMonth() + 1) % 12) + 1;
@@ -270,7 +280,7 @@ export async function responderJulia(pergunta: string): Promise<RespostaJulia> {
   if (tem(/\bquem\b.*\bferias\b|\bferias do mes\b|\bde ferias em\b|\bferias em (janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b/) && mes) return listaFeriasDoMes(mes, cs);
 
   // Pessoa
-  const palavras = tokens(pergunta).filter((w) => !PALAVRAS_PERGUNTA.has(w) && !/^\d/.test(w));
+  const palavras = palavrasDoNome(pergunta);
   const achados = acharPorNome(palavras, cs);
   if (!achados.length) {
     return {
