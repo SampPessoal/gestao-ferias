@@ -12,6 +12,7 @@ import { planosDoColaborador } from "./planosColaborador";
 export type LinhaJulia = { rotulo: string; valor: string };
 export type PlanilhaJulia = { arquivo: string; titulo: string; colunas: string[]; linhas: (string | number | null)[][] };
 export type RespostaJulia = {
+  previaFerias?: unknown[];
   planilha?: PlanilhaJulia;
   ficha?: { colaboradorId: number; formato: "pdf" | "docx" | "xlsx"; nome: string };
   acao?: { tipo: string; titulo: string; colunas: string[]; itens: { id: number; nome: string; cols: string[]; dados: Record<string, string | number | null> }[]; foraDoAlcance?: string[] };
@@ -287,6 +288,9 @@ export async function responderJulia(pergunta: string): Promise<RespostaJulia> {
   const { tentarRelatorio } = await import("./juliaRelatorios");
   const rel = await tentarRelatorio(pergunta, cs);
   if (rel) return rel;
+  const { tentarBloco1 } = await import("./juliaBloco1");
+  const b1 = await tentarBloco1(pergunta, cs);
+  if (b1) return b1 as RespostaJulia;
   const { tentarComando } = await import("./juliaComandos");
   const cmd = await tentarComando(pergunta, cs);
   if (cmd) return cmd;
