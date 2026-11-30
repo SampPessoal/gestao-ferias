@@ -1,0 +1,320 @@
+// Júlia — assistente do próprio sistema (sem IA externa, nenhum dado sai do servidor).
+// Entende perguntas por palavras-chave + nome do colaborador (tolerante a erros de digitação)
+// e responde com os dados do banco.
+import { TRPCError } from "@trpc/server";
+import { and, eq, gte, lte, sql } from "drizzle-orm";
+import { z } from "zod/v4";
+import { colaboradores, empresas, folgas, historicoFerias, setores } from "../drizzle/schema";
+import { protectedProcedure } from "./_core/trpc";
+import { getDb } from "./db";
+import { planosDoColaborador } from "./planosColaborador";
+
+export type LinhaJulia = { rotulo: string; valor: string };
+export type RespostaJulia = {
+  texto: string;
+  titulo?: string;
+  linhas?: LinhaJulia[];
+  tabela?: { colunas: string[]; linhas: string[][] };
+  sugestoes?: string[];
+};
+
+// ── Texto ──
+export const normalizar = (s: string | null | undefined) =>
+  (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9/ ]/g, " ").replace(/\s+/g, " ").trim();
+const PARTICULAS = new Set(["de", "da", "do", "dos", "das", "e"]);
+const tokens = (s: string) => normalizar(s).split(" ").filter((t) => t && !PARTICULAS.has(t));
+
+function distancia(a: string, b: string): number {
+  if (a === b) return 0;
+  const m = a.length, n = b.length;
+  let ant = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    const atual = [i];
+    for (let j = 1; j <= n; j++) atual[j] = Math.min(ant[j] + 1, atual[j - 1] + 1, ant[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    ant = atual;
+  }
+  return ant[n];
+}
+/** Palavras parecidas: igual, prefixo (>=4 letras) ou até 1 erro (2 se a palavra for longa). */
+export function palavraConfere(q: string, n: string): boolean {
+  if (q === n) return true;
+  if (q.length >= 4 && n.startsWith(q)) return true;
+  if (q.length < 4) return false;
+  return distancia(q, n) <= (q.length >= 8 ? 2 : 1);
+}
+
+// Palavras que indicam o assunto (são removidas antes de procurar o nome)
+const PALAVRAS_PERGUNTA = new Set(normalizar(`qual quais quem quando onde como que e o a os as do da dos das de no na nos nas
+ me fale fala diga mostra mostre ver informe informa sobre pra para por favor tem possui esta estao em
+ data datas nascimento nasceu nascido nascida aniversario aniversariantes aniversarios idade anos
+ admissao admitido admitida admitidos entrou contratado contratada tempo casa
+ cargo cargos funcao setor setores empresa empresas cpf rg telefone celular email dados ficha tudo cadastro
+ plano planos saude odonto odontologico amil odontoprev beneficiario numero carteirinha dependente dependentes
+ beneficio beneficios vr vt vale refeicao transporte seguro vida auxilio
+ ferias saldo vencimento periodo aquisitivo limite dias folga folgas mes ano hoje semana proximo proximos
+ janeiro fevereiro marco abril maio junho julho agosto setembro outubro novembro dezembro colaborador colaboradora funcionario funcionaria`).split(" "));
+
+const MESES = ["janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+const MESES_BR = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+
+// ── Formatação ──
+const iso = (d: unknown): string | null => {
+  if (!d) return null;
+  if (d instanceof Date) return d.toISOString().slice(0, 10);
+  const s = String(d);
+  return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : null;
+};
+const br = (d: unknown) => { const s = iso(d); return s ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : "—"; };
+const reais = (n: number | null | undefined) => (n == null || !isFinite(n) ? "—" : n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }));
+const num = (v: unknown) => { if (v == null || v === "") return null; const n = Number(String(v).replace(/\./g, (m, o, s) => (String(s).includes(",") ? "" : ".")).replace(",", ".")); return isFinite(n) ? n : null; };
+const nomeBonito = (n: string) => n.toLowerCase().replace(/(^|\s)\S/g, (l) => l.toUpperCase()).replace(/\s(De|Da|Do|Dos|Das|E)\s/g, (m) => m.toLowerCase());
+function idadeEm(nasc: string | null, ref = new Date()): number | null {
+  if (!nasc) return null;
+  const [y, m, d] = nasc.split("-").map(Number);
+  let a = ref.getFullYear() - y;
+  if (ref.getMonth() + 1 < m || (ref.getMonth() + 1 === m && ref.getDate() < d)) a--;
+  return a;
+}
+function tempoDeCasa(adm: string | null): string {
+  if (!adm) return "—";
+  const [y, m, d] = adm.split("-").map(Number);
+  const h = new Date();
+  let meses = (h.getFullYear() - y) * 12 + (h.getMonth() + 1 - m);
+  if (h.getDate() < d) meses--;
+  if (meses < 0) return "ainda não começou";
+  const a = Math.floor(meses / 12), r = meses % 12;
+  return [a ? `${a} ano${a > 1 ? "s" : ""}` : "", r ? `${r} ${r > 1 ? "meses" : "mês"}` : ""].filter(Boolean).join(" e ") || "menos de 1 mês";
+}
+
+const AJUDA: string[] = [
+  "Data de nascimento do Igor Santos",
+  "Quando a Lorena foi admitida?",
+  "Plano do Wellington Wanderley",
+  "Benefícios da Ana Carolina",
+  "Férias do Thiago Teles",
+  "Aniversariantes de dezembro",
+  "Quem está de férias em dezembro?",
+];
+
+type Colab = {
+  id: number; nome: string; status: string; cpf: string | null; cargo: string | null; admissao: unknown; dataNascimento: unknown;
+  periodoAquisitivo: unknown; vencimento: unknown; dataLimite: unknown; saldo: number | null; diasDireito: number | null;
+  temSeguroVida: boolean | null; valorSeguroVida: string | null; valorVR: string | null; valorVT: string | null; auxilioVeiculo: string | null;
+  celular: string | null; emailCorporativo: string | null; empresa: string | null; setor: string | null; seguroEmpresa: string | null;
+};
+
+async function carregarColaboradores(): Promise<Colab[]> {
+  const db = await getDb();
+  if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Banco indisponível" });
+  return (await db.select({
+    id: colaboradores.id, nome: colaboradores.nome, status: colaboradores.status, cpf: colaboradores.cpf, cargo: colaboradores.cargo,
+    admissao: colaboradores.admissao, dataNascimento: colaboradores.dataNascimento, periodoAquisitivo: colaboradores.periodoAquisitivo,
+    vencimento: colaboradores.vencimento, dataLimite: colaboradores.dataLimite, saldo: colaboradores.saldo, diasDireito: colaboradores.diasDireito,
+    temSeguroVida: colaboradores.temSeguroVida, valorSeguroVida: colaboradores.valorSeguroVida, valorVR: colaboradores.valorVR,
+    valorVT: colaboradores.valorVT, auxilioVeiculo: colaboradores.auxilioVeiculo, celular: colaboradores.celular,
+    emailCorporativo: colaboradores.emailCorporativo, empresa: empresas.nome, setor: setores.nome, seguroEmpresa: empresas.valorSeguroVida,
+  }).from(colaboradores)
+    .leftJoin(empresas, eq(colaboradores.empresaId, empresas.id))
+    .leftJoin(setores, eq(colaboradores.setorId, setores.id))) as unknown as Colab[];
+}
+
+/** Acha o colaborador pelas palavras do nome (ativos têm preferência). */
+export function acharPorNome<T extends { nome: string; status: string }>(palavras: string[], lista: T[]): T[] {
+  if (!palavras.length) return [];
+  const pont = lista.map((c) => {
+    const tn = tokens(c.nome);
+    let ok = 0;
+    for (const q of palavras) if (tn.some((n) => palavraConfere(q, n))) ok++;
+    const primeiro = palavraConfere(palavras[0], tn[0]) ? 1 : 0;
+    return { c, ok, primeiro, exato: normalizar(c.nome) === palavras.join(" ") ? 1 : 0 };
+  }).filter((p) => p.ok === palavras.length || (palavras.length >= 3 && p.ok >= palavras.length - 1 && p.primeiro));
+  if (!pont.length) return [];
+  pont.sort((a, b) => b.exato - a.exato || b.ok - a.ok || b.primeiro - a.primeiro || (a.c.status === "ativo" ? -1 : 1) - (b.c.status === "ativo" ? -1 : 1));
+  const top = pont.filter((p) => p.exato === pont[0].exato && p.ok === pont[0].ok && p.primeiro === pont[0].primeiro);
+  const ativos = top.filter((p) => p.c.status === "ativo");
+  return (ativos.length ? ativos : top).map((p) => p.c);
+}
+
+function mesNaPergunta(t: string): number | null {
+  const m = MESES.findIndex((nome) => new RegExp(`\\b${nome}\\b`).test(t));
+  if (m >= 0) return m + 1;
+  if (/\beste mes\b|\bmes atual\b|\bdeste mes\b|\bdo mes\b/.test(t)) return new Date().getMonth() + 1;
+  if (/\bproximo mes\b/.test(t)) return ((new Date().getMonth() + 1) % 12) + 1;
+  return null;
+}
+
+// ── Respostas por assunto ──
+async function respostaPlanos(c: Colab, so?: "saude" | "odonto"): Promise<RespostaJulia> {
+  const p = await planosDoColaborador(c.id);
+  const linhas: LinhaJulia[] = [];
+  const tabela: string[][] = [];
+  const add = (titulo: string, plano: typeof p.saude) => {
+    if (!plano) { linhas.push({ rotulo: titulo, valor: "não possui" }); return; }
+    const deps = plano.linhas.filter((l) => l.tipo === "D").length;
+    linhas.push({ rotulo: titulo, valor: `${plano.plano} · ${deps ? `${deps} dependente${deps > 1 ? "s" : ""}` : "sem dependentes"} · total ${reais(plano.total.valor)} (empresa ${reais(plano.total.empresaPaga)} · colaborador ${reais(plano.total.colaboradorPaga)})` });
+    for (const l of plano.linhas) tabela.push([titulo.replace("Plano ", ""), nomeBonito(l.nome), l.parentesco, l.numero, l.plano, reais(l.valor), reais(l.empresaPaga), reais(l.colaboradorPaga)]);
+  };
+  if (so !== "odonto") add("Plano de saúde (AMIL)", p.saude);
+  if (so !== "saude") add("Plano odontológico (OdontoPrev)", p.odonto);
+  return {
+    titulo: `${nomeBonito(c.nome)} · ${c.empresa ?? ""}`,
+    texto: tabela.length ? "Planos e beneficiários:" : "Não encontrei plano para essa pessoa.",
+    linhas,
+    tabela: tabela.length ? { colunas: ["Plano", "Beneficiário", "Tipo", "Nº", "Plano", "Valor", "Empresa", "Colaborador"], linhas: tabela } : undefined,
+  };
+}
+
+async function respostaBeneficios(c: Colab): Promise<RespostaJulia> {
+  const p = await planosDoColaborador(c.id);
+  const vr = num(c.valorVR), vt = num(c.valorVT), aux = num(c.auxilioVeiculo);
+  const seg = c.temSeguroVida ? num(c.valorSeguroVida) ?? num(c.seguroEmpresa) : null;
+  const linhas: LinhaJulia[] = [
+    { rotulo: "Plano de saúde", valor: p.saude ? `${p.saude.plano} · nº ${p.saude.linhas[0]?.numero} · ${p.saude.linhas.length - 1} dependente(s) · colaborador paga ${reais(p.saude.total.colaboradorPaga)}` : "não possui" },
+    { rotulo: "Plano odontológico", valor: p.odonto ? `${p.odonto.plano} · nº ${p.odonto.linhas[0]?.numero} · ${p.odonto.linhas.length - 1} dependente(s) · colaborador paga ${reais(p.odonto.total.colaboradorPaga)}` : "não possui" },
+    { rotulo: "Seguro de vida", valor: c.temSeguroVida ? `sim · ${reais(seg)} (empresa ${reais(seg != null ? Math.floor(seg * 50) / 100 : null)} · colaborador ${reais(seg != null ? seg - Math.floor(seg * 50) / 100 : null)})` : "não possui" },
+    { rotulo: "Vale-refeição", valor: vr ? `${reais(vr)} ${vr > 100 ? "por mês" : "por dia"}` : "não possui" },
+    { rotulo: "Vale-transporte", valor: vt ? (vt >= 100 ? `${reais(vt)} (valor fixo)` : `${reais(vt)} por dia`) : "não possui" },
+  ];
+  if (aux) linhas.push({ rotulo: "Auxílio veículo", valor: reais(aux) });
+  return { titulo: `${nomeBonito(c.nome)} · ${c.empresa ?? ""}`, texto: "Benefícios:", linhas };
+}
+
+async function respostaFerias(c: Colab): Promise<RespostaJulia> {
+  const db = (await getDb())!;
+  const lanc = await db.select({ saida: historicoFerias.dataSaida, retorno: historicoFerias.dataRetorno, dias: historicoFerias.diasGozados, vendidos: historicoFerias.diasVendidos, ref: historicoFerias.periodoRef })
+    .from(historicoFerias).where(eq(historicoFerias.colaboradorId, c.id));
+  lanc.sort((a, b) => String(iso(b.saida)).localeCompare(String(iso(a.saida))));
+  const hoje = new Date().toISOString().slice(0, 10);
+  const proximas = lanc.filter((l) => (iso(l.retorno) ?? "") >= hoje);
+  const linhas: LinhaJulia[] = [
+    { rotulo: "Período aquisitivo", valor: c.periodoAquisitivo ? `${br(c.periodoAquisitivo)} a ${br(c.vencimento)}` : "—" },
+    { rotulo: "Saldo", valor: `${c.saldo ?? "—"} dia(s)` },
+    { rotulo: "Data limite para sair", valor: br(c.dataLimite) },
+  ];
+  if (proximas.length) linhas.push({ rotulo: "Férias marcadas/em curso", valor: proximas.map((l) => `${br(l.saida)} a ${br(l.retorno)} (${l.dias} dias${l.vendidos ? ` + venda ${l.vendidos}` : ""})`).join("; ") });
+  return {
+    titulo: `${nomeBonito(c.nome)} · ${c.empresa ?? ""}`, texto: "Férias:", linhas,
+    tabela: lanc.length ? { colunas: ["Saída", "Retorno", "Gozados", "Vendidos", "Período"], linhas: lanc.slice(0, 8).map((l) => [br(l.saida), br(l.retorno), String(l.dias ?? 0), String(l.vendidos ?? 0), l.ref ?? "—"]) } : undefined,
+  };
+}
+
+async function respostaFolgas(c: Colab): Promise<RespostaJulia> {
+  const db = (await getDb())!;
+  try {
+    const fs = await db.select().from(folgas).where(eq(folgas.colaboradorId, c.id));
+    fs.sort((a, b) => b.dataInicio.localeCompare(a.dataInicio));
+    const rot = (f: typeof fs[number]) => (f.tipo === "compensatoria" ? "Compensatória" : f.tipo === "normal" ? "Normal" : f.titulo || "Outros");
+    return {
+      titulo: nomeBonito(c.nome),
+      texto: fs.length ? `${fs.length} folga(s) registrada(s):` : "Nenhuma folga registrada.",
+      tabela: fs.length ? { colunas: ["Data", "Dias", "Tipo", "Motivo"], linhas: fs.map((f) => [f.dataInicio === f.dataFim ? br(f.dataInicio) : `${br(f.dataInicio)} a ${br(f.dataFim)}`, String(f.dias), rot(f), f.motivo ?? "—"]) } : undefined,
+    };
+  } catch {
+    return { texto: "A Relação de Folgas ainda não está disponível." };
+  }
+}
+
+function respostaDados(c: Colab, foco?: string): RespostaJulia {
+  const nasc = iso(c.dataNascimento), adm = iso(c.admissao);
+  const todas: Record<string, LinhaJulia> = {
+    nascimento: { rotulo: "Data de nascimento", valor: nasc ? `${br(nasc)} (${idadeEm(nasc)} anos)` : "não cadastrada" },
+    admissao: { rotulo: "Admissão", valor: adm ? `${br(adm)} (${tempoDeCasa(adm)} de casa)` : "não cadastrada" },
+    cargo: { rotulo: "Cargo", valor: c.cargo || "não cadastrado" },
+    setor: { rotulo: "Setor", valor: c.setor || "—" },
+    empresa: { rotulo: "Empresa", valor: c.empresa || "—" },
+    cpf: { rotulo: "CPF", valor: c.cpf || "—" },
+    contato: { rotulo: "Celular / e-mail", valor: [c.celular, c.emailCorporativo].filter(Boolean).join(" · ") || "—" },
+    status: { rotulo: "Situação", valor: c.status === "ativo" ? "ativo" : "inativo" },
+  };
+  const linhas = foco && todas[foco] ? [todas[foco]] : Object.values(todas);
+  return { titulo: `${nomeBonito(c.nome)} · ${c.empresa ?? ""}`, texto: foco ? "" : "Dados do cadastro:", linhas };
+}
+
+async function listaAniversariantes(mes: number, cs: Colab[]): Promise<RespostaJulia> {
+  const ano = new Date().getFullYear();
+  const l = cs.filter((c) => c.status === "ativo" && iso(c.dataNascimento)?.slice(5, 7) === String(mes).padStart(2, "0"))
+    .map((c) => ({ c, d: iso(c.dataNascimento)! })).sort((a, b) => a.d.slice(8).localeCompare(b.d.slice(8)) || a.c.nome.localeCompare(b.c.nome));
+  return {
+    texto: l.length ? `${l.length} aniversariante(s) em ${MESES_BR[mes - 1]}:` : `Ninguém faz aniversário em ${MESES_BR[mes - 1]}.`,
+    tabela: l.length ? { colunas: ["Dia", "Nome", "Completa", "Empresa"], linhas: l.map(({ c, d }) => [d.slice(8, 10), nomeBonito(c.nome), `${ano - Number(d.slice(0, 4))} anos`, c.empresa ?? ""]) } : undefined,
+  };
+}
+
+async function listaFeriasDoMes(mes: number, cs: Colab[]): Promise<RespostaJulia> {
+  const db = (await getDb())!;
+  const h = new Date(); let ano = h.getFullYear(); if (mes < h.getMonth() + 1 - 6) ano++;
+  const ini = `${ano}-${String(mes).padStart(2, "0")}-01`;
+  const fim = new Date(Date.UTC(ano, mes, 0)).toISOString().slice(0, 10);
+  const lanc = await db.select({ id: historicoFerias.colaboradorId, saida: historicoFerias.dataSaida, retorno: historicoFerias.dataRetorno, dias: historicoFerias.diasGozados, vend: historicoFerias.diasVendidos })
+    .from(historicoFerias).where(and(lte(historicoFerias.dataSaida, fim as any), gte(historicoFerias.dataRetorno, ini as any)));
+  const porId = new Map(cs.map((c) => [c.id, c]));
+  const l = lanc.filter((x) => porId.get(x.id)?.status === "ativo").sort((a, b) => String(iso(a.saida)).localeCompare(String(iso(b.saida))));
+  return {
+    texto: l.length ? `${l.length} pessoa(s) de férias em ${MESES_BR[mes - 1]}/${ano}:` : `Ninguém de férias em ${MESES_BR[mes - 1]}/${ano}.`,
+    tabela: l.length ? { colunas: ["Nome", "Empresa", "Saída", "Retorno", "Dias"], linhas: l.map((x) => { const c = porId.get(x.id)!; return [nomeBonito(c.nome), c.empresa ?? "", br(x.saida), br(x.retorno), `${x.dias}${x.vend ? ` + venda ${x.vend}` : ""}`]; }) } : undefined,
+  };
+}
+
+// ── Roteador da pergunta ──
+export async function responderJulia(pergunta: string): Promise<RespostaJulia> {
+  const t = normalizar(pergunta);
+  if (!t || /^(oi|ola|bom dia|boa tarde|boa noite|ajuda|help|menu)\b/.test(t) && t.split(" ").length <= 3) {
+    return { texto: "Oi! Eu sou a Júlia, assistente do sistema. Pergunte sobre um colaborador (nascimento, admissão, cargo, plano, benefícios, férias, folgas) ou peça listas como aniversariantes e férias do mês.", sugestoes: AJUDA };
+  }
+  const tem = (re: RegExp) => re.test(t);
+  const cs = await carregarColaboradores();
+  const mes = mesNaPergunta(t);
+
+  // Listas (sem pessoa)
+  if (tem(/\baniversariantes?\b|\baniversarios\b|quem faz aniversario/) && mes) return listaAniversariantes(mes, cs);
+  if (tem(/\bquem\b.*\bferias\b|\bferias do mes\b|\bde ferias em\b|\bferias em (janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b/) && mes) return listaFeriasDoMes(mes, cs);
+
+  // Pessoa
+  const palavras = tokens(pergunta).filter((w) => !PALAVRAS_PERGUNTA.has(w) && !/^\d/.test(w));
+  const achados = acharPorNome(palavras, cs);
+  if (!achados.length) {
+    return {
+      texto: palavras.length ? `Não encontrei ninguém com "${palavras.join(" ")}". Confira o nome ou tente só o primeiro e o último nome.` : "Não entendi a pergunta. Experimente um destes exemplos:",
+      sugestoes: AJUDA,
+    };
+  }
+  if (achados.length > 1) {
+    const assunto = tem(/\bplanos?\b|\bbeneficiario\b|\bdependentes?\b|\bodonto|\bsaude\b/) ? "Plano do"
+      : tem(/\bbeneficios?\b|\bvr\b|\bvt\b|\bseguro\b/) ? "Benefícios do"
+      : tem(/\bfolgas?\b/) ? "Folgas do"
+      : tem(/\bferias\b|\bsaldo\b|\bvencimento\b/) ? "Férias do"
+      : tem(/\bnasc|\bidade\b/) ? "Nascimento do"
+      : tem(/\badmi|\bentrou\b/) ? "Admissão do"
+      : tem(/\bcargo\b|\bfuncao\b/) ? "Cargo do"
+      : "Dados do";
+    return { texto: `Encontrei ${achados.length} pessoas. Qual delas?`, sugestoes: achados.slice(0, 8).map((c) => `${assunto} ${nomeBonito(c.nome)}`) };
+  }
+  const c = achados[0];
+  const aviso = c.status !== "ativo" ? " (inativo)" : "";
+  let r: RespostaJulia;
+  if (tem(/\bplanos?\b|\bbeneficiario\b|\bcarteirinha\b|\bdependentes?\b|\bamil\b|\bodonto|\bodontoprev\b|\bsaude\b/)) {
+    r = await respostaPlanos(c, tem(/\bodonto|\bodontoprev\b/) && !tem(/\bsaude\b|\bamil\b/) ? "odonto" : tem(/\bsaude\b|\bamil\b/) && !tem(/\bodonto/) ? "saude" : undefined);
+  } else if (tem(/\bbeneficios?\b|\bvr\b|\bvt\b|\bvale\b|\bseguro\b|\bauxilio\b/)) r = await respostaBeneficios(c);
+  else if (tem(/\bfolgas?\b/)) r = await respostaFolgas(c);
+  else if (tem(/\bferias\b|\bsaldo\b|\bvencimento\b|\bperiodo\b|\blimite\b/)) r = await respostaFerias(c);
+  else if (tem(/\bnasc|\baniversario\b|\bidade\b/)) r = respostaDados(c, "nascimento");
+  else if (tem(/\badmi|\bentrou\b|\bcontratad|\btempo de casa\b/)) r = respostaDados(c, "admissao");
+  else if (tem(/\bcargo\b|\bfuncao\b/)) r = respostaDados(c, "cargo");
+  else if (tem(/\bsetor\b/)) r = respostaDados(c, "setor");
+  else if (tem(/\bempresa\b/)) r = respostaDados(c, "empresa");
+  else if (tem(/\bcpf\b/)) r = respostaDados(c, "cpf");
+  else if (tem(/\btelefone\b|\bcelular\b|\bemail\b|\bcontato\b/)) r = respostaDados(c, "contato");
+  else r = respostaDados(c);
+  if (aviso && r.titulo) r.titulo += aviso;
+  const primeiro = nomeBonito(c.nome).split(" ")[0] + " " + nomeBonito(c.nome).split(" ").slice(-1)[0];
+  r.sugestoes = [`Plano do ${primeiro}`, `Benefícios do ${primeiro}`, `Férias do ${primeiro}`, `Dados do ${primeiro}`];
+  return r;
+}
+
+export const juliaProcedure = protectedProcedure
+  .input(z.object({ pergunta: z.string().max(500) }))
+  .mutation(async ({ input, ctx }) => {
+    const role = (ctx as any).systemUser?.role ?? ((ctx as any).user?.role === "admin" ? "admin" : "usuario");
+    if (role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "A Júlia está disponível só para administradores." });
+    return responderJulia(input.pergunta);
+  });
