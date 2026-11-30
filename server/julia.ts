@@ -274,7 +274,7 @@ async function listaFeriasDoMes(mes: number, cs: Colab[]): Promise<RespostaJulia
 }
 
 // ── Roteador da pergunta ──
-export async function responderJulia(pergunta: string): Promise<RespostaJulia> {
+export async function responderJulia(pergunta: string, ctxJulia?: unknown): Promise<RespostaJulia> {
   const t = normalizar(pergunta);
   if (!t || /^(oi|ola|bom dia|boa tarde|boa noite|ajuda|help|menu)\b/.test(t) && t.split(" ").length <= 3) {
     return { texto: "Oi! Eu sou a Júlia, assistente do sistema. Pergunte sobre um colaborador (nascimento, admissão, cargo, plano, benefícios, férias, folgas) ou peça listas como aniversariantes e férias do mês.", sugestoes: AJUDA };
@@ -289,6 +289,9 @@ export async function responderJulia(pergunta: string): Promise<RespostaJulia> {
   const { tentarRelatorio } = await import("./juliaRelatorios");
   const rel = await tentarRelatorio(pergunta, cs);
   if (rel) return rel;
+  const { tentarBloco4 } = await import("./juliaBloco4");
+  const b4 = await tentarBloco4(pergunta, cs, ctxJulia);
+  if (b4) return b4 as RespostaJulia;
   const { tentarBloco3 } = await import("./juliaBloco3");
   const b3 = await tentarBloco3(pergunta, cs);
   if (b3) return b3 as RespostaJulia;
@@ -357,5 +360,5 @@ export const juliaProcedure = protectedProcedure
   .mutation(async ({ input, ctx }) => {
     const role = (ctx as any).systemUser?.role ?? ((ctx as any).user?.role === "admin" ? "admin" : "usuario");
     if (role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "A Júlia está disponível só para administradores." });
-    return responderJulia(input.pergunta);
+    return responderJulia(input.pergunta, ctx);
   });
