@@ -122,6 +122,8 @@ export const juliaFeriasRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Banco indisponível" });
       const resultado: { colaboradorId: number; ok: boolean; mensagem: string }[] = [];
+      const H = await import("./juliaHistorico");
+      const fotos = await H.fotografar(H.escopo("ferias", Array.from(new Set(input.itens.map((i) => i.colaboradorId))))).catch(() => null);
       for (const it of input.itens) {
         const existentes = await db.select({ saida: historicoFerias.dataSaida }).from(historicoFerias).where(eq(historicoFerias.colaboradorId, it.colaboradorId));
         if (existentes.some((x) => iso(x.saida) === it.dataSaida)) { resultado.push({ colaboradorId: it.colaboradorId, ok: false, mensagem: "já estava lançado" }); continue; }
@@ -138,6 +140,7 @@ export const juliaFeriasRouter = router({
           resultado.push({ colaboradorId: it.colaboradorId, ok: false, mensagem: e instanceof Error ? e.message.slice(0, 120) : "erro" });
         }
       }
+      if (fotos && resultado.some((r) => r.ok)) await H.registrar("ferias", input.itens.map((i) => ({ id: i.colaboradorId, nome: `${i.dataSaida.split("-").reverse().join("/")} (${i.diasGozados} dias)` })), fotos, (ctx as any).systemUser?.nome ?? null);
       return resultado;
     }),
 });
