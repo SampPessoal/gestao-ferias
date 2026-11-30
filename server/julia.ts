@@ -61,7 +61,8 @@ const PALAVRAS_PERGUNTA = new Set(normalizar(`qual quais quem quando onde como q
  janeiro fevereiro abril maio junho julho agosto setembro outubro novembro dezembro colaborador colaboradora funcionario funcionaria
  foi foram eh sao ser era sera ta tava vai ira ele ela eles elas dele dela deles delas esse essa este esta isso desse dessa deste
  meu minha nosso nossa seu sua quanto quantos quanta quantas paga pagam pago valor valores numeros quero queria gostaria saber
- consegue pode poderia preciso favor obrigado obrigada ai la aqui ja ainda tambem mais menos atual atualmente hoje agora com sem`).split(" "));
+ consegue pode poderia preciso favor obrigado obrigada ai la aqui ja ainda tambem mais menos atual atualmente hoje agora com sem
+ uma um relacao relacoes lista listas listagem todos todas titular titulares`).split(" "));
 
 /** Palavras da pergunta que sobram para o nome (tira as de pergunta e números). */
 export function palavrasDoNome(pergunta: string): string[] {
