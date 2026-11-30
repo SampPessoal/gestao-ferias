@@ -9,7 +9,7 @@ import { diasEntre } from "./folgas";
 import { acharPorNome, type Colab, mesNaPergunta, nomeBonito, normalizar, palavrasDoNome, type RespostaJulia } from "./julia";
 import { moda, tipoVR } from "./juliaConhecimento";
 
-export type TipoAcao = "vr" | "vt" | "desconto" | "folga" | "seguroIncluir" | "seguroTirar" | "editar" | "status" | "cancelarFerias" | "atestado" | "abono" | "exame" | "planoIncluir" | "planoExcluir" | "planoTrocar" | "odontoIncluir" | "odontoExcluir" | "odontoTrocar" | "seguroValor" | "movBonus" | "movBonusPago" | "movNotebook" | "movCreche" | "movSeguro" | "movVT" | "folgaEditar" | "folgaExcluir" | "depIncluir" | "depExcluir" | "setorCriar" | "setorRenomear" | "feriadoCriar" | "feriadoExcluir" | "usuarioAlterar";
+export type TipoAcao = "vr" | "vt" | "desconto" | "folga" | "seguroIncluir" | "seguroTirar" | "editar" | "status" | "cancelarFerias" | "atestado" | "abono" | "exame" | "planoIncluir" | "planoExcluir" | "planoTrocar" | "odontoIncluir" | "odontoExcluir" | "odontoTrocar" | "seguroValor" | "movBonus" | "movBonusPago" | "movNotebook" | "movCreche" | "movSeguro" | "movVT" | "folgaEditar" | "folgaExcluir" | "depIncluir" | "depExcluir" | "setorCriar" | "setorRenomear" | "feriadoCriar" | "feriadoExcluir" | "usuarioAlterar" | "desfazer";
 export type AcaoJulia = {
   tipo: TipoAcao; titulo: string; colunas: string[];
   itens: { id: number; nome: string; cols: string[]; dados: Record<string, string | number | null> }[];
@@ -244,13 +244,21 @@ export async function tentarComando(textoOriginal: string, cs: Colab[]): Promise
 const itemSchema = z.object({ id: z.number().int(), dados: z.record(z.string(), z.union([z.string(), z.number(), z.null()])) });
 export const juliaAcaoRouter = router({
   executar: protectedProcedure
-    .input(z.object({ tipo: z.enum(["vr", "vt", "desconto", "folga", "seguroIncluir", "seguroTirar", "editar", "status", "cancelarFerias", "atestado", "abono", "exame", "planoIncluir", "planoExcluir", "planoTrocar", "odontoIncluir", "odontoExcluir", "odontoTrocar", "seguroValor", "movBonus", "movBonusPago", "movNotebook", "movCreche", "movSeguro", "movVT", "folgaEditar", "folgaExcluir", "depIncluir", "depExcluir", "setorCriar", "setorRenomear", "feriadoCriar", "feriadoExcluir", "usuarioAlterar"]), itens: z.array(itemSchema).min(1).max(400) }))
+    .input(z.object({ tipo: z.enum(["vr", "vt", "desconto", "folga", "seguroIncluir", "seguroTirar", "editar", "status", "cancelarFerias", "atestado", "abono", "exame", "planoIncluir", "planoExcluir", "planoTrocar", "odontoIncluir", "odontoExcluir", "odontoTrocar", "seguroValor", "movBonus", "movBonusPago", "movNotebook", "movCreche", "movSeguro", "movVT", "folgaEditar", "folgaExcluir", "depIncluir", "depExcluir", "setorCriar", "setorRenomear", "feriadoCriar", "feriadoExcluir", "usuarioAlterar", "desfazer"]), itens: z.array(itemSchema).min(1).max(400) }))
     .mutation(async ({ input, ctx }) => {
       const role = (ctx as any).systemUser?.role ?? ((ctx as any).user?.role === "admin" ? "admin" : "usuario");
       if (role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Só administradores." });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Banco indisponível" });
       let ok = 0; const erros: string[] = [];
+      if (input.tipo === "desfazer") {
+        const { desfazer } = await import("./juliaHistorico");
+        try { const r = await desfazer(input.itens[0].id); return { ok: 1, erros, desfeito: r }; }
+        catch (e) { return { ok: 0, erros: [e instanceof Error ? e.message : "erro"] }; }
+      }
+      const H = await import("./juliaHistorico");
+      const colabIds = Array.from(new Set(input.itens.map((i) => i.id)));
+      const fotos = await H.fotografar(H.escopo(input.tipo, colabIds)).catch(() => null);
       for (const it of input.itens) {
         try {
           const d = it.dados;
@@ -283,6 +291,7 @@ export const juliaAcaoRouter = router({
           ok++;
         } catch (e) { erros.push(`${it.id}: ${e instanceof Error ? e.message.slice(0, 80) : "erro"}`); }
       }
+      if (ok && fotos) await H.registrar(input.tipo, input.itens, fotos, (ctx as any).systemUser?.nome ?? null);
       return { ok, erros };
     }),
 });
