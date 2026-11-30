@@ -9,7 +9,7 @@ import { diasEntre } from "./folgas";
 import { acharPorNome, type Colab, mesNaPergunta, nomeBonito, normalizar, palavrasDoNome, type RespostaJulia } from "./julia";
 import { moda, tipoVR } from "./juliaConhecimento";
 
-export type TipoAcao = "vr" | "vt" | "desconto" | "folga" | "seguroIncluir" | "seguroTirar";
+export type TipoAcao = "vr" | "vt" | "desconto" | "folga" | "seguroIncluir" | "seguroTirar" | "editar" | "status" | "cancelarFerias" | "atestado" | "abono" | "exame";
 export type AcaoJulia = {
   tipo: TipoAcao; titulo: string; colunas: string[];
   itens: { id: number; nome: string; cols: string[]; dados: Record<string, string | number | null> }[];
@@ -244,7 +244,7 @@ export async function tentarComando(textoOriginal: string, cs: Colab[]): Promise
 const itemSchema = z.object({ id: z.number().int(), dados: z.record(z.string(), z.union([z.string(), z.number(), z.null()])) });
 export const juliaAcaoRouter = router({
   executar: protectedProcedure
-    .input(z.object({ tipo: z.enum(["vr", "vt", "desconto", "folga", "seguroIncluir", "seguroTirar"]), itens: z.array(itemSchema).min(1).max(400) }))
+    .input(z.object({ tipo: z.enum(["vr", "vt", "desconto", "folga", "seguroIncluir", "seguroTirar", "editar", "status", "cancelarFerias", "atestado", "abono", "exame"]), itens: z.array(itemSchema).min(1).max(400) }))
     .mutation(async ({ input, ctx }) => {
       const role = (ctx as any).systemUser?.role ?? ((ctx as any).user?.role === "admin" ? "admin" : "usuario");
       if (role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Só administradores." });
@@ -267,6 +267,9 @@ export const juliaAcaoRouter = router({
             await updateSeguroVida(it.id, { temSeguroVida: true, valorSeguroVida: d.valor ? String(d.valor) : null });
           } else if (input.tipo === "seguroTirar") {
             await updateSeguroVida(it.id, { temSeguroVida: false, valorSeguroVida: null });
+          } else {
+            const { executarBloco1 } = await import("./juliaBloco1");
+            await executarBloco1(input.tipo, it.id, d, ctx);
           }
           ok++;
         } catch (e) { erros.push(`${it.id}: ${e instanceof Error ? e.message.slice(0, 80) : "erro"}`); }

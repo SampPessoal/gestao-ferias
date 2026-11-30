@@ -6,12 +6,13 @@ import { trpc } from "@/lib/trpc";
 import { useSystemAuth } from "@/hooks/useSystemAuth";
 
 type Acao = {
-  tipo: "vr" | "vt" | "desconto" | "folga" | "seguroIncluir" | "seguroTirar"; titulo: string; colunas: string[];
+  tipo: "vr" | "vt" | "desconto" | "folga" | "seguroIncluir" | "seguroTirar" | "editar" | "status" | "cancelarFerias" | "atestado" | "abono" | "exame"; titulo: string; colunas: string[];
   itens: { id: number; nome: string; cols: string[]; dados: Record<string, string | number | null> }[];
   foraDoAlcance?: string[];
 };
 type Planilha = { arquivo: string; titulo: string; colunas: string[]; linhas: (string | number | null)[][] };
 type Resposta = {
+  previaFerias?: unknown[];
   acao?: Acao;
   planilha?: Planilha;
   ficha?: { colaboradorId: number; formato: "pdf" | "docx" | "xlsx"; nome: string };
@@ -199,7 +200,11 @@ export function JuliaChat() {
     }
   };
   const perguntar = trpc.julia.useMutation({
-    onSuccess: (r) => { setMsgs((m) => [...m, { de: "julia", r: r as Resposta }]); void baixar(r as Resposta); },
+    onSuccess: (r) => {
+      const resp = r as Resposta;
+      setMsgs((m) => [...m, { de: "julia", r: resp }, ...(resp.previaFerias?.length ? [{ de: "previa" as const, arquivo: "pedido no chat", itens: resp.previaFerias as ItemFerias[], estado: "aguardando" as const }] : [])]);
+      void baixar(resp);
+    },
     onError: (e) => setMsgs((m) => [...m, { de: "julia", r: { texto: `Não consegui responder: ${e.message}` } }]),
   });
   useEffect(() => { fimRef.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs, perguntar.isPending, lendo]);
