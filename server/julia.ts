@@ -286,9 +286,13 @@ export async function responderJulia(pergunta: string, ctxJulia?: unknown): Prom
   // Ajuda, conferência, comandos (com prévia), regras e páginas
   const { textoAjuda, respostaPaginas, respostaRegras } = await import("./juliaConhecimento");
   if (/\b(o que (voce|vc) (sabe|faz|pode)|ajuda|comandos|como (te )?uso)\b/.test(t)) return textoAjuda();
+  const { tentarBloco6 } = await import("./juliaBloco6");
+  const b6 = await tentarBloco6(pergunta, cs);
+  if (b6) return b6 as RespostaJulia;
   const { tentarRelatorio } = await import("./juliaRelatorios");
   const rel = await tentarRelatorio(pergunta, cs);
   if (rel) return rel;
+
   const { tentarBloco4 } = await import("./juliaBloco4");
   const b4 = await tentarBloco4(pergunta, cs, ctxJulia);
   if (b4) return b4 as RespostaJulia;
