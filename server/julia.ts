@@ -8,7 +8,7 @@ import { z } from "zod/v4";
 import { colaboradores, empresas, folgas, historicoFerias, setores } from "../drizzle/schema";
 import { protectedProcedure } from "./_core/trpc";
 import { getDb } from "./db";
-import { planosDoColaborador } from "./planosColaborador";
+import { carregarDadosPlanos, planosDoColaborador } from "./planosColaborador";
 
 export type LinhaJulia = { rotulo: string; valor: string };
 export type PlanilhaJulia = { arquivo: string; titulo: string; colunas: string[]; linhas: (string | number | null)[][] };
@@ -120,7 +120,22 @@ export type Colab = {
   dataDemissao?: unknown;
 };
 
-export async function carregarColaboradores(): Promise<Colab[]> {
+// ── Memória curta (15 s) para não ir ao banco várias vezes na mesma pergunta; limpa após qualquer alteração ──
+const MEMORIA = new Map<string, { quando: number; valor: Promise<unknown> }>();
+export function lembrar<T>(chave: string, fn: () => Promise<T>, ms = 15_000): Promise<T> {
+  const m = MEMORIA.get(chave);
+  if (m && Date.now() - m.quando < ms) return m.valor as Promise<T>;
+  const valor = fn();
+  MEMORIA.set(chave, { quando: Date.now(), valor });
+  valor.catch(() => MEMORIA.delete(chave));
+  return valor;
+}
+export function esquecerMemoriaJulia() { MEMORIA.clear(); }
+
+export function carregarColaboradores(): Promise<Colab[]> {
+  return lembrar("colaboradores", carregarColaboradoresDoBanco);
+}
+async function carregarColaboradoresDoBanco(): Promise<Colab[]> {
   const db = await getDb();
   if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Banco indisponível" });
   return (await db.select({
@@ -164,7 +179,7 @@ export function mesNaPergunta(t: string): number | null {
 
 // ── Respostas por assunto ──
 async function respostaPlanos(c: Colab, so?: "saude" | "odonto"): Promise<RespostaJulia> {
-  const p = await planosDoColaborador(c.id);
+  const p = await planosDoColaborador(c.id, { dados: await lembrar("dadosPlanos", carregarDadosPlanos), colab: { id: c.id, nome: c.nome, cpf: c.cpf } });
   const linhas: LinhaJulia[] = [];
   const tabela: string[][] = [];
   const add = (titulo: string, plano: typeof p.saude) => {
@@ -184,7 +199,7 @@ async function respostaPlanos(c: Colab, so?: "saude" | "odonto"): Promise<Respos
 }
 
 async function respostaBeneficios(c: Colab): Promise<RespostaJulia> {
-  const p = await planosDoColaborador(c.id);
+  const p = await planosDoColaborador(c.id, { dados: await lembrar("dadosPlanos", carregarDadosPlanos), colab: { id: c.id, nome: c.nome, cpf: c.cpf } });
   const vr = num(c.valorVR), vt = num(c.valorVT), aux = num(c.auxilioVeiculo);
   const seg = c.temSeguroVida ? num(c.valorSeguroVida) ?? num(c.seguroEmpresa) : null;
   const linhas: LinhaJulia[] = [
