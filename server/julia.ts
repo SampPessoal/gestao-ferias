@@ -62,7 +62,8 @@ const PALAVRAS_PERGUNTA = new Set(normalizar(`qual quais quem quando onde como q
  foi foram eh sao ser era sera ta tava vai ira ele ela eles elas dele dela deles delas esse essa este esta isso desse dessa deste
  meu minha nosso nossa seu sua quanto quantos quanta quantas paga pagam pago valor valores numeros quero queria gostaria saber
  consegue pode poderia preciso favor obrigado obrigada ai la aqui ja ainda tambem mais menos atual atualmente hoje agora com sem
- uma um relacao relacoes lista listas listagem todos todas titular titulares`).split(" "));
+ uma um relacao relacoes lista listas listagem todos todas titular titulares
+ sabe saber sei gostaria gostar queria quero preciso precisava informacao informacoes info situacao detalhe detalhes colaboradores funcionarios pessoa`).split(" "));
 
 /** Palavras da pergunta que sobram para o nome (tira as de pergunta e números). */
 export function palavrasDoNome(pergunta: string): string[] {
@@ -152,7 +153,35 @@ async function carregarColaboradoresDoBanco(): Promise<Colab[]> {
 }
 
 /** Acha o colaborador pelas palavras do nome (ativos têm preferência). */
+const EMPRESAS_E_MESES = new Set(["freire", "joanes", "solar", "sudoeste", "janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"]);
+// Palavras do próprio sistema não contam como nome ao decidir se a frase cita alguém
+const PALAVRAS_DO_SISTEMA = new Set(`relatorio relacao planilha excel lista listagem desligados desligado desligada ativos ativo ativa inativos inativo
+demitidos dependentes titulares beneficiarios aniversariantes colaboradores seguro odonto plano saude ferias folgas atestados abonos exames
+movimentacao auxilios auxilio bonus indicacao setores feriados usuarios vr vt beneficios saldo admitidos cargo empresa`.split(/\s+/));
+
+/** Acha pelo nome; se a frase tiver palavras a mais ("quero sabe ... do colaborador João Vitor Prates"),
+ *  tenta com o final da frase, onde o nome costuma estar. */
 export function acharPorNome<T extends { nome: string; status: string }>(palavras: string[], lista: T[]): T[] {
+  const r = acharPorNomeExato(palavras, lista);
+  if (r.length || palavras.length < 2) return r;
+  for (let i = 1; i < palavras.length; i++) {
+    const resto = palavras.slice(i);
+    if (resto.length === 1 && (resto[0].length < 4 || EMPRESAS_E_MESES.has(resto[0]))) break;
+    const r2 = acharPorNomeExato(resto, lista);
+    if (r2.length) return r2;
+  }
+  return [];
+}
+
+/** A frase cita alguém pelo nome? (nome de empresa ou de mês não conta) */
+export function pessoaCitada<T extends { nome: string; status: string }>(texto: string, lista: T[]): T | null {
+  const pal = palavrasDoNome(texto).filter((w) => !EMPRESAS_E_MESES.has(w) && !PALAVRAS_DO_SISTEMA.has(w));
+  if (!pal.length) return null;
+  const a = acharPorNome(pal, lista);
+  return a.length ? a[0] : null;
+}
+
+function acharPorNomeExato<T extends { nome: string; status: string }>(palavras: string[], lista: T[]): T[] {
   if (!palavras.length) return [];
   const pont = lista.map((c) => {
     const tn = tokens(c.nome);

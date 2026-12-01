@@ -3,7 +3,7 @@ import { metadeEmpresa } from "../shared/seguroVida";
 import { and, eq, gte, lte } from "drizzle-orm";
 import { folgas, historicoFerias, planoOdontologico, planoSaude } from "../drizzle/schema";
 import { getDb } from "./db";
-import { acharPorNome, type Colab, mesNaPergunta, nomeBonito, normalizar, palavrasDoNome, type PlanilhaJulia, type RespostaJulia } from "./julia";
+import { acharPorNome, type Colab, mesNaPergunta, nomeBonito, normalizar, palavrasDoNome, pessoaCitada, type PlanilhaJulia, type RespostaJulia } from "./julia";
 import { tipoVR } from "./juliaConhecimento";
 
 const MESES_BR = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
@@ -52,6 +52,8 @@ export async function tentarRelatorio(pergunta: string, cs: Colab[]): Promise<Re
   if (!/\b(relatorios?|relacao|relacoes|listagem|exporta\w*|baix\w*|planilha (de|do|da|dos|das)|lista em excel|excel)\b/.test(t)) return null;
   if (/\b(como funciona|o que e|para que serve|explica\w*)\b/.test(t)) return null; // "como funciona a Relação de Férias" é explicação da página
   if (/\b(exames?|aso|atestados?|abonos?|bonus|indicac\w*|auxilios?|movimenta\w*)\b/.test(t)) return null; // relatórios próprios nos Blocos 1 e 3
+  // Pergunta sobre UMA pessoa ("qual o plano odonto do João Vitor Prates") não é relação geral
+  if (!/\bficha\b/.test(t) && pessoaCitada(t, cs)) return null;
   const emp = filtroEmpresa(t, cs);
   const sufEmp = emp ? ` da ${emp}` : "";
   const daEmp = (c: Colab) => !emp || c.empresa === emp;
