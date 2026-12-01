@@ -72,7 +72,7 @@ export async function perguntaCombinada(t: string, cs: Colab[]): Promise<R6 | nu
   if (/\bsem vr\b/.test(t)) f.push({ rotulo: "sem VR", ok: (c) => tipoVR(c) === "sem", novo: true });
   // seguro
   if (/\bsem seguro\b/.test(t)) f.push({ rotulo: "sem seguro", ok: (c) => !c.temSeguroVida, novo: true });
-  else if (/\b(com|tem|tenham|tem o) seguro\b/.test(t)) f.push({ rotulo: "com seguro", ok: (c) => !!c.temSeguroVida });
+  else if (/\b(com|tem|tenham|tem o) seguro\b/.test(t)) f.push({ rotulo: "com seguro", ok: (c) => !!c.temSeguroVida, novo: true });
   // planos (precisa do banco)
   const db = (await getDb())!;
   const querPlano = /\b(com|tem|tenham|tenha|sem) (o )?plano\b(?! odonto)|\bplano (de saude )?(ouro|prata|s750)\b|\b(ouro|prata) (qc|qp)\b|\bs750\b/.test(t);
@@ -96,7 +96,8 @@ export async function perguntaCombinada(t: string, cs: Colab[]): Promise<R6 | nu
     else f.push({ rotulo: "com odonto", ok: (c) => !!deC(c), novo: true });
   }
   const desl = /\b(desligad\w*|inativ\w*|demitid\w*)\b/.test(t);
-  if (f.length < 2 && !f.some((x) => x.novo)) return null; // deixa as consultas simples com as respostas que já existem
+  const contagem = /\bquant(os|as)\b/.test(t);
+  if (f.length < 2 && !f.some((x) => x.novo) && !(contagem && f.length)) return null; // deixa as consultas simples com as respostas que já existem
   const base = cs.filter((c) => (desl ? c.status !== "ativo" : c.status === "ativo"));
   const l = base.filter((c) => f.every((x) => x.ok(c))).sort((a, b) => String(a.empresa).localeCompare(String(b.empresa)) || a.nome.localeCompare(b.nome));
   const linhas = l.map((c) => [nomeBonito(c.nome), c.empresa ?? "", c.setor ?? "", c.cargo ?? "", br(c.admissao), String(idade(iso(c.dataNascimento)) ?? "—")]);
