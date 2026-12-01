@@ -2,7 +2,7 @@
 // Acentos e maiúsculas já são ignorados em tudo (normalizar). Aqui: abreviações, sinônimos,
 // pedidos livres ("puxa os dependentes do odonto") e erros de digitação em palavras-chave.
 // Nomes de pessoas nunca são alterados.
-import { acharPorNome, type Colab, normalizar, palavrasDoNome } from "./julia";
+import { type Colab, normalizar, pessoaCitada } from "./julia";
 
 // Abreviações e grafias comuns (palavra inteira, já sem acento e em minúsculas)
 const ABREV: Record<string, string> = {
@@ -107,8 +107,7 @@ export function entenderPedido(pergunta: string, cs: Colab[]): string {
   // 3) pedido livre de lista sem nome de pessoa → relatório
   let prefixo = "";
   if (!/\brelatorio\b|\brelacao\b/.test(t) && VERBO_LISTA.test(t) && TEMA.test(t)) {
-    const pal = palavrasDoNome(t);
-    if (!pal.length || !acharPorNome(pal, cs).length) prefixo = "relacao ";
+    if (!pessoaCitada(t, cs)) prefixo = "relacao ";
   }
   // Sem expressões trocadas: preserva acentos e maiúsculas do original (nomes de setor, feriado etc.)
   if (t === base) return (prefixo + saida).replace(/\s+/g, " ").trim();
