@@ -105,6 +105,11 @@ export async function tentarRelatorio(pergunta: string, cs: Colab[]): Promise<Re
   const soDep = /\bdependentes?\b/.test(t), soTit = /\btitulares?\b/.test(t) && !soDep;
   const recorte = soDep ? " — dependentes" : soTit ? " — titulares" : "";
   const nomeL = (n: string) => nomeBonito(n.replace(/\d+/g, " ").replace(/\s+/g, " ").trim());
+  if ((soDep || soTit) && !/\bodonto|\bodontoprev\b|\bplanos?\b|\bsaude\b|\bamil\b|\bficha\b/.test(t)) {
+    return { texto: `${soDep ? "Dependentes" : "Titulares"} de onde?`, sugestoes: soDep
+      ? ["Relação dos dependentes do odonto", "Relação dos dependentes do plano de saúde", "Dependentes do Fulano (ficha)"]
+      : ["Relação dos titulares do odonto", "Relação dos titulares do plano de saúde"] };
+  }
   if (/\bodonto|\bodontoprev\b/.test(t)) {
     const l = await db.select().from(planoOdontologico).where(eq(planoOdontologico.ativo, true));
     const titularDe = new Map(l.filter((x) => x.tipo === "T").map((x) => [x.numeroOdontoprev, x.nome]));
