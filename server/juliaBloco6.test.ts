@@ -52,3 +52,11 @@ describe("Júlia — Bloco 6", () => {
     expect(d.acao!.itens[0].id).toBe(9);
   });
 });
+
+describe("contagem com um filtro só", () => {
+  it("quantos colaboradores tem seguro / quem tem seguro", async () => {
+    expect((await tentarBloco6("quantos colaboradores tem seguro", cs))!.titulo).toBe("1 colaborador(es)");
+    expect((await tentarBloco6("quem tem seguro", cs))!.tabela!.linhas.map((l) => l[0])).toEqual(["Igor Santos Silva"]);
+    expect(await tentarBloco6("quem faz aniversário em dezembro", cs)).toBeNull();
+  });
+});
