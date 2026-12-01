@@ -45,11 +45,20 @@ describe("Júlia — Bloco 6", () => {
     expect(lin["Desligamentos"]).toEqual(["0", "1", "+1"]);
     expect(lin["VR (Planilha)"][2]).toMatch(/1\.000,00/);
   });
-  it("histórico e desfazer", async () => {
-    expect((await tentarBloco6("o que você alterou", cs))!.tabela!.linhas[0][2]).toBe("Alterar VR: Igor Santos Silva");
-    const d = (await tentarBloco6("desfazer a última alteração", cs))!;
-    expect(d.acao!.tipo).toBe("desfazer");
-    expect(d.acao!.itens[0].id).toBe(9);
+  it("não expõe histórico, sugestões nem ações sem permissão administrativa", async () => {
+    for (const pedido of ["histórico", "últimas alterações", "reverter"]) {
+      const r = await tentarBloco6(pedido, cs, false);
+      expect(r?.titulo).toBe("Só para administradores");
+      expect(r?.tabela).toBeUndefined();
+      expect(r?.acao).toBeUndefined();
+      expect(r?.sugestoes).toBeUndefined();
+    }
+  });
+  it("admin consulta o histórico, mas não pode desfazer durante a validação", async () => {
+    expect((await tentarBloco6("o que você alterou", cs, true))!.tabela!.linhas[0][2]).toBe("Alterar VR: Igor Santos Silva");
+    const d = (await tentarBloco6("desfazer a última alteração", cs, true))!;
+    expect(d.titulo).toBe("Desfazer ainda não liberado");
+    expect(d.acao).toBeUndefined();
   });
 });
 

@@ -252,9 +252,7 @@ export const juliaAcaoRouter = router({
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Banco indisponível" });
       let ok = 0; const erros: string[] = [];
       if (input.tipo === "desfazer") {
-        const { desfazer } = await import("./juliaHistorico");
-        try { const r = await desfazer(input.itens[0].id); (await import("./julia")).esquecerMemoriaJulia(); return { ok: 1, erros, desfeito: r }; }
-        catch (e) { return { ok: 0, erros: [e instanceof Error ? e.message : "erro"] }; }
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "O desfazer ainda está em validação." });
       }
       const H = await import("./juliaHistorico");
       const colabIds = Array.from(new Set(input.itens.map((i) => i.id)));

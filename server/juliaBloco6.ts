@@ -147,31 +147,27 @@ export async function compararMeses(t: string, cs: Colab[]): Promise<R6 | null> 
 }
 
 // ── Histórico e desfazer ──
-const AVISO_TABELA = "O histórico e o \"desfazer\" precisam de uma tabela nova no banco (juliaHistorico), e o sistema não tem permissão para criá-la sozinho. Peça ao Juaci para rodar o arquivo migrations/20261130_julia_historico.sql (é só adicionar a tabela, não mexe em nada existente). Depois disso, toda alteração feita pela Júlia passa a poder ser desfeita.";
-export async function historicoEDesfazer(t: string): Promise<R6 | null> {
-  try { return await historicoEDesfazerInterno(t); }
+const AVISO_TABELA = "O histórico da Júlia ainda não está disponível. A equipe responsável precisa concluir a configuração do banco.";
+async function historicoEDesfazer(t: string, podeVerHistorico: boolean): Promise<R6 | null> {
+  try { return await historicoEDesfazerInterno(t, podeVerHistorico); }
   catch (e) { if (e instanceof Error && e.message === "TABELA_HISTORICO_AUSENTE") return { titulo: "Histórico ainda não ativado", texto: AVISO_TABELA }; throw e; }
 }
-async function historicoEDesfazerInterno(t: string): Promise<R6 | null> {
+async function historicoEDesfazerInterno(t: string, podeVerHistorico: boolean): Promise<R6 | null> {
   const quando = (s: string) => { const d = new Date(s); return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
   if (/\b(desfaz\w*|desfac\w*|reverter|reverta|voltar atras|volta atras|undo)\b/.test(t)) {
-    const l = await ultimos(10);
-    const alvo = l.find((r) => !r.desfeito);
-    if (!alvo) return { texto: "Não há alteração para desfazer." };
-    return {
-      titulo: "Desfazer a última alteração", texto: "Volta tudo como estava antes dela (o que ela criou é apagado). Só a mais recente pode ser desfeita; repita para voltar mais. Nada foi alterado ainda.",
-      acao: { tipo: "desfazer" as any, titulo: "Desfazer", colunas: ["Quando", "Quem", "Alteração"], itens: [{ id: alvo.id, nome: alvo.descricao, cols: [quando(alvo.criadoEm), alvo.usuario ?? "—", alvo.descricao], dados: {} }] },
-    };
+    if (!podeVerHistorico) return { titulo: "Só para administradores", texto: "O histórico de alterações da Júlia é restrito a administradores." };
+    return { titulo: "Desfazer ainda não liberado", texto: "O histórico pode ser consultado, mas a reversão de alterações ainda está em validação." };
   }
   if (/^historico$|\bhistorico (da julia|de alteracoes|das alteracoes|de mudancas)\b|\bultimas alteracoes\b|\bo que voce (alterou|mudou|fez|gravou)\b/.test(t)) {
+    if (!podeVerHistorico) return { titulo: "Só para administradores", texto: "O histórico de alterações da Júlia é restrito a administradores." };
     const l = await ultimos(15);
-    return { titulo: "Últimas alterações feitas pela Júlia", texto: l.length ? `${l.length} registro(s):` : "Ainda não há alterações registradas.", tabela: l.length ? { colunas: ["Quando", "Quem", "Alteração", "Situação"], linhas: l.map((r) => [quando(r.criadoEm), r.usuario ?? "—", r.descricao, r.desfeito ? "Desfeita" : "Feita"]) } : undefined, sugestoes: l.some((r) => !r.desfeito) ? ["Desfazer a última alteração"] : undefined };
+    return { titulo: "Últimas alterações feitas pela Júlia", texto: l.length ? `${l.length} registro(s):` : "Ainda não há alterações registradas.", tabela: l.length ? { colunas: ["Quando", "Quem", "Alteração", "Situação"], linhas: l.map((r) => [quando(r.criadoEm), r.usuario ?? "—", r.descricao, r.desfeito ? "Desfeita" : "Feita"]) } : undefined };
   }
   return null;
 }
 
-export async function tentarBloco6(texto: string, cs: Colab[]): Promise<R6 | null> {
+export async function tentarBloco6(texto: string, cs: Colab[], podeVerHistorico = false): Promise<R6 | null> {
   const { normCmd } = await import("./juliaComandos");
   const t = normCmd(texto).replace(/[,.;:!?]/g, " ").replace(/\s+/g, " ").trim();
-  return (await historicoEDesfazer(t)) ?? (await compararMeses(t, cs)) ?? (await perguntaCombinada(t, cs));
+  return (await historicoEDesfazer(t, podeVerHistorico)) ?? (await compararMeses(t, cs)) ?? (await perguntaCombinada(t, cs));
 }
