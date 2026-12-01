@@ -55,10 +55,10 @@ const PALAVRAS_PLANO = /\b(no|na|do|da|de|o|a|para|pro|plano|planos|saude|amil|o
 // ── Plano de saúde ──
 async function planoSaudeCmd(t: string, cs: Colab[]): Promise<R2 | null> {
   if (!/\b(plano de saude|amil)\b|\bplano\b(?!.*\bodonto)/.test(t) || /\bodonto/.test(t)) return null;
-  const db = (await getDb())!;
-  const ben = await db.select().from(planoSaude).where(eq(planoSaude.ativo, true));
   const incluir = /\b(inclu|coloc|adicion|cadastr)\w*\b/.test(t), excluir = /\b(exclu|tir|remov)\w*\b/.test(t), trocar = /\b(troc|mud|alter|pass)\w*\b/.test(t) && /\bpara\b/.test(t);
   if (!incluir && !excluir && !trocar) return null;
+  const db = (await getDb())!;
+  const ben = await db.select().from(planoSaude).where(eq(planoSaude.ativo, true));
 
   if (excluir) {
     const pal = tira(t, [VERBOS, PALAVRAS_PLANO]);

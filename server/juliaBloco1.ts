@@ -280,10 +280,10 @@ async function cmdTotais(t: string, cs: Colab[]): Promise<RespostaB1 | null> {
   }
   if (quer(/\bplano|saude\b/) && !/\bodonto/.test(t)) {
     let tot = 0, emp = 0;
-    for (let i = 0; i < ativos.length; i += 10) {
-      const ps = await Promise.all(ativos.slice(i, i + 10).map((c) => planosDoColaborador(c.id).catch(() => null)));
-      for (const p of ps) if (p?.saude) { tot += p.saude.total.valor; emp += p.saude.total.empresaPaga; }
-    }
+    const { carregarDadosPlanos } = await import("./planosColaborador");
+    const dados = await carregarDadosPlanos();
+    const ps = await Promise.all(ativos.map((c) => planosDoColaborador(c.id, { dados, colab: { id: c.id, nome: c.nome, cpf: c.cpf } }).catch(() => null)));
+    for (const p of ps) if (p?.saude) { tot += p.saude.total.valor; emp += p.saude.total.empresaPaga; }
     linhas.push({ rotulo: "Plano de saúde (mês)", valor: `${reais(tot)} — empresa ${reais(emp)} · colaboradores ${reais(tot - emp)}` });
   }
   return { titulo: "Totais", texto: "Valores atuais do sistema:", linhas };

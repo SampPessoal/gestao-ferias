@@ -253,7 +253,7 @@ export const juliaAcaoRouter = router({
       let ok = 0; const erros: string[] = [];
       if (input.tipo === "desfazer") {
         const { desfazer } = await import("./juliaHistorico");
-        try { const r = await desfazer(input.itens[0].id); return { ok: 1, erros, desfeito: r }; }
+        try { const r = await desfazer(input.itens[0].id); (await import("./julia")).esquecerMemoriaJulia(); return { ok: 1, erros, desfeito: r }; }
         catch (e) { return { ok: 0, erros: [e instanceof Error ? e.message : "erro"] }; }
       }
       const H = await import("./juliaHistorico");
@@ -292,6 +292,7 @@ export const juliaAcaoRouter = router({
         } catch (e) { erros.push(`${it.id}: ${e instanceof Error ? e.message.slice(0, 80) : "erro"}`); }
       }
       if (ok && fotos) await H.registrar(input.tipo, input.itens, fotos, (ctx as any).systemUser?.nome ?? null);
+      if (ok) (await import("./julia")).esquecerMemoriaJulia();
       return { ok, erros };
     }),
 });
