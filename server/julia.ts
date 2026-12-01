@@ -275,7 +275,19 @@ async function listaFeriasDoMes(mes: number, cs: Colab[]): Promise<RespostaJulia
 }
 
 // ── Roteador da pergunta ──
-export async function responderJulia(pergunta: string, ctxJulia?: unknown): Promise<RespostaJulia> {
+export async function responderJulia(perguntaOriginal: string, ctxJulia?: unknown): Promise<RespostaJulia> {
+  // Vocabulário aberto: abreviações, sinônimos, pedidos livres e erros de digitação
+  const { entenderPedido, sugestoesPorTema } = await import("./juliaVocabulario");
+  const pergunta = entenderPedido(perguntaOriginal, await carregarColaboradores());
+  const r = await responderJuliaBase(pergunta, ctxJulia);
+  if (/^Não encontrei ninguém com/.test(r.texto ?? "")) {
+    const sug = sugestoesPorTema(pergunta);
+    if (sug.length) return { texto: "Não entendi direito o que você quer. É alguma destas?", sugestoes: sug };
+  }
+  return r;
+}
+
+async function responderJuliaBase(pergunta: string, ctxJulia?: unknown): Promise<RespostaJulia> {
   const t = normalizar(pergunta);
   if (!t || /^(oi|ola|bom dia|boa tarde|boa noite|ajuda|help|menu)\b/.test(t) && t.split(" ").length <= 3) {
     return { texto: "Oi! Eu sou a Júlia, assistente do sistema. Pergunte sobre um colaborador (nascimento, admissão, cargo, plano, benefícios, férias, folgas) ou peça listas como aniversariantes e férias do mês.", sugestoes: AJUDA };
