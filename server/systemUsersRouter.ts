@@ -36,8 +36,18 @@ async function getSystemUserForSession(id: number) {
   }
 }
 
+// Uma consulta por requisição: a mesma requisição (contexto + rota) reaproveita o resultado.
+// Cada requisição nova consulta o banco de novo — a revogação de acesso continua imediata.
+const usuarioDaRequisicao = new WeakMap<object, Promise<Awaited<ReturnType<typeof buscarSystemUserDaRequisicao>>>>();
+export function getSystemUserFromRequest(req: any) {
+  if (!req || typeof req !== "object") return buscarSystemUserDaRequisicao(req);
+  let p = usuarioDaRequisicao.get(req);
+  if (!p) { p = buscarSystemUserDaRequisicao(req); usuarioDaRequisicao.set(req, p); }
+  return p;
+}
+
 // Helper: lê o usuário do sistema a partir do cookie JWT próprio
-export async function getSystemUserFromRequest(req: any) {
+async function buscarSystemUserDaRequisicao(req: any) {
   try {
     // Usa req.headers.cookie diretamente (sem depender do cookie-parser middleware)
     const rawCookies = parseCookieHeader(req.headers?.cookie ?? "");
