@@ -26,3 +26,11 @@ describe("relação de dependentes", () => {
     expect(await tentarRelatorio("como funciona a relação de férias", [])).toBeNull();
   });
 });
+
+describe("dependentes sem dizer de onde", () => {
+  it("pergunta de onde em vez de gerar outro relatório", async () => {
+    const r = (await tentarRelatorio("relacao quero saber sobre dependentes", []))!;
+    expect(r.texto).toBe("Dependentes de onde?");
+    expect(r.planilha).toBeUndefined();
+  });
+});
