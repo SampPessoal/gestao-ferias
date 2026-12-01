@@ -140,6 +140,7 @@ export const juliaFeriasRouter = router({
           resultado.push({ colaboradorId: it.colaboradorId, ok: false, mensagem: e instanceof Error ? e.message.slice(0, 120) : "erro" });
         }
       }
+      if (resultado.some((r) => r.ok)) (await import("./julia")).esquecerMemoriaJulia();
       if (fotos && resultado.some((r) => r.ok)) await H.registrar("ferias", input.itens.map((i) => ({ id: i.colaboradorId, nome: `${i.dataSaida.split("-").reverse().join("/")} (${i.diasGozados} dias)` })), fotos, (ctx as any).systemUser?.nome ?? null);
       return resultado;
     }),
