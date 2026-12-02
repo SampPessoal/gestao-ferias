@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { useSystemAuth } from "@/hooks/useSystemAuth";
 import { pessoaDaFoto } from "@shared/fotoAniversario";
 import { baixarBlob, gerarCardAniversario, nomeArquivoCard, prepararFoto } from "@/lib/cardAniversario";
+import { apagarFotoLocal, fotoLocal, guardarFotoLocal, listarFotosLocais, obterFotoAniversario } from "@/lib/fotosLocais";
 
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const nomeEmpresa = (e: string) => (e ? e.charAt(0) + e.slice(1).toLowerCase() : "—");
@@ -34,9 +35,37 @@ export default function RelacaoAniversarios() {
   const utils = trpc.useUtils();
 
   // ── Cards de aniversário (modelo RH Conecta+: muda data, nome e foto) ──
-  const { data: comFoto = {}, error: erroFotos } = trpc.aniversarioFotos.listar.useQuery(undefined, { retry: false });
-  const temFoto = (id: number) => Boolean((comFoto as Record<string, string>)[String(id)]);
-  const salvarFoto = trpc.aniversarioFotos.salvar.useMutation();
+  const { data: comFoto = {}, error: erroFotos, isSuccess: fotosOk } = trpc.aniversarioFotos.listar.useQuery(undefined, { retry: false });
+  // Sem a tabela das fotos no sistema, as fotos ficam guardadas neste navegador
+  const modoLocal = !!erroFotos;
+  const [locais, setLocais] = useState<Record<string, string>>({});
+  const recarregarLocais = async () => setLocais(await listarFotosLocais());
+  useEffect(() => { void recarregarLocais(); }, []);
+  const temFoto = (id: number) => Boolean((comFoto as Record<string, string>)[String(id)] || locais[String(id)]);
+  const salvarNoSistema = trpc.aniversarioFotos.salvar.useMutation();
+  const salvarFoto = {
+    mutateAsync: async ({ colaboradorId, foto }: { colaboradorId: number; foto: string }) => {
+      if (modoLocal) { await guardarFotoLocal(colaboradorId, foto); await recarregarLocais(); }
+      else await salvarNoSistema.mutateAsync({ colaboradorId, foto });
+    },
+  };
+  // Quando o sistema passar a guardar fotos, leva para lá as que estavam só neste navegador
+  const levando = useRef(false);
+  useEffect(() => {
+    const ids = Object.keys(locais);
+    if (!fotosOk || !isAdmin || !ids.length || levando.current) return;
+    levando.current = true;
+    void (async () => {
+      for (const id of ids) {
+        const foto = await fotoLocal(Number(id));
+        if (!foto) continue;
+        try { await salvarNoSistema.mutateAsync({ colaboradorId: Number(id), foto }); await apagarFotoLocal(Number(id)); } catch { /* tenta de novo depois */ }
+      }
+      await utils.aniversarioFotos.listar.invalidate();
+      await recarregarLocais();
+      levando.current = false;
+    })();
+  }, [fotosOk, isAdmin, locais]);
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [previa, setPrevia] = useState<{ a: Aniversariante; url: string } | null>(null);
   const [semDono, setSemDono] = useState<{ arquivo: string; foto: string; para: string }[]>([]);
@@ -80,7 +109,7 @@ export default function RelacaoAniversarios() {
     } catch (e) { toast.error(msgErro(e)); }
   };
   const cardDe = async (a: Aniversariante) => {
-    const { foto } = await utils.aniversarioFotos.obter.fetch({ colaboradorId: a.id });
+    const foto = await obterFotoAniversario((id) => utils.aniversarioFotos.obter.fetch({ colaboradorId: id }), a.id);
     if (!foto) throw new Error(`${a.nome.split(" ")[0]} ainda não tem foto`);
     return gerarCardAniversario({ nome: a.nome, dia: a.dia, mes, foto });
   };
@@ -185,8 +214,9 @@ export default function RelacaoAniversarios() {
         <div className="mr-auto">
           <p className="font-semibold">Cards de aniversário de {MESES[mes - 1].toLowerCase()}</p>
           <p className="text-xs text-muted-foreground">
-            {erroFotos ? erroFotos.message : `${qtdComFoto} de ${lista.length} com foto. O card usa o modelo do RH: muda só a data, o nome e a foto.`}
-            {isAdmin && !erroFotos && " Dê nome às fotos com o nome da pessoa (ex.: “Silvia Uchoa.jpg”) e envie todas de uma vez."}
+            {`${qtdComFoto} de ${lista.length} com foto. O card usa o modelo do RH: muda só a data, o nome e a foto.`}
+            {modoLocal && " Por enquanto as fotos ficam guardadas neste computador."}
+            {isAdmin && " Dê nome às fotos com o nome da pessoa (ex.: “Silvia Uchoa.jpg”) e envie todas de uma vez."}
           </p>
           {ocupado && <p className="text-xs mt-1 text-blue-700 dark:text-blue-300">{ocupado}</p>}
         </div>
@@ -194,7 +224,7 @@ export default function RelacaoAniversarios() {
           onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ""; if (f.length) void enviarVarias(f); }} />
         <input ref={inputUma} type="file" accept="image/*" className="hidden"
           onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f && alvo) void enviarUma(alvo, f); }} />
-        {isAdmin && <Button size="sm" variant="outline" disabled={!!ocupado || !lista.length || !!erroFotos} onClick={() => inputVarias.current?.click()}>
+        {isAdmin && <Button size="sm" variant="outline" disabled={!!ocupado || !lista.length} onClick={() => inputVarias.current?.click()}>
           <Camera className="w-4 h-4 mr-1" />Enviar fotos do mês
         </Button>}
         <Button size="sm" disabled={!!ocupado || !filtrada.some((a) => temFoto(a.id))} onClick={() => void baixarTodos()}>
@@ -259,7 +289,7 @@ export default function RelacaoAniversarios() {
                           <Button variant="ghost" size="sm" title="Ver o card" onClick={() => void verCard(a)}><Eye className="w-4 h-4" /></Button>
                           <Button variant="ghost" size="sm" title="Baixar o card" onClick={() => void baixarCard(a)}><ImageDown className="w-4 h-4" /></Button>
                           {isAdmin && <Button variant="ghost" size="sm" title="Trocar a foto" disabled={!!ocupado} onClick={() => { setAlvo(a); inputUma.current?.click(); }}><Camera className="w-4 h-4" /></Button>}
-                        </>) : isAdmin && !erroFotos ? (
+                        </>) : isAdmin ? (
                           <Button variant="outline" size="sm" disabled={!!ocupado} onClick={() => { setAlvo(a); inputUma.current?.click(); }}><Camera className="w-4 h-4 mr-1" />Foto</Button>
                         ) : <span className="text-xs text-muted-foreground">sem foto</span>}
                       </TableCell>
