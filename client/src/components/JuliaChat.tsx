@@ -16,6 +16,7 @@ type Resposta = {
   acao?: Acao;
   planilha?: Planilha;
   ficha?: { colaboradorId: number; formato: "pdf" | "docx" | "xlsx"; nome: string };
+  cards?: { colaboradorId: number; nome: string; dia: number; mes: number }[];
   texto: string; titulo?: string;
   linhas?: { rotulo: string; valor: string }[];
   tabela?: { colunas: string[]; linhas: string[][] };
@@ -202,6 +203,15 @@ export function JuliaChat() {
     try {
       if (r.planilha) await baixarPlanilhaJulia(r.planilha);
       if (r.ficha) await baixarFichaJulia(r.ficha.colaboradorId, r.ficha.formato);
+      if (r.cards?.length) {
+        const { baixarBlob, gerarCardAniversario, nomeArquivoCard } = await import("@/lib/cardAniversario");
+        for (const c of r.cards) {
+          const { foto } = await utils.aniversarioFotos.obter.fetch({ colaboradorId: c.colaboradorId });
+          if (!foto) continue;
+          baixarBlob(await gerarCardAniversario({ nome: c.nome, dia: c.dia, mes: c.mes, foto }), nomeArquivoCard(c.nome, c.dia, c.mes));
+          if (r.cards.length > 1) await new Promise((ok) => setTimeout(ok, 600));
+        }
+      }
     } catch (e) {
       setMsgs((m) => [...m, { de: "julia", r: { texto: `Não consegui baixar: ${e instanceof Error ? e.message : "erro"}` } }]);
     }

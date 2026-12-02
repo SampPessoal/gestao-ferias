@@ -2,6 +2,7 @@ import { z } from "zod/v4";
 import { planoOdontologicoRouter } from "./planoOdontologico";
 import { planosColaboradorProcedure } from "./planosColaborador";
 import { aniversariantesProcedure } from "./aniversarios";
+import { aniversarioFotosRouter } from "./aniversarioFotos";
 import { folgasRouter } from "./folgas";
 import { juliaProcedure } from "./julia";
 import { juliaFeriasRouter } from "./juliaFerias";
@@ -1236,6 +1237,7 @@ export const appRouter = router({
   juliaFaturas: juliaFaturasRouter,
   folgas: folgasRouter,
   aniversariantes: aniversariantesProcedure,
+  aniversarioFotos: aniversarioFotosRouter,
   planosColaborador: planosColaboradorProcedure,
   planoOdontologico: planoOdontologicoRouter,
   planoSaude: router({

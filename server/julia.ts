@@ -16,6 +16,8 @@ export type RespostaJulia = {
   previaFerias?: unknown[];
   planilha?: PlanilhaJulia;
   ficha?: { colaboradorId: number; formato: "pdf" | "docx" | "xlsx"; nome: string };
+  /** Cards de aniversário para o navegador desenhar e baixar */
+  cards?: { colaboradorId: number; nome: string; dia: number; mes: number }[];
   acao?: { tipo: string; titulo: string; colunas: string[]; itens: { id: number; nome: string; cols: string[]; dados: Record<string, string | number | null> }[]; foraDoAlcance?: string[] };
   texto: string;
   titulo?: string;
@@ -343,6 +345,9 @@ async function responderJuliaBase(pergunta: string, ctxJulia?: unknown): Promise
   // Ajuda, conferência, comandos (com prévia), regras e páginas
   const { textoAjuda, respostaPaginas, respostaRegras } = await import("./juliaConhecimento");
   if (/\b(o que (voce|vc) (sabe|faz|pode)|ajuda|comandos|como (te )?uso)\b/.test(t)) return textoAjuda();
+  const { tentarCards } = await import("./juliaCards");
+  const card = await tentarCards(pergunta, cs);
+  if (card) return card;
   const { tentarBloco6 } = await import("./juliaBloco6");
   const acesso = ctxJulia as { systemUser?: { role?: string }; user?: { role?: string } } | undefined;
   const podeVerHistorico = (acesso?.systemUser?.role ?? acesso?.user?.role) === "admin";
