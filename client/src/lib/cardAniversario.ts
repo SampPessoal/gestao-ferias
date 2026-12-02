@@ -38,7 +38,9 @@ function carregarArte() {
   if (!arte) {
     arte = (async () => {
       const { FUNDO_JPG, FONTE_LEXEND_700 } = await import("./cardAniversarioArte");
-      const fonte = new FontFace("LexendCard", `url(${FONTE_LEXEND_700})`, { weight: "700" });
+      // A fonte vai como bytes (não como endereço "data:"), porque a política de segurança do site só aceita fontes do próprio site
+      const bytes = Uint8Array.from(atob(FONTE_LEXEND_700.slice(FONTE_LEXEND_700.indexOf(",") + 1)), (c) => c.charCodeAt(0));
+      const fonte = new FontFace("LexendCard", bytes.buffer, { weight: "700" });
       await fonte.load();
       document.fonts.add(fonte);
       const fundo = await carregarImagem(FUNDO_JPG);
