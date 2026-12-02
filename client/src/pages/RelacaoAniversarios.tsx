@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { toast } from "sonner";
 import { useSystemAuth } from "@/hooks/useSystemAuth";
 import { pessoaDaFoto } from "@shared/fotoAniversario";
-import { baixarBlob, gerarCardAniversario, nomeArquivoCard, prepararFoto } from "@/lib/cardAniversario";
+import { baixarBlob, gerarCardAniversario, nomeArquivoCard, nomeDoCard as nomeBonitoCard, prepararFoto } from "@/lib/cardAniversario";
 import { apagarFotoLocal, fotoLocal, guardarFotoLocal, listarFotosLocais, obterFotoAniversario } from "@/lib/fotosLocais";
 
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
@@ -311,25 +311,39 @@ export default function RelacaoAniversarios() {
       </Dialog>
 
       <Dialog open={semDono.length > 0} onOpenChange={(o) => { if (!o) setSemDono([]); }}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="w-[calc(100vw-2rem)] max-w-2xl sm:max-w-2xl max-h-[90vh] flex flex-col">
           <DialogHeader><DialogTitle>De quem são estas fotos?</DialogTitle></DialogHeader>
-          <p className="text-sm text-muted-foreground">Não reconheci o nome pelo arquivo. Escolha a pessoa de cada uma.</p>
-          <div className="space-y-3 max-h-[60vh] overflow-y-auto">
-            {semDono.map((s, i) => (
-              <div key={i} className="flex items-center gap-3">
-                <img src={s.foto} alt="" className="w-14 h-14 rounded-md object-cover border" />
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs text-muted-foreground truncate">{s.arquivo}</p>
-                  <Select value={s.para} onValueChange={(v) => setSemDono((l) => l.map((x, j) => (j === i ? { ...x, para: v } : x)))}>
-                    <SelectTrigger className="h-8"><SelectValue placeholder="Escolher aniversariante" /></SelectTrigger>
-                    <SelectContent>
-                      {lista.map((a) => <SelectItem key={a.id} value={String(a.id)}>{doisDigitos(a.dia)}/{doisDigitos(mes)} · {a.nome}{temFoto(a.id) ? " (já tem foto)" : ""}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
+          <p className="text-sm text-muted-foreground">Não reconheci o nome pelo arquivo. Escolha a pessoa de cada foto e clique em Guardar.</p>
+          <div className="space-y-3 overflow-y-auto pr-1 -mr-1">
+            {semDono.map((s, i) => {
+              const escolhido = lista.find((a) => String(a.id) === s.para);
+              return (
+                <div key={i} className="flex flex-col sm:flex-row sm:items-center gap-3 rounded-lg border p-3">
+                  <img src={s.foto} alt={`Foto ${i + 1}`} className="w-24 h-24 rounded-md object-cover border shrink-0 self-center sm:self-auto" />
+                  <div className="flex-1 min-w-0 space-y-1.5">
+                    <p className="text-xs text-muted-foreground break-all">{s.arquivo}</p>
+                    <select
+                      aria-label="Escolher aniversariante"
+                      className="w-full h-9 rounded-md border border-input bg-background px-2 text-sm"
+                      value={s.para}
+                      onChange={(e) => { const v = e.target.value; setSemDono((l) => l.map((x, j) => (j === i ? { ...x, para: v } : x))); }}
+                    >
+                      <option value="">Escolher aniversariante…</option>
+                      {[false, true].map((jaTem) => {
+                        const grupo = lista.filter((a) => temFoto(a.id) === jaTem);
+                        return grupo.length ? (
+                          <optgroup key={String(jaTem)} label={jaTem ? "Já têm foto (a nova substitui)" : "Ainda sem foto"}>
+                            {grupo.map((a) => <option key={a.id} value={String(a.id)}>{doisDigitos(a.dia)}/{doisDigitos(mes)} · {nomeBonitoCard(a.nome)}</option>)}
+                          </optgroup>
+                        ) : null;
+                      })}
+                    </select>
+                    {escolhido && temFoto(escolhido.id) && <p className="text-xs text-amber-700 dark:text-amber-400">{nomeBonitoCard(escolhido.nome).split(" ")[0]} já tem foto; esta vai substituir.</p>}
+                  </div>
+                  <Button className="sm:self-center" size="sm" disabled={!s.para} onClick={() => void guardarSemDono(i)}>Guardar</Button>
                 </div>
-                <Button size="sm" disabled={!s.para} onClick={() => void guardarSemDono(i)}>Guardar</Button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </DialogContent>
       </Dialog>
