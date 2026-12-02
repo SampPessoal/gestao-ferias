@@ -109,7 +109,7 @@ export default function RelacaoAniversarios() {
     } catch (e) { toast.error(msgErro(e)); }
   };
   const cardDe = async (a: Aniversariante) => {
-    const foto = await obterFotoAniversario((id) => utils.aniversarioFotos.obter.fetch({ colaboradorId: id }), a.id);
+    const foto = await obterFotoAniversario((id) => utils.aniversarioFotos.obter.fetch({ colaboradorId: id }, { retry: false }), a.id);
     if (!foto) throw new Error(`${a.nome.split(" ")[0]} ainda não tem foto`);
     return gerarCardAniversario({ nome: a.nome, dia: a.dia, mes, foto });
   };

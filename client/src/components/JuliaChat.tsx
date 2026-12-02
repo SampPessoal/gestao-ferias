@@ -208,7 +208,7 @@ export function JuliaChat() {
         const { obterFotoAniversario } = await import("@/lib/fotosLocais");
         const semFoto: string[] = [];
         for (const c of r.cards) {
-          const foto = await obterFotoAniversario((id) => utils.aniversarioFotos.obter.fetch({ colaboradorId: id }), c.colaboradorId);
+          const foto = await obterFotoAniversario((id) => utils.aniversarioFotos.obter.fetch({ colaboradorId: id }, { retry: false }), c.colaboradorId);
           if (!foto) { semFoto.push(c.nome.split(" ")[0].charAt(0) + c.nome.split(" ")[0].slice(1).toLowerCase()); continue; }
           baixarBlob(await gerarCardAniversario({ nome: c.nome, dia: c.dia, mes: c.mes, foto }), nomeArquivoCard(c.nome, c.dia, c.mes));
           if (r.cards.length > 1) await new Promise((ok) => setTimeout(ok, 600));
