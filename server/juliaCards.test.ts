@@ -36,6 +36,14 @@ describe("Júlia: cards de aniversário", () => {
     expect(r.cards).toBeUndefined();
     expect(r.texto).toMatch(/Não encontrei/);
   });
+  it("card pela data: dia/mês ou só o dia", async () => {
+    const r = (await tentarCards("quero o card de aniversario do dia 02/12", cs))!;
+    expect(r.cards?.map((c) => c.colaboradorId)).toEqual([1]);
+    const s = (await tentarCards("cards do dia 20 de dezembro", cs))!;
+    expect(s.cards?.map((c) => c.colaboradorId)).toEqual([3]);
+    const n = (await tentarCards("card de aniversário do dia 19/12", cs))!;
+    expect(n.texto).toBe("Ninguém faz aniversário em 19/12.");
+  });
   it("não se mete em outros pedidos", async () => {
     expect(await tentarCards("aniversariantes de dezembro", cs)).toBeNull();
     expect(await tentarCards("relatório de aniversariantes de dezembro", cs)).toBeNull();
