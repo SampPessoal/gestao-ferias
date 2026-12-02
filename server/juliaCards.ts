@@ -24,8 +24,10 @@ export async function tentarCards(pergunta: string, cs: Colab[]): Promise<Respos
   if (!PEDE_CARD.test(t)) return null;
   if (!/aniversari|parabens|niver/.test(t) && !/\bcards?\b/.test(t)) return null;
 
-  let fotos: Map<number, string>;
-  try { fotos = await idsComFoto(); } catch (e) { return { texto: `Não consegui ver as fotos dos cards: ${e instanceof Error ? e.message : "erro"}` }; }
+  // null = o sistema ainda não guarda fotos (ficam no navegador); quem confere é a tela
+  let fotos: Map<number, string> | null;
+  try { fotos = await idsComFoto(); } catch { fotos = null; }
+  const temFoto = (id: number) => (fotos ? fotos.has(id) : true);
 
   // Uma pessoa: "card da Silvia", "card de aniversário do João Vitor"
   const nomes = palavrasDoNome(t).filter((w) => !FORA_DO_NOME.has(w) && !MESES_BR.some((m) => normalizar(m) === w));
@@ -38,10 +40,10 @@ export async function tentarCards(pergunta: string, cs: Colab[]): Promise<Respos
       const c = achados[0];
       const n = nascimento(c);
       if (!n) return { texto: `${nomeBonito(c.nome)} não tem data de nascimento no cadastro, então não consigo montar o card.` };
-      if (!fotos.has(c.id)) return { titulo: `Card de ${nomeBonito(c.nome)}`, texto: `Ainda não tenho a foto de ${primeiro(c.nome)} (aniversário ${String(n.dia).padStart(2, "0")}/${String(n.mes).padStart(2, "0")}). ${ONDE_FOTO}` };
+      if (!temFoto(c.id)) return { titulo: `Card de ${nomeBonito(c.nome)}`, texto: `Ainda não tenho a foto de ${primeiro(c.nome)} (aniversário ${String(n.dia).padStart(2, "0")}/${String(n.mes).padStart(2, "0")}). ${ONDE_FOTO}` };
       return {
         titulo: `Card de aniversário de ${nomeBonito(c.nome)}`,
-        texto: `Pronto! Card de ${String(n.dia).padStart(2, "0")}/${String(n.mes).padStart(2, "0")} baixando.`,
+        texto: `Card de ${String(n.dia).padStart(2, "0")}/${String(n.mes).padStart(2, "0")} baixando.`,
         cards: [{ colaboradorId: c.id, nome: c.nome, ...n }],
       };
     }
@@ -64,11 +66,15 @@ export async function tentarCards(pergunta: string, cs: Colab[]): Promise<Respos
     .sort((a, b) => a.n.dia - b.n.dia || a.c.nome.localeCompare(b.c.nome, "pt-BR"));
   if (!aniv.length) return { texto: `Ninguém faz aniversário em ${quando}.` };
 
-  const prontos = aniv.filter((x) => fotos.has(x.c.id));
-  const faltam = aniv.filter((x) => !fotos.has(x.c.id));
-  const tabela = { colunas: ["Dia", "Nome", "Foto"], linhas: aniv.map((x) => [`${String(x.n.dia).padStart(2, "0")}/${String(x.n.mes).padStart(2, "0")}`, nomeBonito(x.c.nome), fotos.has(x.c.id) ? "✓ card baixado" : "falta a foto"]) };
+  const prontos = aniv.filter((x) => temFoto(x.c.id));
+  const faltam = aniv.filter((x) => !temFoto(x.c.id));
+  const dm = (x: { n: { dia: number; mes: number } }) => `${String(x.n.dia).padStart(2, "0")}/${String(x.n.mes).padStart(2, "0")}`;
+  const tabela = fotos
+    ? { colunas: ["Dia", "Nome", "Foto"], linhas: aniv.map((x) => [dm(x), nomeBonito(x.c.nome), fotos!.has(x.c.id) ? "✓ card baixado" : "falta a foto"]) }
+    : { colunas: ["Dia", "Nome"], linhas: aniv.map((x) => [dm(x), nomeBonito(x.c.nome)]) };
   const partes = [
-    prontos.length ? `Baixando ${prontos.length} card(s) de ${quando}.` : `Nenhum card de ${quando} pronto ainda.`,
+    !fotos ? `${aniv.length} aniversariante(s) em ${quando}. Baixando os cards de quem já tem foto.`
+      : prontos.length ? `Baixando ${prontos.length} card(s) de ${quando}.` : `Nenhum card de ${quando} pronto ainda.`,
     faltam.length ? `Falta a foto de ${faltam.length}: ${faltam.map((x) => primeiro(x.c.nome)).join(", ")}. ${ONDE_FOTO}` : "",
   ];
   return {
