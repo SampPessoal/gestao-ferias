@@ -12,6 +12,7 @@ import type { AcaoJulia } from "./juliaComandos";
 import { analisarFerias, type ItemFerias } from "./juliaFerias";
 import { planosDoColaborador } from "./planosColaborador";
 import { calcDataFim } from "../shared/feriasCalculo";
+import { diasDoAbono, diasNoMes } from "../shared/abonosMes";
 
 export type RespostaB1 = RespostaJulia & { acao?: AcaoJulia; previaFerias?: ItemFerias[] };
 const MESES_BR = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
@@ -210,8 +211,26 @@ async function cmdAbono(t: string, cs: Colab[]): Promise<RespostaB1 | null> {
     const usado = ls.filter((x) => x.anoReferencia === ano).reduce((s, x) => s + (x.diasAbonados ?? 0), 0);
     return { titulo: `Abonos de ${nomeBonito(c.nome)}`, texto: `Em ${ano}: ${usado} de 2 dias usados.`, tabela: ls.length ? { colunas: ["Ano", "Data", "Dias"], linhas: ls.map((x) => [String(x.anoReferencia), br(x.dataAbono), String(x.diasAbonados)]) } : undefined };
   }
-  const ls = await db.select().from(abonos).where(eq(abonos.anoReferencia, ano));
   const porId = new Map(cs.map((c) => [c.id, c]));
+  // Por mês: "abonos de setembro", "quantas pessoas tiraram abono em setembro"
+  const mesAb = mesNaPergunta(t);
+  if (mesAb) {
+    const hojeD = new Date();
+    const anoM = /\b(20\d\d)\b/.exec(t) ? Number(/\b(20\d\d)\b/.exec(t)![1]) : mesAb > hojeD.getMonth() + 1 ? ano - 1 : ano;
+    const todos = await db.select().from(abonos);
+    const doMes = todos.filter((x) => diasNoMes(x, anoM, mesAb) > 0).sort((x, y) => String(x.dataAbono).localeCompare(String(y.dataAbono)));
+    const pessoas = new Set(doMes.map((x) => x.colaboradorId)).size;
+    const dias = doMes.reduce((s, x) => s + diasNoMes(x, anoM, mesAb), 0);
+    const linhasM = doMes.map((x) => [nomeBonito(porId.get(x.colaboradorId)?.nome ?? "?"), porId.get(x.colaboradorId)?.empresa ?? "", diasDoAbono(x).map(br).join(" e "), String(diasNoMes(x, anoM, mesAb))]);
+    const nomeMes = MESES_BR[mesAb - 1].charAt(0).toUpperCase() + MESES_BR[mesAb - 1].slice(1);
+    return {
+      titulo: `Abonos de ${nomeMes}/${anoM}`,
+      texto: pessoas ? `${pessoas} pessoa(s) tiraram abono em ${nomeMes.toLowerCase()}/${anoM}, somando ${dias} dia(s).` : `Ninguém tirou abono em ${nomeMes.toLowerCase()}/${anoM}.`,
+      tabela: doMes.length ? { colunas: ["Colaborador", "Empresa", "Data(s)", "Dias no mês"], linhas: linhasM } : undefined,
+      planilha: /\b(relatorio|baix\w*|excel)\b/.test(t) ? { arquivo: `Abonos_${nomeMes}_${anoM}_${hoje()}.xlsx`, titulo: `Abonos de ${nomeMes}/${anoM}`, colunas: ["Colaborador", "Empresa", "Data(s)", "Dias no mês"], linhas: linhasM } : undefined,
+    };
+  }
+  const ls = await db.select().from(abonos).where(eq(abonos.anoReferencia, ano));
   const linhasB = ls.map((x) => [nomeBonito(porId.get(x.colaboradorId)?.nome ?? "?"), porId.get(x.colaboradorId)?.empresa ?? "", br(x.dataAbono), String(x.diasAbonados)]);
   return {
     texto: `${ls.length} abono(s) em ${ano}:`,
