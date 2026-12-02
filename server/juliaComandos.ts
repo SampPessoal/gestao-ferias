@@ -216,7 +216,8 @@ async function conferirSistema(cs: Colab[]): Promise<RespostaComAcao> {
   // Plano de saúde: titulares sem colaborador ativo
   const cpfsAtivos = new Set(ativos.map((c) => dg(c.cpf)));
   const tit = await db.select({ nome: planoSaude.nome, cpf: planoSaude.cpf, empresa: planoSaude.empresa }).from(planoSaude).where(and(eq(planoSaude.tipo, "T"), eq(planoSaude.ativo, true)));
-  for (const t of tit) if (dg(t.cpf).length === 11 && !cpfsAtivos.has(dg(t.cpf))) add("Plano de saúde", nomeBonito(t.nome), "titular no plano, mas não é colaborador ativo", "conferir se saiu (excluir da AMIL)");
+  const planoDispensado = (nome: string) => { const n = normalizar(nome.replace(/\d+/g, " ")); return PLANO_DISPENSADO.some((p) => n.startsWith(p)); };
+  for (const t of tit) if (dg(t.cpf).length === 11 && !cpfsAtivos.has(dg(t.cpf)) && !planoDispensado(t.nome)) add("Plano de saúde", nomeBonito(t.nome), "titular no plano, mas não é colaborador ativo", "conferir se saiu (excluir da AMIL)");
   // Odonto: titulares sem colaborador ativo (por nome)
   try {
     const to = await db.select({ nome: planoOdontologico.nome }).from(planoOdontologico).where(and(eq(planoOdontologico.tipo, "T"), eq(planoOdontologico.ativo, true)));
@@ -245,6 +246,9 @@ export async function tentarComando(textoOriginal: string, cs: Colab[]): Promise
 const itemSchema = z.object({ id: z.number().int(), dados: z.record(z.string(), z.union([z.string(), z.number(), z.null()])) });
 /** Colaboradores que o RH dispensou do aviso de cadastro incompleto (CPF, nascimento, admissão) na conferência. */
 export const CADASTRO_DISPENSADO = ["kayla"];
+
+/** Titulares do plano de saúde que não são colaboradores, mas ficam no plano por decisão do RH (não aparecem na conferência). */
+export const PLANO_DISPENSADO = ["raine andrade dos santos", "alexandre silva souza", "maria raimunda fontes da hora"];
 
 export const juliaAcaoRouter = router({
   executar: protectedProcedure
