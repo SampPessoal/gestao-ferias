@@ -205,11 +205,16 @@ export function JuliaChat() {
       if (r.ficha) await baixarFichaJulia(r.ficha.colaboradorId, r.ficha.formato);
       if (r.cards?.length) {
         const { baixarBlob, gerarCardAniversario, nomeArquivoCard } = await import("@/lib/cardAniversario");
+        const { obterFotoAniversario } = await import("@/lib/fotosLocais");
+        const semFoto: string[] = [];
         for (const c of r.cards) {
-          const { foto } = await utils.aniversarioFotos.obter.fetch({ colaboradorId: c.colaboradorId });
-          if (!foto) continue;
+          const foto = await obterFotoAniversario((id) => utils.aniversarioFotos.obter.fetch({ colaboradorId: id }), c.colaboradorId);
+          if (!foto) { semFoto.push(c.nome.split(" ")[0].charAt(0) + c.nome.split(" ")[0].slice(1).toLowerCase()); continue; }
           baixarBlob(await gerarCardAniversario({ nome: c.nome, dia: c.dia, mes: c.mes, foto }), nomeArquivoCard(c.nome, c.dia, c.mes));
           if (r.cards.length > 1) await new Promise((ok) => setTimeout(ok, 600));
+        }
+        if (semFoto.length) {
+          setMsgs((m) => [...m, { de: "julia", r: { texto: `Ainda sem foto: ${semFoto.join(", ")}. Envie em Relações → Aniversários (botão “Foto” ou “Enviar fotos do mês”).` } }]);
         }
       }
     } catch (e) {
