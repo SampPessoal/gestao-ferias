@@ -626,6 +626,14 @@ export const appRouter = router({
         return getAbonos(input);
       }),
 
+    /** Abonos com dia dentro do ano do calendário — a tela separa por mês */
+    doAno: protectedProcedure
+      .input(z.object({ ano: z.number().int().min(2000).max(2100), empresaId: z.number().optional(), setorId: z.number().optional() }))
+      .query(async ({ input }) => {
+        const { getAbonosDoAnoCalendario } = await import("./db");
+        return getAbonosDoAnoCalendario(input);
+      }),
+
     saldo: protectedProcedure
       .input(z.object({ colaboradorId: z.number(), anoReferencia: z.number() }))
       .query(async ({ input }) => {
