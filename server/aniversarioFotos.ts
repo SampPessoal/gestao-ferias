@@ -25,8 +25,11 @@ async function garantirTabela() {
     await db.execute(sql`CREATE TABLE IF NOT EXISTS "aniversarioFoto" (
       "colaboradorId" integer PRIMARY KEY, "foto" text NOT NULL, "atualizadoEm" timestamptz NOT NULL DEFAULT now(), "enviadoPor" varchar(200))`);
     tabelaOk = true;
-  } catch {
-    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "A tabela das fotos ainda não existe: rode a migração 20261202_aniversario_foto.sql." });
+  } catch (e) {
+    // Mostra o motivo do banco (ex.: sem permissão para criar tabelas) para quem for rodar a migração
+    const motivo = e instanceof Error ? (e as Error & { cause?: { message?: string } }).cause?.message ?? e.message : String(e);
+    console.error("[aniversarioFoto] não consegui criar a tabela:", motivo);
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: `A tabela das fotos ainda não existe: rode a migração 20261202_aniversario_foto.sql. (Banco: ${motivo.slice(0, 160)})` });
   }
 }
 
