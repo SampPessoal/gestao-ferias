@@ -1703,6 +1703,43 @@ export type AbonoBusca = {
   pageSize?: number;
 };
 
+/** Abonos com algum dia dentro do ano do calendário (para separar por mês). */
+export async function getAbonosDoAnoCalendario(f: { ano: number; empresaId?: number; setorId?: number }) {
+  const db = await getDb();
+  if (!db) return [];
+  const conds: any[] = [or(
+    sql`extract(year from ${abonos.dataAbono}) = ${f.ano}`,
+    sql`extract(year from ${abonos.dataAbono2}) = ${f.ano}`,
+  )];
+  if (f.empresaId) conds.push(eq(abonos.empresaId, f.empresaId));
+  if (f.setorId) conds.push(eq(abonos.setorId, f.setorId));
+  return db
+    .select({
+      id: abonos.id,
+      colaboradorId: abonos.colaboradorId,
+      colaboradorNome: colaboradores.nome,
+      admissao: colaboradores.admissao,
+      empresaId: abonos.empresaId,
+      empresaNome: empresas.nome,
+      setorId: abonos.setorId,
+      setorNome: setores.nome,
+      anoReferencia: abonos.anoReferencia,
+      dataAbono: abonos.dataAbono,
+      dataAbono2: abonos.dataAbono2,
+      diasAbonados: abonos.diasAbonados,
+      observacao: abonos.observacao,
+      createdAt: abonos.createdAt,
+      createdByNome: abonos.createdByNome,
+      createdByUserId: abonos.createdByUserId,
+    })
+    .from(abonos)
+    .leftJoin(colaboradores, eq(abonos.colaboradorId, colaboradores.id))
+    .leftJoin(empresas, eq(abonos.empresaId, empresas.id))
+    .leftJoin(setores, eq(abonos.setorId, setores.id))
+    .where(and(...conds))
+    .orderBy(desc(abonos.dataAbono));
+}
+
 export async function getAbonos(filtros: AbonoBusca = {}) {
   const db = await getDb();
   if (!db) return { data: [], total: 0 };
