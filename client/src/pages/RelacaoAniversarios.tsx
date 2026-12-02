@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -8,7 +8,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import * as XLSX from "xlsx";
-import { Cake, ChevronLeft, ChevronRight, Download, Search } from "lucide-react";
+import { Cake, Camera, ChevronLeft, ChevronRight, Download, Eye, ImageDown, Search } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { toast } from "sonner";
+import { useSystemAuth } from "@/hooks/useSystemAuth";
+import { pessoaDaFoto } from "@shared/fotoAniversario";
+import { baixarBlob, gerarCardAniversario, nomeArquivoCard, prepararFoto } from "@/lib/cardAniversario";
 
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const nomeEmpresa = (e: string) => (e ? e.charAt(0) + e.slice(1).toLowerCase() : "—");
@@ -25,6 +30,73 @@ export default function RelacaoAniversarios() {
 
   const { data = [], isLoading } = trpc.aniversariantes.useQuery({ mes });
   const lista = data as Aniversariante[];
+  const { isAdmin } = useSystemAuth();
+  const utils = trpc.useUtils();
+
+  // ── Cards de aniversário (modelo RH Conecta+: muda data, nome e foto) ──
+  const { data: comFoto = {}, error: erroFotos } = trpc.aniversarioFotos.listar.useQuery(undefined, { retry: false });
+  const temFoto = (id: number) => Boolean((comFoto as Record<string, string>)[String(id)]);
+  const salvarFoto = trpc.aniversarioFotos.salvar.useMutation();
+  const [ocupado, setOcupado] = useState<string | null>(null);
+  const [previa, setPrevia] = useState<{ a: Aniversariante; url: string } | null>(null);
+  const [semDono, setSemDono] = useState<{ arquivo: string; foto: string; para: string }[]>([]);
+  const [alvo, setAlvo] = useState<Aniversariante | null>(null);
+  const inputVarias = useRef<HTMLInputElement>(null);
+  const inputUma = useRef<HTMLInputElement>(null);
+  const msgErro = (e: unknown) => (e instanceof Error ? e.message : "erro");
+
+  const enviarVarias = async (arquivos: File[]) => {
+    let ok = 0; const sobras: typeof semDono = [];
+    setOcupado(`Guardando ${arquivos.length} foto(s)...`);
+    for (const f of arquivos) {
+      try {
+        const foto = await prepararFoto(f);
+        const p = pessoaDaFoto(f.name, lista);
+        if (p) { await salvarFoto.mutateAsync({ colaboradorId: p.id, foto }); ok++; }
+        else sobras.push({ arquivo: f.name, foto, para: "" });
+      } catch (e) { toast.error(`${f.name}: ${msgErro(e)}`); }
+    }
+    await utils.aniversarioFotos.listar.invalidate();
+    setOcupado(null);
+    if (ok) toast.success(`${ok} foto(s) guardada(s).`);
+    if (sobras.length) setSemDono(sobras);
+  };
+  const enviarUma = async (a: Aniversariante, f: File) => {
+    setOcupado(`Guardando a foto de ${a.nome.split(" ")[0]}...`);
+    try {
+      await salvarFoto.mutateAsync({ colaboradorId: a.id, foto: await prepararFoto(f) });
+      await utils.aniversarioFotos.listar.invalidate();
+      toast.success("Foto guardada.");
+    } catch (e) { toast.error(msgErro(e)); } finally { setOcupado(null); }
+  };
+  const guardarSemDono = async (i: number) => {
+    const s = semDono[i]; const p = lista.find((a) => String(a.id) === s.para);
+    if (!p) return;
+    try {
+      await salvarFoto.mutateAsync({ colaboradorId: p.id, foto: s.foto });
+      await utils.aniversarioFotos.listar.invalidate();
+      setSemDono((l) => l.filter((_, j) => j !== i));
+      toast.success(`Foto de ${p.nome.split(" ")[0]} guardada.`);
+    } catch (e) { toast.error(msgErro(e)); }
+  };
+  const cardDe = async (a: Aniversariante) => {
+    const { foto } = await utils.aniversarioFotos.obter.fetch({ colaboradorId: a.id });
+    if (!foto) throw new Error(`${a.nome.split(" ")[0]} ainda não tem foto`);
+    return gerarCardAniversario({ nome: a.nome, dia: a.dia, mes, foto });
+  };
+  const baixarCard = async (a: Aniversariante) => {
+    try { baixarBlob(await cardDe(a), nomeArquivoCard(a.nome, a.dia, mes)); } catch (e) { toast.error(msgErro(e)); }
+  };
+  const verCard = async (a: Aniversariante) => {
+    try { setPrevia({ a, url: URL.createObjectURL(await cardDe(a)) }); } catch (e) { toast.error(msgErro(e)); }
+  };
+  const baixarTodos = async () => {
+    const prontos = filtrada.filter((a) => temFoto(a.id));
+    setOcupado(`Gerando ${prontos.length} card(s)...`);
+    for (const a of prontos) { await baixarCard(a); await new Promise((r) => setTimeout(r, 600)); }
+    setOcupado(null);
+  };
+  const qtdComFoto = lista.filter((a) => temFoto(a.id)).length;
 
   const empresas = useMemo(() => Array.from(new Set(lista.map((a) => a.empresa).filter(Boolean))).sort(), [lista]);
   const filtrada = useMemo(() => {
@@ -108,6 +180,28 @@ export default function RelacaoAniversarios() {
         </Button>
       </div>
 
+      {/* Cards de aniversário */}
+      <Card><CardContent className="p-4 flex flex-wrap items-center gap-3">
+        <div className="mr-auto">
+          <p className="font-semibold">Cards de aniversário de {MESES[mes - 1].toLowerCase()}</p>
+          <p className="text-xs text-muted-foreground">
+            {erroFotos ? erroFotos.message : `${qtdComFoto} de ${lista.length} com foto. O card usa o modelo do RH: muda só a data, o nome e a foto.`}
+            {isAdmin && !erroFotos && " Dê nome às fotos com o nome da pessoa (ex.: “Silvia Uchoa.jpg”) e envie todas de uma vez."}
+          </p>
+          {ocupado && <p className="text-xs mt-1 text-blue-700 dark:text-blue-300">{ocupado}</p>}
+        </div>
+        <input ref={inputVarias} type="file" accept="image/*" multiple className="hidden"
+          onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ""; if (f.length) void enviarVarias(f); }} />
+        <input ref={inputUma} type="file" accept="image/*" className="hidden"
+          onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f && alvo) void enviarUma(alvo, f); }} />
+        {isAdmin && <Button size="sm" variant="outline" disabled={!!ocupado || !lista.length || !!erroFotos} onClick={() => inputVarias.current?.click()}>
+          <Camera className="w-4 h-4 mr-1" />Enviar fotos do mês
+        </Button>}
+        <Button size="sm" disabled={!!ocupado || !filtrada.some((a) => temFoto(a.id))} onClick={() => void baixarTodos()}>
+          <ImageDown className="w-4 h-4 mr-1" />Baixar todos os cards
+        </Button>
+      </CardContent></Card>
+
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <Card><CardContent className="p-4">
           <p className="text-xs text-muted-foreground">Aniversariantes no mês</p>
@@ -136,6 +230,7 @@ export default function RelacaoAniversarios() {
                   <TableHead>Completa</TableHead>
                   <TableHead>Empresa</TableHead>
                   <TableHead>Setor</TableHead>
+                  <TableHead className="text-right">Card</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -159,6 +254,15 @@ export default function RelacaoAniversarios() {
                       <TableCell className="whitespace-nowrap">{ano - a.anoNascimento} anos</TableCell>
                       <TableCell>{nomeEmpresa(a.empresa)}</TableCell>
                       <TableCell>{a.setor || "—"}</TableCell>
+                      <TableCell className="text-right whitespace-nowrap">
+                        {temFoto(a.id) ? (<>
+                          <Button variant="ghost" size="sm" title="Ver o card" onClick={() => void verCard(a)}><Eye className="w-4 h-4" /></Button>
+                          <Button variant="ghost" size="sm" title="Baixar o card" onClick={() => void baixarCard(a)}><ImageDown className="w-4 h-4" /></Button>
+                          {isAdmin && <Button variant="ghost" size="sm" title="Trocar a foto" disabled={!!ocupado} onClick={() => { setAlvo(a); inputUma.current?.click(); }}><Camera className="w-4 h-4" /></Button>}
+                        </>) : isAdmin && !erroFotos ? (
+                          <Button variant="outline" size="sm" disabled={!!ocupado} onClick={() => { setAlvo(a); inputUma.current?.click(); }}><Camera className="w-4 h-4 mr-1" />Foto</Button>
+                        ) : <span className="text-xs text-muted-foreground">sem foto</span>}
+                      </TableCell>
                     </TableRow>
                   );
                 })}
@@ -167,6 +271,38 @@ export default function RelacaoAniversarios() {
           </div>
         )}
       </Card>
+
+      <Dialog open={!!previa} onOpenChange={(o) => { if (!o && previa) { URL.revokeObjectURL(previa.url); setPrevia(null); } }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader><DialogTitle>Card de {previa?.a.nome}</DialogTitle></DialogHeader>
+          {previa && <img src={previa.url} alt={`Card de aniversário de ${previa.a.nome}`} className="w-full rounded-lg border" />}
+          {previa && <Button onClick={() => void baixarCard(previa.a)}><ImageDown className="w-4 h-4 mr-1" />Baixar</Button>}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={semDono.length > 0} onOpenChange={(o) => { if (!o) setSemDono([]); }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader><DialogTitle>De quem são estas fotos?</DialogTitle></DialogHeader>
+          <p className="text-sm text-muted-foreground">Não reconheci o nome pelo arquivo. Escolha a pessoa de cada uma.</p>
+          <div className="space-y-3 max-h-[60vh] overflow-y-auto">
+            {semDono.map((s, i) => (
+              <div key={i} className="flex items-center gap-3">
+                <img src={s.foto} alt="" className="w-14 h-14 rounded-md object-cover border" />
+                <div className="flex-1 min-w-0">
+                  <p className="text-xs text-muted-foreground truncate">{s.arquivo}</p>
+                  <Select value={s.para} onValueChange={(v) => setSemDono((l) => l.map((x, j) => (j === i ? { ...x, para: v } : x)))}>
+                    <SelectTrigger className="h-8"><SelectValue placeholder="Escolher aniversariante" /></SelectTrigger>
+                    <SelectContent>
+                      {lista.map((a) => <SelectItem key={a.id} value={String(a.id)}>{doisDigitos(a.dia)}/{doisDigitos(mes)} · {a.nome}{temFoto(a.id) ? " (já tem foto)" : ""}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <Button size="sm" disabled={!s.para} onClick={() => void guardarSemDono(i)}>Guardar</Button>
+              </div>
+            ))}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
