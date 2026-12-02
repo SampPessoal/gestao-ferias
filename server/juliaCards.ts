@@ -8,7 +8,7 @@ export type CardJulia = { colaboradorId: number; nome: string; dia: number; mes:
 
 const MESES_BR = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const FORA_DO_NOME = new Set(`card cards cartao cartoes arte artes post posts postagem story stories parabens parabenizar aniversario aniversarios
-aniversariante aniversariantes niver baixar baixa baixe gerar gera gere fazer faz faca faz montar monte monta prepara preparar pronto prontos manda mande mandar
+aniversariante aniversariantes niver dia dias data baixar baixa baixe gerar gera gere fazer faz faca faz montar monte monta prepara preparar pronto prontos manda mande mandar
 envia enviar me pra para do da dos das de o a os as hoje amanha mes deste desse proximo esse este todos todas`.split(/\s+/));
 const PEDE_CARD = /\b(cards?|cartao|cartoes|artes?|posts?|postagem|stories|story)\b/;
 
@@ -30,7 +30,10 @@ export async function tentarCards(pergunta: string, cs: Colab[]): Promise<Respos
   const temFoto = (id: number) => (fotos ? fotos.has(id) : true);
 
   // Uma pessoa: "card da Silvia", "card de aniversário do João Vitor"
-  const nomes = palavrasDoNome(t).filter((w) => !FORA_DO_NOME.has(w) && !MESES_BR.some((m) => normalizar(m) === w));
+  // Data pedida: "card do dia 19/12", "cards de 19/12", "card do dia 19" (mês atual ou o citado)
+  const dataPedida = /\b(\d{1,2})\/(\d{1,2})\b/.exec(t);
+  const diaSolto = dataPedida ? null : /\bdia (\d{1,2})\b/.exec(t);
+  const nomes = dataPedida || diaSolto ? [] : palavrasDoNome(t).filter((w) => !FORA_DO_NOME.has(w) && !MESES_BR.some((m) => normalizar(m) === w));
   if (nomes.length) {
     const achados = acharPorNome(nomes, cs);
     if (achados.length > 1) {
@@ -54,7 +57,11 @@ export async function tentarCards(pergunta: string, cs: Colab[]): Promise<Respos
   const agora = new Date(Date.now() - 3 * 3600_000); // horário da Bahia
   let dia: number | null = null;
   let mes = mesNaPergunta(t);
-  if (/\bhoje\b/.test(t)) { dia = agora.getUTCDate(); mes = agora.getUTCMonth() + 1; }
+  if (dataPedida) { dia = Number(dataPedida[1]); mes = Number(dataPedida[2]); }
+  else if (diaSolto) { dia = Number(diaSolto[1]); mes = mes ?? agora.getUTCMonth() + 1; }
+  if (dia && (!mes || mes < 1 || mes > 12 || dia < 1 || dia > 31)) return { texto: "Não entendi a data. Ex.: \"card de aniversário do dia 19/12\"." };
+  if (dia) { /* data já definida */ }
+  else if (/\bhoje\b/.test(t)) { dia = agora.getUTCDate(); mes = agora.getUTCMonth() + 1; }
   else if (/\bamanha\b/.test(t)) { const a = new Date(agora.getTime() + 86400_000); dia = a.getUTCDate(); mes = a.getUTCMonth() + 1; }
   if (!mes) mes = agora.getUTCMonth() + 1;
   const quando = dia ? `${String(dia).padStart(2, "0")}/${String(mes).padStart(2, "0")}` : MESES_BR[mes - 1].toLowerCase();
