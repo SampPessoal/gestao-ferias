@@ -192,8 +192,9 @@ async function conferirSistema(cs: Colab[]): Promise<RespostaComAcao> {
   const linhas: string[][] = [];
   const add = (area: string, quem: string, problema: string, fazer: string) => linhas.push([area, quem, problema, fazer]);
 
-  // Cadastro
+  // Cadastro (pessoas dispensadas pelo RH não entram neste aviso)
   for (const c of ativos) {
+    if (CADASTRO_DISPENSADO.some((p) => normalizar(c.nome).startsWith(p + " "))) continue;
     if (!iso(c.dataNascimento)) add("Cadastro", nomeBonito(c.nome), "sem data de nascimento", "completar na ficha");
     if (dg(c.cpf).length !== 11) add("Cadastro", nomeBonito(c.nome), "sem CPF válido", "completar na ficha");
     if (!iso(c.admissao)) add("Cadastro", nomeBonito(c.nome), "sem data de admissão", "completar na ficha");
@@ -242,6 +243,9 @@ export async function tentarComando(textoOriginal: string, cs: Colab[]): Promise
 
 // ── Executar (depois do Confirmar) ──
 const itemSchema = z.object({ id: z.number().int(), dados: z.record(z.string(), z.union([z.string(), z.number(), z.null()])) });
+/** Colaboradores que o RH dispensou do aviso de cadastro incompleto (CPF, nascimento, admissão) na conferência. */
+export const CADASTRO_DISPENSADO = ["kayla"];
+
 export const juliaAcaoRouter = router({
   executar: protectedProcedure
     .input(z.object({ tipo: z.enum(["vr", "vt", "desconto", "folga", "seguroIncluir", "seguroTirar", "editar", "status", "cancelarFerias", "atestado", "abono", "exame", "planoIncluir", "planoExcluir", "planoTrocar", "odontoIncluir", "odontoExcluir", "odontoTrocar", "seguroValor", "movBonus", "movBonusPago", "movNotebook", "movCreche", "movSeguro", "movVT", "folgaEditar", "folgaExcluir", "depIncluir", "depExcluir", "setorCriar", "setorRenomear", "feriadoCriar", "feriadoExcluir", "usuarioAlterar", "desfazer"]), itens: z.array(itemSchema).min(1).max(400) }))
