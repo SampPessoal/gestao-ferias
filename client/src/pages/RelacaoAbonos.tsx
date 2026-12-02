@@ -31,6 +31,8 @@ import { NomeColaborador } from "@/components/NomeColaborador";
 import { toast } from "sonner";
 
 import { contemTexto } from "@/lib/busca";
+import { diasNoMes, resumoAbonosPorMes } from "@shared/abonosMes";
+const MESES_NOME = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const ANO_ATUAL = new Date().getFullYear();
 // Mostra os últimos 5 anos + próximos 2 para cobrir histórico completo
 const ANOS = Array.from({ length: 8 }, (_, i) => ANO_ATUAL - 5 + i);
@@ -314,6 +316,8 @@ export default function RelacaoAbonos() {
   const [empresaFiltro, setEmpresaFiltro] = useState<string>("todos");
   const [setorFiltro, setSetorFiltro] = useState<string>("todos");
   const [anoFiltro, setAnoFiltro] = useState<number>(ANO_ATUAL);
+  // "todos" = lista pelo ano de referência (como antes); 1–12 = quem tirou abono naquele mês do calendário
+  const [mesFiltro, setMesFiltro] = useState<string>("todos");
   const [page, setPage] = useState(1);
 
   // Modal
@@ -338,11 +342,21 @@ export default function RelacaoAbonos() {
     pageSize: 50,
   });
 
+  // Abonos com dia dentro do ano do calendário — base do resumo por mês
+  const { data: doAno = [] } = trpc.abonos.doAno.useQuery({
+    ano: anoFiltro,
+    empresaId: empresaFiltro !== "todos" ? Number(empresaFiltro) : undefined,
+    setorId: setorFiltro !== "todos" ? Number(setorFiltro) : undefined,
+  });
+  const resumoMeses = useMemo(() => resumoAbonosPorMes(doAno as any[], anoFiltro), [doAno, anoFiltro]);
+  const mesSel = mesFiltro === "todos" ? null : Number(mesFiltro);
+
   // Mutations
   const createMutation = trpc.abonos.create.useMutation({
     onSuccess: () => {
       toast.success("Abono registrado com sucesso!");
       utils.abonos.list.invalidate();
+      utils.abonos.doAno.invalidate();
       utils.abonos.saldo.invalidate();
       fecharModal();
     },
@@ -353,6 +367,7 @@ export default function RelacaoAbonos() {
     onSuccess: () => {
       toast.success("Abono atualizado!");
       utils.abonos.list.invalidate();
+      utils.abonos.doAno.invalidate();
       utils.abonos.saldo.invalidate();
       fecharModal();
     },
@@ -363,6 +378,7 @@ export default function RelacaoAbonos() {
     onSuccess: () => {
       toast.success("Abono removido.");
       utils.abonos.list.invalidate();
+      utils.abonos.doAno.invalidate();
       utils.abonos.saldo.invalidate();
       setConfirmDelete(null);
     },
@@ -439,12 +455,14 @@ export default function RelacaoAbonos() {
 
   // Filtro local por busca de nome
   const abonosFiltrados = useMemo(() => {
-    if (!data?.data) return [];
-    const filtrado = !busca.trim() ? data.data : data.data.filter((a: any) => contemTexto((a.colaboradorNome ?? ""), busca));
+    const base: any[] = mesSel ? (doAno as any[]).filter((a) => diasNoMes(a, anoFiltro, mesSel) > 0) : (data?.data ?? []);
+    const filtrado = !busca.trim() ? base : base.filter((a: any) => contemTexto((a.colaboradorNome ?? ""), busca));
     return sortAbonosData(filtrado);
-  }, [data, busca, sortAbonos]);
+  }, [data, doAno, mesSel, anoFiltro, busca, sortAbonos]);
+  const pessoasNoMes = mesSel ? new Set(abonosFiltrados.map((a: any) => a.colaboradorId)).size : 0;
+  const diasNoMesSel = mesSel ? abonosFiltrados.reduce((s: number, a: any) => s + diasNoMes(a, anoFiltro, mesSel), 0) : 0;
 
-  const totalPages = Math.ceil((data?.total ?? 0) / 50);
+  const totalPages = mesSel ? 1 : Math.ceil((data?.total ?? 0) / 50);
   const dois = Number(form.diasAbonados) === 2;
 
   // Calcula aptidão do colaborador selecionado para bloquear o salvamento
@@ -507,6 +525,13 @@ export default function RelacaoAbonos() {
                 {ANOS.map(a => <SelectItem key={a} value={String(a)}>{a}</SelectItem>)}
               </SelectContent>
             </Select>
+            <Select value={mesFiltro} onValueChange={v => { setMesFiltro(v); setPage(1); }}>
+              <SelectTrigger className="w-40"><SelectValue placeholder="Todos os meses" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todos">Todos os meses</SelectItem>
+                {MESES_NOME.map((m, i) => <SelectItem key={m} value={String(i + 1)}>{m}</SelectItem>)}
+              </SelectContent>
+            </Select>
             <Select value={empresaFiltro} onValueChange={v => { setEmpresaFiltro(v); setSetorFiltro("todos"); setPage(1); }}>
               <SelectTrigger className="w-52"><SelectValue placeholder="Todas as empresas" /></SelectTrigger>
               <SelectContent>
@@ -521,8 +546,8 @@ export default function RelacaoAbonos() {
                 {setores?.map((s: any) => <SelectItem key={s.id} value={String(s.id)}>{s.nome}</SelectItem>)}
               </SelectContent>
             </Select>
-            {(busca || empresaFiltro !== "todos" || setorFiltro !== "todos") && (
-              <Button variant="ghost" size="sm" onClick={() => { setBusca(""); setEmpresaFiltro("todos"); setSetorFiltro("todos"); setPage(1); }}>
+            {(busca || mesFiltro !== "todos" || empresaFiltro !== "todos" || setorFiltro !== "todos") && (
+              <Button variant="ghost" size="sm" onClick={() => { setBusca(""); setMesFiltro("todos"); setEmpresaFiltro("todos"); setSetorFiltro("todos"); setPage(1); }}>
                 Limpar filtros
               </Button>
             )}
@@ -530,11 +555,39 @@ export default function RelacaoAbonos() {
         </CardContent>
       </Card>
 
+      {/* Abonos por mês (pela data em que a pessoa tirou) */}
+      <div className="rounded-2xl border border-border/60 bg-card p-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
+          <span className="text-sm font-bold text-foreground">Abonos por mês em {anoFiltro}</span>
+          <span className="text-xs text-muted-foreground">Pessoas que tiraram abono em cada mês. Clique num mês para ver quem foi.</span>
+        </div>
+        <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 xl:grid-cols-12 gap-2">
+          {resumoMeses.map((r) => {
+            const ativo = mesSel === r.mes;
+            return (
+              <button
+                key={r.mes}
+                type="button"
+                onClick={() => { setMesFiltro(ativo ? "todos" : String(r.mes)); setPage(1); }}
+                aria-pressed={ativo}
+                className={`rounded-xl border px-2 py-2 text-left transition-colors ${ativo ? "border-blue-600 bg-blue-600 text-white" : r.pessoas ? "border-blue-200 bg-blue-50/60 hover:bg-blue-100 dark:border-blue-900 dark:bg-blue-950/30" : "border-border/60 hover:bg-muted/40"}`}
+              >
+                <span className={`block text-xs font-semibold ${ativo ? "text-white/90" : "text-muted-foreground"}`}>{MESES_NOME[r.mes - 1].slice(0, 3)}</span>
+                <span className="block text-lg font-bold leading-tight">{r.pessoas}</span>
+                <span className={`block text-[11px] ${ativo ? "text-white/80" : "text-muted-foreground"}`}>{r.pessoas === 1 ? "pessoa" : "pessoas"} · {r.dias} {r.dias === 1 ? "dia" : "dias"}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Tabela */}
       <div className="rounded-2xl border border-border/60 bg-card overflow-hidden" style={{ boxShadow: "0 1px 8px oklch(0.145 0.03 245 / 0.06)" }}>
         <div className="px-5 py-4 border-b border-border/60 flex items-center justify-between">
           <span className="text-sm font-bold text-foreground">
-            {isLoading ? "Carregando..." : `${abonosFiltrados.length} registro${abonosFiltrados.length !== 1 ? "s" : ""} em ${anoFiltro}`}
+            {mesSel
+              ? `${MESES_NOME[mesSel - 1]}/${anoFiltro}: ${pessoasNoMes} ${pessoasNoMes === 1 ? "pessoa tirou" : "pessoas tiraram"} abono · ${diasNoMesSel} ${diasNoMesSel === 1 ? "dia" : "dias"}`
+              : isLoading ? "Carregando..." : `${abonosFiltrados.length} registro${abonosFiltrados.length !== 1 ? "s" : ""} em ${anoFiltro}`}
           </span>
         </div>
         {isLoading ? (
@@ -544,7 +597,7 @@ export default function RelacaoAbonos() {
             <div className="w-14 h-14 rounded-2xl bg-muted/50 flex items-center justify-center mx-auto mb-4">
               <Gift className="w-7 h-7 text-muted-foreground/30" />
             </div>
-            <p className="text-base font-bold text-foreground">Nenhum abono registrado</p>
+            <p className="text-base font-bold text-foreground">{mesSel ? `Ninguém tirou abono em ${MESES_NOME[mesSel - 1].toLowerCase()}/${anoFiltro}` : "Nenhum abono registrado"}</p>
             <p className="text-sm text-muted-foreground mt-1">Clique em "Novo Abono" para registrar o primeiro abono de {anoFiltro}.</p>
           </div>
         ) : (
