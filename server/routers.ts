@@ -158,6 +158,7 @@ import {
 } from "./db";
 import { TRPCError } from "@trpc/server";
 import { eq } from "drizzle-orm";
+import { auxiliosLoteRouter } from "./auxiliosLote";
 import { movimentacaoAuxilioNotebook, movimentacaoAuxilioCreche } from "../drizzle/schema";
 
 export const appRouter = router({
@@ -1889,6 +1890,7 @@ export const appRouter = router({
 
   // ─── Painel Auxílios & Bônus ───────────────────────────────────────────────
   auxiliosBonus: router({
+    lote: auxiliosLoteRouter,
     notebookAtivos: protectedProcedure
       .input(z.object({
         empresa: z.string().optional(),
