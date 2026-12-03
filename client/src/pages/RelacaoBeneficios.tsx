@@ -9,7 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Gift, Search, Edit2, X, Wallet, Bus, Car, Plus } from "lucide-react";
+import { Gift, Search, Edit2, X, Wallet, Bus, Car, Plus, ChevronDown } from "lucide-react";
 import { useTableSort } from "@/hooks/useTableSort";
 import { SortableHeader } from "@/components/SortableHeader";
 import { NomeColaborador } from "@/components/NomeColaborador";
@@ -17,6 +17,7 @@ import { toast } from "sonner";
 
 import { InputMoeda } from "@/components/InputMoeda";
 import { useSystemAuth } from "@/hooks/useSystemAuth";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 function fmtMoeda(val: string | null | undefined): string {
   if (!val || val === "0.00" || val === "0") return "Não recebe";
   const n = parseFloat(val);
@@ -36,7 +37,7 @@ export default function RelacaoBeneficios() {
   const [busca, setBusca] = useState("");
   const [buscaDebounced, setBuscaDebounced] = useState("");
   const [empresaId, setEmpresaId] = useState<number | undefined>();
-  const [setorId, setSetorId] = useState<number | undefined>();
+  const [setorIds, setSetorIds] = useState<number[]>([]);
   const [filtroCaju, setFiltroCaju] = useState<string>("todos");
 
   const [debounceTimer, setDebounceTimer] = useState<ReturnType<typeof setTimeout> | null>(null);
@@ -51,7 +52,6 @@ export default function RelacaoBeneficios() {
   const { data, isLoading } = trpc.beneficios.list.useQuery({
     busca: buscaDebounced || undefined,
     empresaId,
-    setorId,
   });
 
   // Modal de edição
@@ -123,8 +123,9 @@ export default function RelacaoBeneficios() {
   // Filtragem por tipo Caju/benefício
   const dadosFiltrados = useMemo(() => {
     if (!data) return [];
-    if (filtroCaju === "todos") return data;
-    return data.filter(row => {
+    const doSetor = setorIds.length ? data.filter((r: any) => setorIds.includes(r.setorId)) : data;
+    if (filtroCaju === "todos") return doSetor;
+    return doSetor.filter(row => {
       const tipo = row.tipoRecebimentoCaju;
       const auxVeiculoFolha = (row as any).auxilioVeiculoFolha ? parseFloat((row as any).auxilioVeiculoFolha) : 0;
       const auxCelularFolha = (row as any).auxilioCelularFolha ? parseFloat((row as any).auxilioCelularFolha) : 0;
@@ -136,7 +137,7 @@ export default function RelacaoBeneficios() {
       if (filtroCaju === "normal") return !tipo || tipo === "normal";
       return true;
     });
-  }, [data, filtroCaju]);
+  }, [data, filtroCaju, setorIds]);
 
   // Modal de novo benefício
   const [novoModal, setNovoModal] = useState(false);
@@ -284,22 +285,43 @@ export default function RelacaoBeneficios() {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <Input className="pl-9 h-9" placeholder="Buscar colaborador..." value={busca} onChange={e => handleBusca(e.target.value)} />
           </div>
-          <Select value={empresaId ? String(empresaId) : "all"} onValueChange={v => { setEmpresaId(v === "all" ? undefined : Number(v)); setSetorId(undefined); }}>
+          <Select value={empresaId ? String(empresaId) : "all"} onValueChange={v => { setEmpresaId(v === "all" ? undefined : Number(v)); setSetorIds([]); }}>
             <SelectTrigger className="w-48 h-9"><SelectValue placeholder="Empresa" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Todas as empresas</SelectItem>
               {empresas?.map(e => <SelectItem key={e.id} value={String(e.id)}>{e.nome}</SelectItem>)}
             </SelectContent>
           </Select>
-          <Select value={setorId ? String(setorId) : "all"} onValueChange={v => setSetorId(v === "all" ? undefined : Number(v))}>
-            <SelectTrigger className="w-56 h-9"><SelectValue placeholder="Setor" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Todos os setores</SelectItem>
-              {setores?.map((s: any) => <SelectItem key={s.id} value={String(s.id)}>{s.nome}{!empresaId ? ` · ${empresas?.find((e) => e.id === s.empresaId)?.nome ?? ""}` : ""}</SelectItem>)}
-            </SelectContent>
-          </Select>
-          {(busca || empresaId || setorId || filtroCaju !== "todos") && (
-            <Button variant="ghost" size="sm" className="h-9" onClick={() => { setBusca(""); setBuscaDebounced(""); setEmpresaId(undefined); setSetorId(undefined); setFiltroCaju("todos"); }}>
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button variant="outline" className="w-64 h-9 justify-between font-normal">
+                <span className="truncate">{setorIds.length === 0 ? "Todos os setores" : setorIds.length === 1 ? (setores?.find((x: any) => x.id === setorIds[0])?.nome ?? "1 setor") : `${setorIds.length} setores`}</span>
+                <ChevronDown className="w-4 h-4 opacity-50 shrink-0" />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-80 p-0">
+              <div className="flex items-center justify-between px-3 py-2 border-b">
+                <span className="text-xs font-semibold text-muted-foreground">Marque um ou mais setores</span>
+                {setorIds.length > 0 && <button type="button" className="text-xs text-blue-600 hover:underline" onClick={() => setSetorIds([])}>Limpar</button>}
+              </div>
+              <div className="max-h-80 overflow-y-auto py-1">
+                {(setores ?? []).map((st: any) => {
+                  const qtd = (data ?? []).filter((r: any) => r.setorId === st.id).length;
+                  const on = setorIds.includes(st.id);
+                  return (
+                    <label key={st.id} className={`flex items-center gap-2.5 px-3 py-1.5 text-sm cursor-pointer hover:bg-muted/60 ${on ? "bg-blue-50/70 dark:bg-blue-950/30" : ""}`}>
+                      <input type="checkbox" className="h-4 w-4 accent-blue-600" checked={on}
+                        onChange={() => setSetorIds((l) => on ? l.filter((x) => x !== st.id) : [...l, st.id])} />
+                      <span className="flex-1 truncate">{st.nome}{!empresaId && <span className="text-muted-foreground"> · {empresas?.find((e) => e.id === st.empresaId)?.nome ?? ""}</span>}</span>
+                      <span className="text-xs text-muted-foreground tabular-nums">{qtd}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </PopoverContent>
+          </Popover>
+          {(busca || empresaId || setorIds.length || filtroCaju !== "todos") && (
+            <Button variant="ghost" size="sm" className="h-9" onClick={() => { setBusca(""); setBuscaDebounced(""); setEmpresaId(undefined); setSetorIds([]); setFiltroCaju("todos"); }}>
               <X className="w-4 h-4 mr-1" /> Limpar
             </Button>
           )}
@@ -339,7 +361,7 @@ export default function RelacaoBeneficios() {
           <span className="text-sm font-bold">Colaboradores ({visiveis.length}{filtroCaju !== "todos" ? " filtrados" : ""})</span>
           {isAdmin && visiveis.length > 0 && (
             <Button size="sm" variant="outline" className="ml-auto h-8 text-xs" onClick={alternarTodos}>
-              {todosMarcados ? "Desmarcar todos" : setorId ? "Selecionar o setor inteiro" : "Selecionar todos da lista"}
+              {todosMarcados ? "Desmarcar todos" : setorIds.length > 1 ? "Selecionar todos desses setores" : setorIds.length ? "Selecionar o setor inteiro" : "Selecionar todos da lista"}
             </Button>
           )}
         </div>
