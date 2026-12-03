@@ -1,6 +1,6 @@
 // Fotos dos aniversariantes guardadas NESTE navegador (IndexedDB).
-// Usado enquanto o banco do sistema ainda não tem a tabela das fotos; quando tiver, a página
-// passa as fotos daqui para o sistema sozinha.
+// Usado enquanto a tabela compartilhada não estiver disponível. As cópias
+// não são enviadas nem removidas automaticamente.
 
 type Registro = { id: number; foto: string; em: string };
 const BANCO = "gf-cards-aniversario";
@@ -39,10 +39,6 @@ export async function listarFotosLocais(): Promise<Record<string, string>> {
     return Object.fromEntries(todos.map((r) => [String(r.id), r.em]));
   } catch { return {}; }
 }
-export async function apagarFotoLocal(id: number) {
-  try { await comLoja("readwrite", (s) => s.delete(id)); } catch { /* nada */ }
-}
-
 /** Foto do sistema; se o sistema ainda não guarda fotos (ou não tem a dela), a deste navegador. */
 export async function obterFotoAniversario(
   buscarNoSistema: (id: number) => Promise<{ foto: string | null }>, id: number,
