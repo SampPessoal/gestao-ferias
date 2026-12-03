@@ -14,7 +14,7 @@ import { toast } from "sonner";
 import { useSystemAuth } from "@/hooks/useSystemAuth";
 import { pessoaDaFoto } from "@shared/fotoAniversario";
 import { baixarBlob, gerarCardAniversario, nomeArquivoCard, nomeDoCard as nomeBonitoCard, prepararFoto } from "@/lib/cardAniversario";
-import { apagarFotoLocal, fotoLocal, guardarFotoLocal, listarFotosLocais, obterFotoAniversario } from "@/lib/fotosLocais";
+import { guardarFotoLocal, listarFotosLocais, obterFotoAniversario } from "@/lib/fotosLocais";
 
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const nomeEmpresa = (e: string) => (e ? e.charAt(0) + e.slice(1).toLowerCase() : "—");
@@ -35,7 +35,7 @@ export default function RelacaoAniversarios() {
   const utils = trpc.useUtils();
 
   // ── Cards de aniversário (modelo RH Conecta+: muda data, nome e foto) ──
-  const { data: comFoto = {}, error: erroFotos, isSuccess: fotosOk } = trpc.aniversarioFotos.listar.useQuery(undefined, { retry: false });
+  const { data: comFoto = {}, error: erroFotos } = trpc.aniversarioFotos.listar.useQuery(undefined, { retry: false });
   // Sem a tabela das fotos no sistema, as fotos ficam guardadas neste navegador
   const modoLocal = !!erroFotos;
   const [locais, setLocais] = useState<Record<string, string>>({});
@@ -46,26 +46,10 @@ export default function RelacaoAniversarios() {
   const salvarFoto = {
     mutateAsync: async ({ colaboradorId, foto }: { colaboradorId: number; foto: string }) => {
       if (modoLocal) { await guardarFotoLocal(colaboradorId, foto); await recarregarLocais(); }
-      else await salvarNoSistema.mutateAsync({ colaboradorId, foto });
+      else await salvarNoSistema.mutateAsync({ colaboradorId, foto, origem: "envio-manual" });
     },
   };
-  // Quando o sistema passar a guardar fotos, leva para lá as que estavam só neste navegador
-  const levando = useRef(false);
-  useEffect(() => {
-    const ids = Object.keys(locais);
-    if (!fotosOk || !isAdmin || !ids.length || levando.current) return;
-    levando.current = true;
-    void (async () => {
-      for (const id of ids) {
-        const foto = await fotoLocal(Number(id));
-        if (!foto) continue;
-        try { await salvarNoSistema.mutateAsync({ colaboradorId: Number(id), foto }); await apagarFotoLocal(Number(id)); } catch { /* tenta de novo depois */ }
-      }
-      await utils.aniversarioFotos.listar.invalidate();
-      await recarregarLocais();
-      levando.current = false;
-    })();
-  }, [fotosOk, isAdmin, locais]);
+  // Cópias locais não são enviadas nem apagadas ao abrir a tela.
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [previa, setPrevia] = useState<{ a: Aniversariante; url: string } | null>(null);
   const [semDono, setSemDono] = useState<{ arquivo: string; foto: string; para: string }[]>([]);
