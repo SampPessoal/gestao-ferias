@@ -61,7 +61,8 @@ export const aniversarioFotosRouter = router({
     .query(async ({ input }) => ({ foto: await fotoDe(input.colaboradorId) })),
 
   salvar: protectedProcedure
-    .input(z.object({ colaboradorId: z.number().int().positive(), foto: FOTO }))
+    // Exigir a versão nova do cliente: abas antigas não distinguem envio automático de manual.
+    .input(z.object({ colaboradorId: z.number().int().positive(), foto: FOTO, origem: z.literal("envio-manual") }))
     .mutation(async ({ input, ctx }) => {
       soAdmin(ctx);
       await garantirTabela();
