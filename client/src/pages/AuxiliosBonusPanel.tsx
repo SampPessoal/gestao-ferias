@@ -128,11 +128,10 @@ function ApagarRegistros({ aba, alvos, onClose, onApagado }: {
   return (
     <Dialog open={n > 0} onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent className="w-[calc(100vw-2rem)] max-w-md">
-        <DialogHeader><DialogTitle className="flex items-center gap-2 text-base"><Trash2 className="w-4 h-4 text-red-600" /> Apagar {n === 1 ? "este registro" : `${n} registros`}?</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle className="flex items-center gap-2 text-base"><Trash2 className="w-4 h-4 text-red-600" /> Apagar {n === 1 ? "este registro" : `${n} registros`} do painel?</DialogTitle></DialogHeader>
         <p className="text-sm text-muted-foreground">
-          {aba === "bonus"
-            ? <>O registro é <strong>apagado de vez</strong> e some também da Movimentação do Mês. Não dá para desfazer.</>
-            : <>Apaga <strong>de vez todos os lançamentos</strong> {aba === "creche" ? "desse filho(a)" : "dessa pessoa"} no auxílio {aba === "notebook" ? "notebook" : "creche"} (inclusive os de meses anteriores na Movimentação do Mês). Não dá para desfazer. Se a pessoa só saiu do auxílio, prefira <strong>"Tirar do auxílio"</strong>, que guarda o histórico.</>}
+          Sai só da lista deste painel. <strong>Na Movimentação do Mês continua tudo registrado.</strong>
+          {aba !== "bonus" && <> Se a pessoa for incluída de novo depois, volta a aparecer aqui.</>}
         </p>
         <div className="rounded-lg border bg-muted/30 px-3 py-2 max-h-36 overflow-y-auto text-xs space-y-0.5">
           {alvos.map((a) => <p key={a.id}>{a.nome}</p>)}
