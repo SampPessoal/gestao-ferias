@@ -1,5 +1,5 @@
-// Downloads pedidos à Júlia: relatórios em Excel (montados no navegador) e a ficha do colaborador.
-type Planilha = { arquivo: string; titulo: string; colunas: string[]; linhas: (string | number | null)[][] };
+// Downloads pedidos à Júlia: relatórios em Excel (montados no navegador) ou PDF (gerado no servidor) e a ficha do colaborador.
+type Planilha = { arquivo: string; titulo: string; colunas: string[]; linhas: (string | number | null)[][]; formato?: "xlsx" | "pdf" };
 
 function baixarBlob(blob: Blob, nome: string) {
   const url = URL.createObjectURL(blob);
@@ -11,7 +11,21 @@ function baixarBlob(blob: Blob, nome: string) {
 
 const MOEDA = /^(vr|vt|valor|mensalidade|empresa paga|colaborador paga)$/i;
 
+/** Relatório em PDF: o servidor monta a tabela (A4 deitado) e devolve o arquivo. */
+export async function baixarTabelaPdf(p: Planilha): Promise<void> {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const token = localStorage.getItem("gf_sys_token");
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const resp = await fetch("/api/relatorio/pdf", {
+    method: "POST", credentials: "include", headers, cache: "no-store",
+    body: JSON.stringify({ titulo: p.titulo, colunas: p.colunas, linhas: p.linhas }),
+  });
+  if (!resp.ok) throw new Error(resp.status === 401 ? "Sua sessão expirou. Entre novamente." : "Não foi possível gerar o PDF.");
+  baixarBlob(await resp.blob(), p.arquivo.replace(/\.xlsx$/i, "") + (p.arquivo.toLowerCase().endsWith(".pdf") ? "" : ".pdf"));
+}
+
 export async function baixarPlanilhaJulia(p: Planilha): Promise<void> {
+  if (p.formato === "pdf") return baixarTabelaPdf(p);
   const ExcelJS = (await import("exceljs")).default;
   const wb = new ExcelJS.Workbook();
   wb.creator = "Júlia — Gestão de RH";
