@@ -2188,6 +2188,20 @@ export async function updateBeneficio(
   await db.update(colaboradores).set(data as any).where(eq(colaboradores.id, id));
 }
 
+/** Mesmos campos de updateBeneficio, aplicados de uma vez a vários colaboradores ativos. */
+export async function atualizarBeneficiosEmLote(
+  ids: number[],
+  data: Parameters<typeof updateBeneficio>[1] & { valorFixoQuinzenal?: string | null },
+): Promise<number> {
+  const db = await getDb();
+  if (!db) throw new Error("DB not available");
+  const unicos = Array.from(new Set(ids));
+  const r = await db.update(colaboradores).set(data as any)
+    .where(and(inArray(colaboradores.id, unicos), eq(colaboradores.status, "ativo")))
+    .returning({ id: colaboradores.id });
+  return r.length;
+}
+
 // ─── Eventos do Calendário ────────────────────────────────────────────────────
 // (imports eq, gte, lte, and já estão no topo do arquivo)
 

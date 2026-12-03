@@ -853,6 +853,30 @@ export const appRouter = router({
       .query(async ({ input }) => {
         return exportBeneficios(input ?? {});
       }),
+    /** Edição em lote (setor inteiro, selecionados ou todos): só os campos enviados mudam. Só administradores. */
+    atualizarEmLote: protectedProcedure
+      .input(z.object({
+        ids: z.array(z.number().int().positive()).min(1).max(1000),
+        campos: z.object({
+          valorVR: z.string().regex(/^\d{1,6}(\.\d{1,2})?$/).nullable().optional(),
+          valorVT: z.string().regex(/^\d{1,6}(\.\d{1,2})?$/).nullable().optional(),
+          auxilioVeiculo: z.string().regex(/^\d{1,6}(\.\d{1,2})?$/).nullable().optional(),
+          auxilioVeiculoFolha: z.string().regex(/^\d{1,6}(\.\d{1,2})?$/).nullable().optional(),
+          auxilioCelularFolha: z.string().regex(/^\d{1,6}(\.\d{1,2})?$/).nullable().optional(),
+          valorFixoQuinzenal: z.string().regex(/^\d{1,6}(\.\d{1,2})?$/).nullable().optional(),
+          tipoRecebimentoCaju: z.enum(["normal", "vt_saldo_livre", "vr_saldo_livre", "auxilio_veiculo"]).nullable().optional(),
+        }).refine((c) => Object.keys(c).length > 0, "Escolha ao menos um campo"),
+      }))
+      .mutation(async ({ input, ctx }) => {
+        const c = ctx as { systemUser?: { role?: string } | null; user?: { role?: string } | null };
+        const role = c.systemUser?.role ?? (c.user?.role === "admin" ? "admin" : "usuario");
+        if (role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Só administradores podem editar em lote." });
+        const { atualizarBeneficiosEmLote } = await import("./db");
+        const campos = { ...input.campos };
+        if (campos.tipoRecebimentoCaju === "normal") campos.tipoRecebimentoCaju = null;
+        const n = await atualizarBeneficiosEmLote(input.ids, campos);
+        return { atualizados: n };
+      }),
   }),
   seguroVida: router({
     resumoEmpresas: protectedProcedure.query(async () => getResumoSeguroPorEmpresa()),

@@ -16,6 +16,7 @@ import { NomeColaborador } from "@/components/NomeColaborador";
 import { toast } from "sonner";
 
 import { InputMoeda } from "@/components/InputMoeda";
+import { useSystemAuth } from "@/hooks/useSystemAuth";
 function fmtMoeda(val: string | null | undefined): string {
   if (!val || val === "0.00" || val === "0") return "Não recebe";
   const n = parseFloat(val);
@@ -175,332 +176,239 @@ export default function RelacaoBeneficios() {
     });
   }
 
+  // ── Seleção e edição em lote ──
+  const { isAdmin } = useSystemAuth();
+  const [selecionados, setSelecionados] = useState<Set<number>>(new Set());
+  const visiveis = useMemo(() => sortBenefData(dadosFiltrados), [dadosFiltrados, sortBenefData]);
+  const todosMarcados = visiveis.length > 0 && visiveis.every((r) => selecionados.has(r.id));
+  const algunsMarcados = visiveis.some((r) => selecionados.has(r.id));
+  const alternar = (id: number) => setSelecionados((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const alternarTodos = () => setSelecionados((s) => {
+    const n = new Set(s);
+    if (todosMarcados) visiveis.forEach((r) => n.delete(r.id)); else visiveis.forEach((r) => n.add(r.id));
+    return n;
+  });
+  type CampoLote = "valorVR" | "valorVT" | "auxilioVeiculo" | "auxilioVeiculoFolha" | "auxilioCelularFolha" | "valorFixoQuinzenal" | "tipoRecebimentoCaju";
+  const CAMPOS_LOTE: { k: CampoLote; rotulo: string; dica: string }[] = [
+    { k: "valorVR", rotulo: "VR (valor do dia)", dica: "ex.: 41,22" },
+    { k: "valorVT", rotulo: "VT (valor do dia)", dica: "ex.: 23,60" },
+    { k: "auxilioVeiculo", rotulo: "Auxílio veículo (Caju)", dica: "ex.: 1.000,00" },
+    { k: "auxilioVeiculoFolha", rotulo: "Auxílio veículo (Folha)", dica: "ex.: 500,00" },
+    { k: "auxilioCelularFolha", rotulo: "Auxílio celular (Folha)", dica: "ex.: 100,00" },
+    { k: "valorFixoQuinzenal", rotulo: "Valor fixo quinzenal (VR)", dica: "ex.: 632,00" },
+  ];
+  const [loteAberto, setLoteAberto] = useState(false);
+  const [loteMarcar, setLoteMarcar] = useState<Partial<Record<CampoLote, boolean>>>({});
+  const [loteValores, setLoteValores] = useState<Partial<Record<CampoLote, string>>>({});
+  const loteMutation = trpc.beneficios.atualizarEmLote.useMutation({
+    onSuccess: (r) => {
+      toast.success(`${r.atualizados} colaborador(es) atualizado(s).`);
+      utils.beneficios.list.invalidate();
+      setLoteAberto(false); setLoteMarcar({}); setLoteValores({}); setSelecionados(new Set());
+    },
+    onError: (e) => toast.error(e.message || "Erro ao atualizar em lote."),
+  });
+  const aplicarLote = () => {
+    const campos: Record<string, string | null> = {};
+    for (const c of CAMPOS_LOTE) {
+      if (!loteMarcar[c.k]) continue;
+      const v = (loteValores[c.k] ?? "").trim();
+      const n = v ? parseFloat(v.replace(",", ".")) : NaN;
+      campos[c.k] = !v || isNaN(n) || n === 0 ? null : n.toFixed(2);
+    }
+    if (loteMarcar.tipoRecebimentoCaju) campos.tipoRecebimentoCaju = loteValores.tipoRecebimentoCaju || "normal";
+    if (!Object.keys(campos).length) { toast.error("Marque ao menos um campo para alterar."); return; }
+    loteMutation.mutate({ ids: Array.from(selecionados), campos: campos as any });
+  };
+  const nomesSelecionados = (data ?? []).filter((r) => selecionados.has(r.id));
+  const setoresDosSelecionados = Array.from(new Set(nomesSelecionados.map((r) => r.setorNome || "Sem setor")));
+
+  const TIPOS = [
+    { k: "todos", rotulo: "Todos", cor: "#94a3b8" },
+    { k: "normal", rotulo: "Normal", cor: "#cbd5e1" },
+    { k: "vt_saldo_livre", rotulo: "VT saldo livre (Caju)", cor: "#34d399" },
+    { k: "vr_saldo_livre", rotulo: "VR saldo livre (Caju)", cor: "#f87171" },
+    { k: "auxilio_veiculo_caju", rotulo: "Aux. veículo (Caju)", cor: "#fbbf24" },
+    { k: "auxilio_veiculo_folha", rotulo: "Aux. veículo (Folha)", cor: "#a855f7" },
+    { k: "auxilio_celular_folha", rotulo: "Aux. celular (Folha)", cor: "#6366f1" },
+  ];
+  const valorCelula = (v: number, cor: string) => v > 0
+    ? <span className="font-mono text-[13px] font-semibold tabular-nums" style={{ color: cor }}>{v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</span>
+    : <span className="text-muted-foreground/50">—</span>;
+
   return (
-    <div className="space-y-6 animate-fade-in-up">
-      {/* Header Banner */}
+    <div className="space-y-4 animate-fade-in-up">
+      {/* Cabeçalho */}
       <div className="rounded-2xl overflow-hidden" style={{
         background: "linear-gradient(135deg, oklch(0.14 0.07 254) 0%, oklch(0.17 0.015 240) 100%)",
         border: "1px solid oklch(0.25 0.09 252)",
-        boxShadow: "0 4px 24px oklch(0.12 0.015 240 / 0.18)"
       }}>
-        <div className="px-7 py-6 flex items-center gap-4">
-          <div className="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0"
-            style={{ background: "linear-gradient(135deg, oklch(0.48 0.20 252), oklch(0.45 0.18 255))", boxShadow: "0 4px 12px oklch(0.45 0.18 250 / 0.30)" }}>
-            <Wallet className="w-6 h-6 text-white" />
+        <div className="px-6 py-5 flex flex-wrap items-center gap-4">
+          <div className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0" style={{ background: "linear-gradient(135deg, oklch(0.48 0.20 252), oklch(0.45 0.18 255))" }}>
+            <Wallet className="w-5 h-5 text-white" />
           </div>
-          <div className="flex-1">
+          <div className="flex-1 min-w-[220px]">
             <h1 className="text-xl font-bold text-white leading-none tracking-tight" style={{ fontFamily: "var(--font-display)" }}>Relação de Benefícios</h1>
-            <p className="text-sm mt-1" style={{ color: "oklch(0.65 0.008 240)" }}>Vale Refeição (VR), Vale Transporte (VT) e Auxílio Veículo Comercial dos colaboradores ativos</p>
+            <p className="text-sm mt-1" style={{ color: "oklch(0.70 0.008 240)" }}>VR, VT e auxílios dos colaboradores ativos. Marque pessoas ou um setor inteiro para editar os valores de uma vez.</p>
           </div>
-          <Button
-            onClick={() => setNovoModal(true)}
-            className="shrink-0 font-semibold gap-2"
-            style={{ background: "oklch(0.48 0.20 252)", color: "oklch(0.13 0.07 254)", border: "none" }}
-          >
-            <Plus className="w-4 h-4" /> Novo Benefício
+          <Button onClick={() => setNovoModal(true)} className="shrink-0 font-semibold gap-2 bg-blue-600 hover:bg-blue-500 text-white">
+            <Plus className="w-4 h-4" /> Novo benefício
           </Button>
         </div>
       </div>
 
-      {/* Cards de resumo */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+      {/* Resumo */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {[
-          { label: "Total Colaboradores", value: data?.length ?? "—", icon: Gift, color: "#3b82f6", bg: "#eff6ff", border: "#bfdbfe" },
-          { label: "Com VR", value: totalComVR, icon: Wallet, color: "#10b981", bg: "#ecfdf5", border: "#a7f3d0" },
-          { label: "Com VT", value: totalComVT, icon: Bus, color: "#3b82f6", bg: "#eff6ff", border: "#bfdbfe" },
-          { label: "Com Auxílio Veículo", value: totalComAuxilio, icon: Car, color: "#f59e0b", bg: "#fffbeb", border: "#fde68a" },
-        ].map((item, i) => (
-          <div key={i} className="rounded-2xl bg-card border border-border/60 p-5" style={{ boxShadow: "0 1px 8px oklch(0.145 0.03 245 / 0.06)" }}>
-            <div className="flex items-start justify-between mb-3">
-              <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: item.bg, border: `1px solid ${item.border}` }}>
-                <item.icon className="w-5 h-5" style={{ color: item.color }} />
-              </div>
+          { label: "Colaboradores", value: data?.length ?? "—", icon: Gift, color: "#3b82f6" },
+          { label: "Com VR", value: totalComVR, icon: Wallet, color: "#10b981" },
+          { label: "Com VT", value: totalComVT, icon: Bus, color: "#6366f1" },
+          { label: "Com auxílio veículo", value: totalComAuxilio, icon: Car, color: "#f59e0b" },
+        ].map((item) => (
+          <div key={item.label} className="rounded-xl border bg-card px-4 py-3 shadow-sm flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0" style={{ background: `${item.color}1a` }}>
+              <item.icon className="w-4 h-4" style={{ color: item.color }} />
             </div>
-            <p className="text-3xl font-black text-foreground" style={{ fontFamily: "var(--font-display)" }}>{item.value}</p>
-            <p className="text-xs font-medium text-muted-foreground mt-1">{item.label}</p>
+            <div>
+              <p className="text-2xl font-bold leading-none" style={{ color: item.color }}>{item.value}</p>
+              <p className="text-xs text-muted-foreground mt-1">{item.label}</p>
+            </div>
           </div>
         ))}
       </div>
 
       {/* Filtros */}
-      <Card className="border border-border/60 rounded-xl">
-        <CardContent className="pt-5 pb-4">
-          <div className="flex flex-wrap gap-3 items-end">
-            <div className="relative flex-1 min-w-[200px]">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <Input
-                className="pl-9"
-                placeholder="Buscar colaborador..."
-                value={busca}
-                onChange={e => handleBusca(e.target.value)}
-              />
-            </div>
-            <Select
-              value={empresaId ? String(empresaId) : "all"}
-              onValueChange={v => { setEmpresaId(v === "all" ? undefined : Number(v)); setSetorId(undefined); }}
-            >
-              <SelectTrigger className="w-52">
-                <SelectValue placeholder="Empresa" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todas as empresas</SelectItem>
-                {empresas?.map(e => <SelectItem key={e.id} value={String(e.id)}>{e.nome}</SelectItem>)}
-              </SelectContent>
-            </Select>
-            <Select
-              value={setorId ? String(setorId) : "all"}
-              onValueChange={v => setSetorId(v === "all" ? undefined : Number(v))}
-              disabled={!empresaId}
-            >
-              <SelectTrigger className="w-52">
-                <SelectValue placeholder="Setor" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todos os setores</SelectItem>
-                {setores?.map(s => <SelectItem key={s.id} value={String(s.id)}>{s.nome}</SelectItem>)}
-              </SelectContent>
-            </Select>
-            {(busca || empresaId || setorId) && (
-              <Button variant="ghost" size="sm" onClick={() => { setBusca(""); setBuscaDebounced(""); setEmpresaId(undefined); setSetorId(undefined); }}>
-                <X className="w-4 h-4 mr-1" /> Limpar
-              </Button>
-            )}
+      <div className="rounded-xl border bg-card px-4 py-3 shadow-sm space-y-3">
+        <div className="flex flex-wrap gap-2 items-center">
+          <div className="relative flex-1 min-w-[220px]">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <Input className="pl-9 h-9" placeholder="Buscar colaborador..." value={busca} onChange={e => handleBusca(e.target.value)} />
           </div>
-        </CardContent>
-      </Card>
-
-      {/* Legenda + Filtros por tipo */}
-      <div className="rounded-xl border border-border/60 bg-card px-5 py-4" style={{ boxShadow: "0 1px 8px oklch(0.145 0.03 245 / 0.06)" }}>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-bold text-muted-foreground uppercase tracking-wide mr-1">Filtrar por tipo:</span>
-
-          {/* Todos */}
-          <button
-            onClick={() => setFiltroCaju("todos")}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-all ${
-              filtroCaju === "todos"
-                ? "bg-slate-700 border-slate-500 text-white shadow-sm"
-                : "bg-card border-border text-muted-foreground hover:bg-muted/60"
-            }`}
-          >
-            <div className="w-2.5 h-2.5 rounded-full bg-slate-400"></div>
-            Todos
-          </button>
-
-          {/* VT Saldo Livre */}
-          <button
-            onClick={() => setFiltroCaju(filtroCaju === "vt_saldo_livre" ? "todos" : "vt_saldo_livre")}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-all ${
-              filtroCaju === "vt_saldo_livre"
-                ? "bg-emerald-100 border-emerald-400 text-emerald-800 shadow-sm"
-                : "bg-card border-border text-muted-foreground hover:bg-emerald-50 hover:border-emerald-300"
-            }`}
-          >
-            <div className="w-2.5 h-2.5 rounded-full" style={{ background: '#34d399', border: '1px solid #10b981' }}></div>
-            VT Saldo Livre (Caju)
-          </button>
-
-          {/* VR Saldo Livre */}
-          <button
-            onClick={() => setFiltroCaju(filtroCaju === "vr_saldo_livre" ? "todos" : "vr_saldo_livre")}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-all ${
-              filtroCaju === "vr_saldo_livre"
-                ? "bg-red-100 border-red-400 text-red-800 shadow-sm"
-                : "bg-card border-border text-muted-foreground hover:bg-red-50 hover:border-red-300"
-            }`}
-          >
-            <div className="w-2.5 h-2.5 rounded-full" style={{ background: '#f87171', border: '1px solid #ef4444' }}></div>
-            VR Saldo Livre (Caju)
-          </button>
-
-          {/* Auxílio Veículo Caju */}
-          <button
-            onClick={() => setFiltroCaju(filtroCaju === "auxilio_veiculo_caju" ? "todos" : "auxilio_veiculo_caju")}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-all ${
-              filtroCaju === "auxilio_veiculo_caju"
-                ? "bg-yellow-100 border-yellow-400 text-yellow-800 shadow-sm"
-                : "bg-card border-border text-muted-foreground hover:bg-yellow-50 hover:border-yellow-300"
-            }`}
-          >
-            <div className="w-2.5 h-2.5 rounded-full" style={{ background: '#fbbf24', border: '1px solid #f59e0b' }}></div>
-            Auxílio Veículo (Caju)
-          </button>
-
-          {/* Auxílio Veículo Folha */}
-          <button
-            onClick={() => setFiltroCaju(filtroCaju === "auxilio_veiculo_folha" ? "todos" : "auxilio_veiculo_folha")}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-all ${
-              filtroCaju === "auxilio_veiculo_folha"
-                ? "bg-purple-100 border-purple-400 text-purple-800 shadow-sm"
-                : "bg-card border-border text-muted-foreground hover:bg-purple-50 hover:border-purple-300"
-            }`}
-          >
-            <div className="w-2.5 h-2.5 rounded-full" style={{ background: '#a855f7', border: '1px solid #9333ea' }}></div>
-            Auxílio Veículo — Folha
-          </button>
-
-          {/* Auxílio Celular Folha */}
-          <button
-            onClick={() => setFiltroCaju(filtroCaju === "auxilio_celular_folha" ? "todos" : "auxilio_celular_folha")}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-all ${
-              filtroCaju === "auxilio_celular_folha"
-                ? "bg-indigo-100 border-indigo-400 text-indigo-800 shadow-sm"
-                : "bg-card border-border text-muted-foreground hover:bg-indigo-50 hover:border-indigo-300"
-            }`}
-          >
-            <div className="w-2.5 h-2.5 rounded-full" style={{ background: '#6366f1', border: '1px solid #4f46e5' }}></div>
-            Auxílio Celular — Folha
-          </button>
-
-          {/* Normal */}
-          <button
-            onClick={() => setFiltroCaju(filtroCaju === "normal" ? "todos" : "normal")}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-all ${
-              filtroCaju === "normal"
-                ? "bg-slate-200 border-slate-400 text-slate-700 shadow-sm"
-                : "bg-card border-border text-muted-foreground hover:bg-slate-50 hover:border-slate-300"
-            }`}
-          >
-            <div className="w-2.5 h-2.5 rounded-full" style={{ background: '#d1d5db', border: '1px solid #9ca3af' }}></div>
-            Normal (sem destaque)
-          </button>
+          <Select value={empresaId ? String(empresaId) : "all"} onValueChange={v => { setEmpresaId(v === "all" ? undefined : Number(v)); setSetorId(undefined); }}>
+            <SelectTrigger className="w-48 h-9"><SelectValue placeholder="Empresa" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todas as empresas</SelectItem>
+              {empresas?.map(e => <SelectItem key={e.id} value={String(e.id)}>{e.nome}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Select value={setorId ? String(setorId) : "all"} onValueChange={v => setSetorId(v === "all" ? undefined : Number(v))}>
+            <SelectTrigger className="w-56 h-9"><SelectValue placeholder="Setor" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todos os setores</SelectItem>
+              {setores?.map((s: any) => <SelectItem key={s.id} value={String(s.id)}>{s.nome}{!empresaId ? ` · ${empresas?.find((e) => e.id === s.empresaId)?.nome ?? ""}` : ""}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          {(busca || empresaId || setorId || filtroCaju !== "todos") && (
+            <Button variant="ghost" size="sm" className="h-9" onClick={() => { setBusca(""); setBuscaDebounced(""); setEmpresaId(undefined); setSetorId(undefined); setFiltroCaju("todos"); }}>
+              <X className="w-4 h-4 mr-1" /> Limpar
+            </Button>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide mr-1">Tipo</span>
+          {TIPOS.map((t) => {
+            const ativo = filtroCaju === t.k;
+            return (
+              <button key={t.k} type="button" aria-pressed={ativo} onClick={() => setFiltroCaju(ativo && t.k !== "todos" ? "todos" : t.k)}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${ativo ? "bg-slate-800 border-slate-800 text-white dark:bg-slate-200 dark:text-slate-900" : "bg-card border-border text-muted-foreground hover:bg-muted/60"}`}>
+                <span className="w-2 h-2 rounded-full" style={{ background: t.cor }} />{t.rotulo}
+              </button>
+            );
+          })}
         </div>
       </div>
 
+      {/* Barra de seleção */}
+      {isAdmin && selecionados.size > 0 && (
+        <div className="sticky top-2 z-20 rounded-xl border border-blue-200 bg-blue-50 dark:bg-blue-950/60 dark:border-blue-900 px-4 py-2.5 shadow-md flex flex-wrap items-center gap-3">
+          <p className="text-sm font-semibold text-blue-900 dark:text-blue-100 flex-1 min-w-[200px]">
+            {selecionados.size} selecionado{selecionados.size > 1 ? "s" : ""}
+            <span className="font-normal text-blue-800/80 dark:text-blue-200/80"> · {setoresDosSelecionados.length <= 3 ? setoresDosSelecionados.join(", ") : `${setoresDosSelecionados.length} setores`}</span>
+          </p>
+          <Button size="sm" className="h-8 gap-1.5 bg-blue-600 hover:bg-blue-500 text-white" onClick={() => setLoteAberto(true)}>
+            <Edit2 className="w-3.5 h-3.5" /> Editar valores dos selecionados
+          </Button>
+          <Button size="sm" variant="ghost" className="h-8" onClick={() => setSelecionados(new Set())}>Limpar seleção</Button>
+        </div>
+      )}
+
       {/* Tabela */}
-      <div className="rounded-2xl border border-border/60 bg-card overflow-hidden" style={{ boxShadow: "0 1px 8px oklch(0.145 0.03 245 / 0.06)" }}>
-        <div className="px-5 py-4 border-b border-border/60 flex items-center gap-2">
+      <div className="rounded-xl border bg-card overflow-hidden shadow-sm">
+        <div className="px-4 py-3 border-b flex flex-wrap items-center gap-2">
           <Wallet className="w-4 h-4 text-blue-500" />
-          <span className="text-sm font-bold text-foreground">Colaboradores {dadosFiltrados.length > 0 ? `(${dadosFiltrados.length}${filtroCaju !== 'todos' ? ' filtrados' : ''})` : data ? '(0)' : ''}</span>
+          <span className="text-sm font-bold">Colaboradores ({visiveis.length}{filtroCaju !== "todos" ? " filtrados" : ""})</span>
+          {isAdmin && visiveis.length > 0 && (
+            <Button size="sm" variant="outline" className="ml-auto h-8 text-xs" onClick={alternarTodos}>
+              {todosMarcados ? "Desmarcar todos" : setorId ? "Selecionar o setor inteiro" : "Selecionar todos da lista"}
+            </Button>
+          )}
         </div>
         {isLoading ? (
-          <div className="p-6 space-y-3">
-            {[...Array(5)].map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}
-          </div>
-        ) : !data || dadosFiltrados.length === 0 ? (
+          <div className="p-6 space-y-3">{[...Array(5)].map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}</div>
+        ) : visiveis.length === 0 ? (
           <div className="text-center py-16">
-            <div className="w-14 h-14 rounded-2xl bg-muted/50 flex items-center justify-center mx-auto mb-4">
-              <Gift className="w-7 h-7 text-muted-foreground/30" />
-            </div>
-            <p className="text-base font-bold text-foreground">Nenhum colaborador encontrado.</p>
+            <Gift className="w-8 h-8 text-muted-foreground/30 mx-auto mb-3" />
+            <p className="text-sm font-semibold">Nenhum colaborador encontrado.</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr style={{ background: "oklch(0.97 0.005 245)" }}>
-                  <SortableHeader col="nome" label="Nome" sort={sortBenef} onToggle={toggleSortBenef} />
-                  <SortableHeader col="empresaNome" label="Empresa" sort={sortBenef} onToggle={toggleSortBenef} />
-                  <SortableHeader col="setorNome" label="Setor" sort={sortBenef} onToggle={toggleSortBenef} />
-                  <SortableHeader col="valorVR" label="VR" sort={sortBenef} onToggle={toggleSortBenef} align="right" />
-                  <SortableHeader col="valorVT" label="VT" sort={sortBenef} onToggle={toggleSortBenef} align="right" />
-                  <SortableHeader col="auxilioVeiculo" label="Aux. Veículo (Caju)" sort={sortBenef} onToggle={toggleSortBenef} align="right" />
-                  <th className="text-right px-3 py-3 text-[10px] font-semibold uppercase tracking-wide" style={{ color: '#9333ea' }}>Aux. Veículo<br/>Folha</th>
-                  <th className="text-right px-3 py-3 text-[10px] font-semibold uppercase tracking-wide" style={{ color: '#4f46e5' }}>Aux. Celular<br/>Folha</th>
-                  <th className="text-center px-4 py-3 text-xs font-bold uppercase tracking-wide text-muted-foreground">Ações</th>
+                <tr className="bg-muted/40 border-b">
+                  {isAdmin && (
+                    <th className="w-10 pl-4">
+                      <input type="checkbox" aria-label="Selecionar todos" className="h-4 w-4 accent-blue-600 cursor-pointer" checked={todosMarcados}
+                        ref={(el) => { if (el) el.indeterminate = !todosMarcados && algunsMarcados; }} onChange={alternarTodos} />
+                    </th>
+                  )}
+                  <SortableHeader col="nome" label="Colaborador" sort={sortBenef} onToggle={toggleSortBenef} />
+                  <SortableHeader col="setorNome" label="Empresa / setor" sort={sortBenef} onToggle={toggleSortBenef} />
+                  <SortableHeader col="valorVR" label="VR (dia)" sort={sortBenef} onToggle={toggleSortBenef} align="right" />
+                  <SortableHeader col="valorVT" label="VT (dia)" sort={sortBenef} onToggle={toggleSortBenef} align="right" />
+                  <SortableHeader col="auxilioVeiculo" label="Aux. veículo Caju" sort={sortBenef} onToggle={toggleSortBenef} align="right" />
+                  <th className="text-right px-3 py-3 text-xs font-semibold text-muted-foreground">Aux. veículo Folha</th>
+                  <th className="text-right px-3 py-3 text-xs font-semibold text-muted-foreground">Aux. celular Folha</th>
+                  <th className="w-12" />
                 </tr>
               </thead>
               <tbody>
-                {sortBenefData(dadosFiltrados).map((row, idx) => {
+                {visiveis.map((row) => {
                   const vrVal = row.valorVR ? parseFloat(row.valorVR) : 0;
                   const vtVal = row.valorVT ? parseFloat(row.valorVT) : 0;
                   const auxVal = row.auxilioVeiculo ? parseFloat(row.auxilioVeiculo) : 0;
                   const auxVeiculoFolha = (row as any).auxilioVeiculoFolha ? parseFloat((row as any).auxilioVeiculoFolha) : 0;
                   const auxCelularFolha = (row as any).auxilioCelularFolha ? parseFloat((row as any).auxilioCelularFolha) : 0;
                   const cajuTipo = row.tipoRecebimentoCaju;
-                  const cajuStyle: React.CSSProperties = auxCelularFolha > 0
-                    ? { background: 'rgba(238,242,255,0.7)', borderLeft: '4px solid #6366f1' }
-                    : auxVeiculoFolha > 0
-                    ? { background: 'rgba(250,245,255,0.7)', borderLeft: '4px solid #a855f7' }
-                    : cajuTipo === 'vt_saldo_livre'
-                    ? { background: 'rgba(236,253,245,0.85)', borderLeft: '4px solid #34d399' }
-                    : cajuTipo === 'vr_saldo_livre'
-                    ? { background: 'rgba(254,242,242,0.85)', borderLeft: '4px solid #f87171' }
-                    : cajuTipo === 'auxilio_veiculo'
-                    ? { background: 'rgba(255,251,235,0.85)', borderLeft: '4px solid #fbbf24' }
-                    : idx % 2 !== 0 ? { background: 'rgba(0,0,0,0.02)' } : {};
+                  const corTipo = cajuTipo === "vt_saldo_livre" ? "#34d399" : cajuTipo === "vr_saldo_livre" ? "#f87171" : cajuTipo === "auxilio_veiculo" ? "#fbbf24" : auxVeiculoFolha > 0 ? "#a855f7" : auxCelularFolha > 0 ? "#6366f1" : "transparent";
+                  const marcado = selecionados.has(row.id);
                   return (
-                    <tr key={row.id} className="border-b border-border/40 last:border-0 hover:bg-muted/30 transition-colors" style={cajuStyle}>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-2">
-                          <div className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0" style={{ background: "linear-gradient(135deg, #f59e0b, #d97706)" }}>
-                            {row.nome[0].toUpperCase()}
-                          </div>
-                          <div>
-                            <NomeColaborador nome={row.nome} className="font-semibold" maxChars={26} />
-                            {cajuTipo && cajuTipo !== 'normal' && (
-                              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded mt-0.5" style={
-                                cajuTipo === 'vt_saldo_livre' ? { background: '#dcfce7', color: '#15803d', border: '1px solid #86efac' }
-                                : cajuTipo === 'vr_saldo_livre' ? { background: '#fee2e2', color: '#b91c1c', border: '1px solid #fca5a5' }
-                                : { background: '#fef9c3', color: '#a16207', border: '1px solid #fde047' }
-                              }>
-                                🌿 {cajuTipo === 'vt_saldo_livre' ? 'VT Saldo Livre' : cajuTipo === 'vr_saldo_livre' ? 'VR Saldo Livre' : 'Aux. Veículo'} (Caju)
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-semibold" style={{ background: "oklch(0.97 0.02 245)", color: "oklch(0.4 0.1 245)" }}>
-                          {row.empresaNome || "—"}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-muted-foreground text-sm">{row.setorBeneficio || row.setorNome || "—"}</td>
-                      <td className="px-4 py-3 text-right">
-                        {vrVal > 0 ? (
-                          <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-emerald-100 font-mono">
-                            {fmtMoeda(row.valorVR)}
+                    <tr key={row.id} className={`border-b border-border/40 last:border-0 transition-colors ${marcado ? "bg-blue-50/70 dark:bg-blue-950/30" : "hover:bg-muted/30"}`} style={{ boxShadow: `inset 3px 0 0 ${corTipo}` }}>
+                      {isAdmin && (
+                        <td className="pl-4">
+                          <input type="checkbox" aria-label={`Selecionar ${row.nome}`} className="h-4 w-4 accent-blue-600 cursor-pointer" checked={marcado} onChange={() => alternar(row.id)} />
+                        </td>
+                      )}
+                      <td className="px-3 py-2.5">
+                        <NomeColaborador nome={row.nome} className="font-semibold" maxChars={30} />
+                        {cajuTipo && cajuTipo !== "normal" && (
+                          <span className="block text-[10px] font-semibold mt-0.5" style={{ color: cajuTipo === "vt_saldo_livre" ? "#059669" : cajuTipo === "vr_saldo_livre" ? "#dc2626" : "#b45309" }}>
+                            {cajuTipo === "vt_saldo_livre" ? "VT saldo livre" : cajuTipo === "vr_saldo_livre" ? "VR saldo livre" : "Auxílio veículo"} · Caju
                           </span>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">Não recebe</span>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-right">
-                        {vtVal > 0 ? (
-                          <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-100 font-mono">
-                            {fmtMoeda(row.valorVT)}
-                          </span>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">Não recebe</span>
-                          )}
+                      <td className="px-3 py-2.5">
+                        <span className="text-xs font-semibold text-foreground/80">{row.empresaNome || "—"}</span>
+                        <span className="block text-xs text-muted-foreground">{row.setorBeneficio || row.setorNome || "—"}</span>
                       </td>
-                      <td className="px-4 py-3 text-right">
-                        {auxVal > 0 ? (
-                          <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-100 font-mono">
-                            {fmtAuxilio(row.auxilioVeiculo)}
-                          </span>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">Não recebe</span>
-                        )}
-                      </td>
-                      {/* Auxílio Veículo Folha */}
-                      <td className="px-4 py-3 text-right">
-                        {auxVeiculoFolha > 0 ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold border font-mono" style={{ background: '#faf5ff', color: '#7e22ce', borderColor: '#d8b4fe' }}>
-                            {auxVeiculoFolha.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
-                            <span className="text-[9px] font-semibold opacity-70">FOLHA</span>
-                          </span>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">Não recebe</span>
-                        )}
-                      </td>
-                      {/* Auxílio Celular Folha */}
-                      <td className="px-4 py-3 text-right">
-                        {auxCelularFolha > 0 ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold border font-mono" style={{ background: '#eef2ff', color: '#3730a3', borderColor: '#a5b4fc' }}>
-                            {auxCelularFolha.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
-                            <span className="text-[9px] font-semibold opacity-70">FOLHA</span>
-                          </span>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">Não recebe</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center justify-center">
-                          <Button size="icon" variant="ghost" className="w-8 h-8 hover:bg-blue-50 hover:text-blue-600" title="Editar" onClick={() => openEdit(row)}>
-                            <Edit2 className="w-4 h-4" />
-                          </Button>
-                        </div>
+                      <td className="px-3 py-2.5 text-right">{valorCelula(vrVal, "#047857")}</td>
+                      <td className="px-3 py-2.5 text-right">{valorCelula(vtVal, "#4338ca")}</td>
+                      <td className="px-3 py-2.5 text-right">{valorCelula(auxVal, "#b45309")}</td>
+                      <td className="px-3 py-2.5 text-right">{valorCelula(auxVeiculoFolha, "#7e22ce")}</td>
+                      <td className="px-3 py-2.5 text-right">{valorCelula(auxCelularFolha, "#3730a3")}</td>
+                      <td className="px-2 py-2.5 text-center">
+                        <Button size="icon" variant="ghost" className="w-8 h-8" title="Editar" aria-label={`Editar benefícios de ${row.nome}`} onClick={() => openEdit(row)}>
+                          <Edit2 className="w-4 h-4" />
+                        </Button>
                       </td>
                     </tr>
                   );
@@ -510,6 +418,52 @@ export default function RelacaoBeneficios() {
           </div>
         )}
       </div>
+
+      {/* Edição em lote */}
+      <Dialog open={loteAberto} onOpenChange={(o) => { if (!o) setLoteAberto(false); }}>
+        <DialogContent className="w-[calc(100vw-2rem)] max-w-lg sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base"><Edit2 className="w-4 h-4 text-blue-600" /> Editar {selecionados.size} colaborador{selecionados.size > 1 ? "es" : ""}</DialogTitle>
+          </DialogHeader>
+          <p className="text-xs text-muted-foreground -mt-1">
+            Marque só o que quer mudar; o resto fica como está. Valor em branco ou zero = <strong>não recebe</strong>.
+            {setoresDosSelecionados.length <= 4 && <> Setores: {setoresDosSelecionados.join(", ")}.</>}
+          </p>
+          <div className="space-y-2">
+            {CAMPOS_LOTE.map((c) => (
+              <div key={c.k} className={`flex items-center gap-3 rounded-lg border px-3 py-2 ${loteMarcar[c.k] ? "border-blue-300 bg-blue-50/50 dark:bg-blue-950/20" : ""}`}>
+                <input id={`lote-${c.k}`} type="checkbox" className="h-4 w-4 accent-blue-600" checked={!!loteMarcar[c.k]} onChange={(e) => setLoteMarcar((m) => ({ ...m, [c.k]: e.target.checked }))} />
+                <label htmlFor={`lote-${c.k}`} className="text-sm flex-1 cursor-pointer">{c.rotulo}</label>
+                <div className="w-36">
+                  <InputMoeda className="h-8 text-sm" value={loteValores[c.k] ?? ""} placeholder={c.dica.replace("ex.: ", "")} disabled={!loteMarcar[c.k]}
+                    onValorChange={(v) => setLoteValores((m) => ({ ...m, [c.k]: v }))} />
+                </div>
+              </div>
+            ))}
+            <div className={`flex items-center gap-3 rounded-lg border px-3 py-2 ${loteMarcar.tipoRecebimentoCaju ? "border-blue-300 bg-blue-50/50 dark:bg-blue-950/20" : ""}`}>
+              <input id="lote-tipo" type="checkbox" className="h-4 w-4 accent-blue-600" checked={!!loteMarcar.tipoRecebimentoCaju} onChange={(e) => setLoteMarcar((m) => ({ ...m, tipoRecebimentoCaju: e.target.checked }))} />
+              <label htmlFor="lote-tipo" className="text-sm flex-1 cursor-pointer">Como recebe na Caju</label>
+              <div className="w-44">
+                <Select value={loteValores.tipoRecebimentoCaju || "normal"} onValueChange={(v) => setLoteValores((m) => ({ ...m, tipoRecebimentoCaju: v }))} disabled={!loteMarcar.tipoRecebimentoCaju}>
+                  <SelectTrigger className="h-8 text-sm"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="normal">Normal</SelectItem>
+                    <SelectItem value="vt_saldo_livre">VT saldo livre</SelectItem>
+                    <SelectItem value="vr_saldo_livre">VR saldo livre</SelectItem>
+                    <SelectItem value="auxilio_veiculo">Auxílio veículo</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setLoteAberto(false)}>Cancelar</Button>
+            <Button className="bg-blue-600 hover:bg-blue-500 text-white" disabled={loteMutation.isPending || !Object.values(loteMarcar).some(Boolean)} onClick={aplicarLote}>
+              {loteMutation.isPending ? "Salvando..." : `Aplicar a ${selecionados.size}`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Modal de edição */}
       <Dialog open={!!editItem} onOpenChange={open => { if (!open) setEditItem(null); }}>
