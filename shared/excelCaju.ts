@@ -73,6 +73,32 @@ export async function gerarExcelCaju(e: EmpresaCaju, mes: number, ano: number): 
     l += 3;
     cel(`D${l}`, "GERAL ", { negrito: true }); cel(`D${l + 1}`, { formula: `${t1}+${t2}`, result: e.geral }, { moeda: true, negrito: true });
   }
+  // Relação Veículo: quem recebe auxílio veículo, numa aba à parte
+  if (e.veiculo.length) {
+    const wv = wb.addWorksheet("VEICULO");
+    wv.columns = [{ width: 38 }, { width: 30 }, { width: 14 }, { width: 14 }, { width: 14 }];
+    const c2 = (ref: string, valor: unknown, o: { negrito?: boolean; moeda?: boolean; esq?: boolean; tam?: number } = {}) => {
+      const c = wv.getCell(ref);
+      c.value = valor as never;
+      c.font = { name: "Calibri", size: o.tam ?? 10, bold: !!o.negrito };
+      c.alignment = { horizontal: o.esq ? "left" : "center", vertical: "middle" };
+      c.border = borda;
+      if (o.moeda) c.numFmt = MOEDA;
+    };
+    wv.mergeCells("A1:E1");
+    c2("A1", `RELAÇÃO VEÍCULO — ${e.empresa} — ${MESES[mes - 1]} ${ano}`, { negrito: true, tam: 15 });
+    wv.getRow(1).height = 19.5;
+    ["COLABORADOR", "NÚCLEO", "1ª QUINZENA", "2ª QUINZENA", "TOTAL"].forEach((t, i) => c2(`${"ABCDE"[i]}2`, t, { negrito: true }));
+    e.veiculo.forEach((v, i) => {
+      const l = i + 3;
+      c2(`A${l}`, v.nome, { esq: true }); c2(`B${l}`, v.nucleo, { esq: true });
+      c2(`C${l}`, v.q1, { moeda: true }); c2(`D${l}`, v.q2, { moeda: true });
+      c2(`E${l}`, { formula: `C${l}+D${l}`, result: v.total }, { moeda: true });
+    });
+    const lt = e.veiculo.length + 3;
+    c2(`D${lt}`, "TOTAL", { negrito: true });
+    c2(`E${lt}`, { formula: `SUM(E3:E${lt - 1})`, result: e.auxTotal }, { moeda: true, negrito: true });
+  }
   return (await wb.xlsx.writeBuffer()) as ArrayBuffer;
 }
 
