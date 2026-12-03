@@ -15,7 +15,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { InputMoeda } from "@/components/InputMoeda";
 import {
   Laptop, Baby, Award, Search, CheckCircle, Clock, XCircle,
-  AlertTriangle, Bell, DollarSign, Users, Gift, Edit2, Pencil, Plus, UserMinus,
+  AlertTriangle, Bell, DollarSign, Users, Gift, Edit2, Pencil, Plus, UserMinus, Trash2,
 } from "lucide-react";
 
 const EMPRESAS = ["FREIRE", "JOANES", "SUDOESTE", "SOLAR"] as const;
@@ -112,6 +112,42 @@ function LinhaLote({ id, rotulo, marcado, onMarcar, children }: { id: string; ro
   );
 }
 
+function ApagarRegistros({ aba, alvos, onClose, onApagado }: {
+  aba: AbaId; alvos: { id: number; nome: string }[]; onClose: () => void; onApagado?: () => void;
+}) {
+  const utils = trpc.useUtils();
+  const m = trpc.auxiliosBonus.lote.apagar.useMutation({
+    onSuccess: (r) => {
+      toast.success(aba === "bonus" ? `${r.apagados} registro(s) apagado(s).` : `Apagado: ${r.apagados} ${r.apagados === 1 ? "pessoa" : "pessoas"}.`);
+      utils.auxiliosBonus.notebookAtivos.invalidate(); utils.auxiliosBonus.crecheAtivos.invalidate(); utils.auxiliosBonus.bonusPanel.invalidate();
+      onApagado?.(); onClose();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const n = alvos.length;
+  return (
+    <Dialog open={n > 0} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="w-[calc(100vw-2rem)] max-w-md">
+        <DialogHeader><DialogTitle className="flex items-center gap-2 text-base"><Trash2 className="w-4 h-4 text-red-600" /> Apagar {n === 1 ? "este registro" : `${n} registros`}?</DialogTitle></DialogHeader>
+        <p className="text-sm text-muted-foreground">
+          {aba === "bonus"
+            ? <>O registro é <strong>apagado de vez</strong> e some também da Movimentação do Mês. Não dá para desfazer.</>
+            : <>Apaga <strong>de vez todos os lançamentos</strong> {aba === "creche" ? "desse filho(a)" : "dessa pessoa"} no auxílio {aba === "notebook" ? "notebook" : "creche"} (inclusive os de meses anteriores na Movimentação do Mês). Não dá para desfazer. Se a pessoa só saiu do auxílio, prefira <strong>"Tirar do auxílio"</strong>, que guarda o histórico.</>}
+        </p>
+        <div className="rounded-lg border bg-muted/30 px-3 py-2 max-h-36 overflow-y-auto text-xs space-y-0.5">
+          {alvos.map((a) => <p key={a.id}>{a.nome}</p>)}
+        </div>
+        <div className="flex gap-2 justify-end mt-2">
+          <Button variant="outline" size="sm" onClick={onClose}>Cancelar</Button>
+          <Button size="sm" variant="destructive" disabled={m.isPending} onClick={() => m.mutate({ aba, ids: alvos.map((a) => a.id) })}>
+            {m.isPending && <Spinner className="w-3 h-3 mr-1" />}Apagar {n === 1 ? "" : n}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function BarraLote({ aba, linhas, sel, nomeDe }: {
   aba: AbaId; linhas: any[]; sel: ReturnType<typeof useSelecao>; nomeDe: (r: any) => string;
 }) {
@@ -119,6 +155,7 @@ function BarraLote({ aba, linhas, sel, nomeDe }: {
   const escolhidos = linhas.filter((r) => sel.tem(r.id));
   const [editar, setEditar] = useState(false);
   const [remover, setRemover] = useState(false);
+  const [apagar, setApagar] = useState(false);
   const [marcar, setMarcar] = useState({ valor: false, data: false, status: false });
   const [form, setForm] = useState({ valor: "", dataInicio: hojeISO(), status: "pago" as "pendente" | "pago" | "cancelado", dataPago: hojeISO(), dataRemover: hojeISO() });
   const recarregar = () => { utils.auxiliosBonus.notebookAtivos.invalidate(); utils.auxiliosBonus.crecheAtivos.invalidate(); utils.auxiliosBonus.bonusPanel.invalidate(); };
@@ -160,8 +197,12 @@ function BarraLote({ aba, linhas, sel, nomeDe }: {
             <UserMinus className="w-3.5 h-3.5" /> Tirar do auxílio
           </Button>
         )}
+        <Button size="sm" variant="outline" className="h-8 gap-1.5 border-red-200 text-red-700 hover:bg-red-50" onClick={() => setApagar(true)}>
+          <Trash2 className="w-3.5 h-3.5" /> Apagar
+        </Button>
         <Button size="sm" variant="ghost" className="h-8" onClick={sel.limpar}>Limpar seleção</Button>
       </div>
+      {apagar && <ApagarRegistros aba={aba} alvos={escolhidos.map((r) => ({ id: r.id, nome: nomeDe(r) }))} onClose={() => setApagar(false)} onApagado={sel.limpar} />}
 
       <Dialog open={editar} onOpenChange={(o) => { if (!o) setEditar(false); }}>
         <DialogContent className="w-[calc(100vw-2rem)] max-w-md">
@@ -370,6 +411,7 @@ function NovoBonus({ aberto, onClose, ctx }: { aberto: boolean; onClose: () => v
 function AbaNotebook({ empresa, busca, ctx }: { empresa: string; busca: string; ctx: CtxLote }) {
   const sel = useSelecao();
   const [novo, setNovo] = useState(false);
+  const [apagarUm, setApagarUm] = useState<{ id: number; nome: string }[]>([]);
   const [editItem, setEditItem] = useState<any | null>(null);
   const [editForm, setEditForm] = useState({
     nomeColaborador: "", empresa: "", tipo: "incluir" as "incluir" | "excluir",
@@ -499,9 +541,16 @@ function AbaNotebook({ empresa, busca, ctx }: { empresa: string; busca: string; 
                             </span>
                           </td>
                           <td className="px-4 py-3.5 text-center">
-                            <Button size="icon" variant="ghost" className="w-8 h-8 hover:bg-blue-50 hover:text-blue-600" title="Editar" onClick={() => openEdit(r)}>
-                              <Edit2 className="w-4 h-4" />
-                            </Button>
+                            <div className="flex items-center justify-center gap-0.5">
+                              <Button size="icon" variant="ghost" className="w-8 h-8 hover:bg-blue-50 hover:text-blue-600" title="Editar" onClick={() => openEdit(r)}>
+                                <Edit2 className="w-4 h-4" />
+                              </Button>
+                              {ctx.isAdmin && (
+                                <Button size="icon" variant="ghost" className="w-8 h-8 text-muted-foreground hover:bg-red-50 hover:text-red-600" title="Apagar registro" aria-label={`Apagar registro de ${r.nomeColaborador}`} onClick={() => setApagarUm([{ id: r.id, nome: r.nomeColaborador ?? "—" }])}>
+                                  <Trash2 className="w-4 h-4" />
+                                </Button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -513,6 +562,7 @@ function AbaNotebook({ empresa, busca, ctx }: { empresa: string; busca: string; 
           </div>
         )}
       </div>
+      <ApagarRegistros aba="notebook" alvos={apagarUm} onClose={() => setApagarUm([])} />
       <NovoNotebook aberto={novo} onClose={() => setNovo(false)} ctx={ctx} jaRecebem={jaRecebem} />
       {/* Modal Editar */}
       <Dialog open={editItem !== null} onOpenChange={() => setEditItem(null)}>
@@ -567,6 +617,7 @@ function AbaNotebook({ empresa, busca, ctx }: { empresa: string; busca: string; 
 function AbaCreche({ empresa, busca, ctx }: { empresa: string; busca: string; ctx: CtxLote }) {
   const sel = useSelecao();
   const [novo, setNovo] = useState(false);
+  const [apagarUm, setApagarUm] = useState<{ id: number; nome: string }[]>([]);
   const [editItem, setEditItem] = useState<any | null>(null);
   const [editForm, setEditForm] = useState({
     nomeColaborador: "", empresa: "", tipo: "incluir" as "incluir" | "excluir",
@@ -732,9 +783,16 @@ function AbaCreche({ empresa, busca, ctx }: { empresa: string; busca: string; ct
                               )}
                             </td>
                             <td className="px-4 py-3.5 text-center">
-                              <Button size="icon" variant="ghost" className="w-8 h-8 hover:bg-purple-50 hover:text-purple-600" title="Editar" onClick={() => openEditCreche(r)}>
-                                <Edit2 className="w-4 h-4" />
-                              </Button>
+                              <div className="flex items-center justify-center gap-0.5">
+                                <Button size="icon" variant="ghost" className="w-8 h-8 hover:bg-purple-50 hover:text-purple-600" title="Editar" onClick={() => openEditCreche(r)}>
+                                  <Edit2 className="w-4 h-4" />
+                                </Button>
+                                {ctx.isAdmin && (
+                                  <Button size="icon" variant="ghost" className="w-8 h-8 text-muted-foreground hover:bg-red-50 hover:text-red-600" title="Apagar registro" aria-label={`Apagar registro de ${r.nomeColaborador}`} onClick={() => setApagarUm([{ id: r.id, nome: `${r.nomeColaborador ?? "—"} (${r.nomeFilho})` }])}>
+                                    <Trash2 className="w-4 h-4" />
+                                  </Button>
+                                )}
+                              </div>
                             </td>
                           </tr>
                         );
@@ -747,6 +805,7 @@ function AbaCreche({ empresa, busca, ctx }: { empresa: string; busca: string; ct
           </div>
         )}
       </div>
+      <ApagarRegistros aba="creche" alvos={apagarUm} onClose={() => setApagarUm([])} />
       <NovoCreche aberto={novo} onClose={() => setNovo(false)} ctx={ctx} />
       {/* Modal Editar Creche */}
       <Dialog open={editItem !== null} onOpenChange={() => setEditItem(null)}>
@@ -832,6 +891,7 @@ const STATUS_TABS = [
 function AbaBonus({ empresa, busca, ctx }: { empresa: string; busca: string; ctx: CtxLote }) {
   const sel = useSelecao();
   const [novo, setNovo] = useState(false);
+  const [apagarUm, setApagarUm] = useState<{ id: number; nome: string }[]>([]);
   const [filtroStatus, setFiltroStatus] = useState("todos");
   const [editItem, setEditItem] = useState<any | null>(null);
   const [editForm, setEditForm] = useState({
@@ -1021,9 +1081,16 @@ function AbaBonus({ empresa, busca, ctx }: { empresa: string; busca: string; ctx
                         )}
                       </td>
                       <td className="px-4 py-3.5 text-center">
-                        <Button size="icon" variant="ghost" className="w-8 h-8 hover:bg-blue-50 hover:text-blue-600" title="Editar" onClick={() => openEditBonus(r)}>
-                          <Edit2 className="w-4 h-4" />
-                        </Button>
+                        <div className="flex items-center justify-center gap-0.5">
+                          <Button size="icon" variant="ghost" className="w-8 h-8 hover:bg-blue-50 hover:text-blue-600" title="Editar" onClick={() => openEditBonus(r)}>
+                            <Edit2 className="w-4 h-4" />
+                          </Button>
+                          {ctx.isAdmin && (
+                            <Button size="icon" variant="ghost" className="w-8 h-8 text-muted-foreground hover:bg-red-50 hover:text-red-600" title="Apagar registro" aria-label={`Apagar bônus de ${r.nomeIndicado}`} onClick={() => setApagarUm([{ id: r.id, nome: `${r.nomeIndicador ?? "—"} → ${r.nomeIndicado ?? "—"}` }])}>
+                              <Trash2 className="w-4 h-4" />
+                            </Button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -1033,6 +1100,7 @@ function AbaBonus({ empresa, busca, ctx }: { empresa: string; busca: string; ctx
           </div>
         )}
       </div>
+      <ApagarRegistros aba="bonus" alvos={apagarUm} onClose={() => setApagarUm([])} />
       <NovoBonus aberto={novo} onClose={() => setNovo(false)} ctx={ctx} />
       {/* Modal Editar Bônus */}
       <Dialog open={editItem !== null} onOpenChange={() => setEditItem(null)}>
