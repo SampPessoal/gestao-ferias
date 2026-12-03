@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { useSystemAuth } from "@/hooks/useSystemAuth";
+import { usePessoasAtivas, FiltroSetores, EscolherPessoas, useSelecao, CaixaGrupo, hojeISO } from "@/components/AuxiliosLote";
 import { trpc } from "@/lib/trpc";
 import { PrivacyValue } from "@/components/PrivacyValue";
 import { Button } from "@/components/ui/button";
@@ -13,7 +15,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { InputMoeda } from "@/components/InputMoeda";
 import {
   Laptop, Baby, Award, Search, CheckCircle, Clock, XCircle,
-  AlertTriangle, Bell, DollarSign, Users, Gift, Edit2, Pencil,
+  AlertTriangle, Bell, DollarSign, Users, Gift, Edit2, Pencil, Plus, UserMinus,
 } from "lucide-react";
 
 const EMPRESAS = ["FREIRE", "JOANES", "SUDOESTE", "SOLAR"] as const;
@@ -90,8 +92,284 @@ function EmpresaBadge({ empresa }: { empresa: string }) {
 }
 type AbaId = "notebook" | "creche" | "bonus";
 
+// ─── Ações em lote e inclusão ─────────────────────────────────────────────────
+const empresaDoEnum = (nome: string | null | undefined) => {
+  const n = (nome ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
+  return EMPRESAS.find((e) => n.includes(e)) ?? "";
+};
+type CtxLote = { setorIds: number[]; pessoas: ReturnType<typeof usePessoasAtivas>; isAdmin: boolean };
+const noSetor = (ctx: CtxLote, colabId: number | null | undefined) =>
+  !ctx.setorIds.length || (!!colabId && ctx.setorIds.includes(ctx.pessoas.porId.get(colabId)?.setorId ?? -1));
+const setorDe = (ctx: CtxLote, colabId: number | null | undefined) => (colabId ? ctx.pessoas.porId.get(colabId)?.setorNome : null) ?? null;
+
+function LinhaLote({ id, rotulo, marcado, onMarcar, children }: { id: string; rotulo: string; marcado: boolean; onMarcar: (b: boolean) => void; children: React.ReactNode }) {
+  return (
+    <div className={`flex items-center gap-3 rounded-lg border px-3 py-2 ${marcado ? "border-blue-300 bg-blue-50/50 dark:bg-blue-950/20" : ""}`}>
+      <input id={`lote-${id}`} type="checkbox" className="h-4 w-4 accent-blue-600" checked={marcado} onChange={(e) => onMarcar(e.target.checked)} />
+      <label htmlFor={`lote-${id}`} className="text-sm flex-1 cursor-pointer">{rotulo}</label>
+      <div className="w-40">{children}</div>
+    </div>
+  );
+}
+
+function BarraLote({ aba, linhas, sel, nomeDe }: {
+  aba: AbaId; linhas: any[]; sel: ReturnType<typeof useSelecao>; nomeDe: (r: any) => string;
+}) {
+  const utils = trpc.useUtils();
+  const escolhidos = linhas.filter((r) => sel.tem(r.id));
+  const [editar, setEditar] = useState(false);
+  const [remover, setRemover] = useState(false);
+  const [marcar, setMarcar] = useState({ valor: false, data: false, status: false });
+  const [form, setForm] = useState({ valor: "", dataInicio: hojeISO(), status: "pago" as "pendente" | "pago" | "cancelado", dataPago: hojeISO(), dataRemover: hojeISO() });
+  const recarregar = () => { utils.auxiliosBonus.notebookAtivos.invalidate(); utils.auxiliosBonus.crecheAtivos.invalidate(); utils.auxiliosBonus.bonusPanel.invalidate(); };
+  const mEditar = trpc.auxiliosBonus.lote.editar.useMutation({
+    onSuccess: (r) => { toast.success(`${r.atualizados} registro(s) atualizado(s).`); recarregar(); setEditar(false); sel.limpar(); setMarcar({ valor: false, data: false, status: false }); },
+    onError: (e) => toast.error(e.message),
+  });
+  const mRemover = trpc.auxiliosBonus.lote.remover.useMutation({
+    onSuccess: (r) => { toast.success(`${r.removidos} pessoa(s) tirada(s) do auxílio.`); recarregar(); setRemover(false); sel.limpar(); },
+    onError: (e) => toast.error(e.message),
+  });
+  if (!escolhidos.length) return null;
+  const ids = escolhidos.map((r) => r.id);
+  const nomes = escolhidos.map(nomeDe);
+  const aplicar = () => {
+    const v = parseFloat(String(form.valor).replace(",", "."));
+    if (marcar.valor && (isNaN(v) || v <= 0)) { toast.error("Informe o novo valor."); return; }
+    mEditar.mutate({
+      aba, ids,
+      valor: marcar.valor ? v : undefined,
+      dataInicio: aba === "notebook" && marcar.data ? form.dataInicio : undefined,
+      status: aba === "bonus" && marcar.status ? form.status : undefined,
+      dataPagamentoEfetivo: aba === "bonus" && marcar.status && form.status === "pago" ? form.dataPago : undefined,
+    });
+  };
+  const algumMarcado = marcar.valor || (aba === "notebook" && marcar.data) || (aba === "bonus" && marcar.status);
+  return (
+    <>
+      <div className="sticky top-2 z-20 rounded-xl border border-blue-200 bg-blue-50 dark:bg-blue-950/60 dark:border-blue-900 px-4 py-2.5 shadow-md flex flex-wrap items-center gap-2">
+        <p className="text-sm font-semibold text-blue-900 dark:text-blue-100 flex-1 min-w-[180px]">
+          {escolhidos.length} selecionado{escolhidos.length > 1 ? "s" : ""}
+          {escolhidos.length <= 3 && <span className="font-normal text-blue-800/80 dark:text-blue-200/80"> · {nomes.join(", ")}</span>}
+        </p>
+        <Button size="sm" className="h-8 gap-1.5 bg-blue-600 hover:bg-blue-500 text-white" onClick={() => setEditar(true)}>
+          <Edit2 className="w-3.5 h-3.5" /> Editar selecionados
+        </Button>
+        {aba !== "bonus" && (
+          <Button size="sm" variant="outline" className="h-8 gap-1.5 border-red-200 text-red-700 hover:bg-red-50" onClick={() => setRemover(true)}>
+            <UserMinus className="w-3.5 h-3.5" /> Tirar do auxílio
+          </Button>
+        )}
+        <Button size="sm" variant="ghost" className="h-8" onClick={sel.limpar}>Limpar seleção</Button>
+      </div>
+
+      <Dialog open={editar} onOpenChange={(o) => { if (!o) setEditar(false); }}>
+        <DialogContent className="w-[calc(100vw-2rem)] max-w-md">
+          <DialogHeader><DialogTitle className="flex items-center gap-2 text-base"><Edit2 className="w-4 h-4 text-blue-600" /> Editar {escolhidos.length} registro{escolhidos.length > 1 ? "s" : ""}</DialogTitle></DialogHeader>
+          <p className="text-xs text-muted-foreground -mt-1">Marque só o que quer mudar; o resto fica como está.</p>
+          <div className="space-y-2">
+            <LinhaLote marcado={marcar.valor} onMarcar={(b) => setMarcar((m) => ({ ...m, valor: b }))} id="valor" rotulo={aba === "bonus" ? "Valor do bônus" : "Valor mensal"}>
+              <InputMoeda className="h-8 text-sm" value={form.valor} disabled={!marcar.valor} placeholder={aba === "notebook" ? "150,00" : aba === "bonus" ? "1.000,00" : "0,00"} onValorChange={(v) => setForm((f) => ({ ...f, valor: v }))} />
+            </LinhaLote>
+            {aba === "creche" && marcar.valor && <p className="text-[11px] text-amber-700 px-1">Na creche o total da tela continua calculado pela idade da criança; este valor fica gravado no registro.</p>}
+            {aba === "notebook" && (
+              <LinhaLote marcado={marcar.data} onMarcar={(b) => setMarcar((m) => ({ ...m, data: b }))} id="data" rotulo="Data de início">
+                <Input type="date" className="h-8 text-sm" value={form.dataInicio} disabled={!marcar.data} onChange={(e) => setForm((f) => ({ ...f, dataInicio: e.target.value }))} />
+              </LinhaLote>
+            )}
+            {aba === "bonus" && (
+              <>
+                <LinhaLote marcado={marcar.status} onMarcar={(b) => setMarcar((m) => ({ ...m, status: b }))} id="status" rotulo="Situação">
+                  <Select value={form.status} onValueChange={(v) => setForm((f) => ({ ...f, status: v as any }))} disabled={!marcar.status}>
+                    <SelectTrigger className="h-8 text-sm"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="pago">Pago</SelectItem>
+                      <SelectItem value="pendente">Pendente</SelectItem>
+                      <SelectItem value="cancelado">Cancelado</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </LinhaLote>
+                {marcar.status && form.status === "pago" && (
+                  <div className="flex items-center gap-3 px-3">
+                    <span className="text-xs text-muted-foreground flex-1">Data do pagamento</span>
+                    <Input type="date" className="h-8 text-sm w-40" value={form.dataPago} onChange={(e) => setForm((f) => ({ ...f, dataPago: e.target.value }))} />
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+          <div className="flex gap-2 justify-end mt-2">
+            <Button variant="outline" size="sm" onClick={() => setEditar(false)}>Cancelar</Button>
+            <Button size="sm" className="bg-blue-600 hover:bg-blue-500 text-white" disabled={!algumMarcado || mEditar.isPending} onClick={aplicar}>
+              {mEditar.isPending && <Spinner className="w-3 h-3 mr-1" />}Aplicar a {escolhidos.length}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={remover} onOpenChange={(o) => { if (!o) setRemover(false); }}>
+        <DialogContent className="w-[calc(100vw-2rem)] max-w-md">
+          <DialogHeader><DialogTitle className="flex items-center gap-2 text-base"><UserMinus className="w-4 h-4 text-red-600" /> Tirar {escolhidos.length} do auxílio {aba === "notebook" ? "notebook" : "creche"}?</DialogTitle></DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            Lança uma <strong>exclusão</strong> para cada um na Movimentação do Mês (o histórico fica guardado; dá para incluir de novo depois).
+          </p>
+          <div className="rounded-lg border bg-muted/30 px-3 py-2 max-h-36 overflow-y-auto text-xs space-y-0.5">
+            {nomes.map((n, i) => <p key={i}>{n}</p>)}
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="text-sm flex-1">Data da exclusão</span>
+            <Input type="date" className="h-8 text-sm w-40" value={form.dataRemover} onChange={(e) => setForm((f) => ({ ...f, dataRemover: e.target.value }))} />
+          </div>
+          <div className="flex gap-2 justify-end mt-2">
+            <Button variant="outline" size="sm" onClick={() => setRemover(false)}>Cancelar</Button>
+            <Button size="sm" variant="destructive" disabled={mRemover.isPending || !form.dataRemover} onClick={() => mRemover.mutate({ aba: aba as "notebook" | "creche", ids, data: form.dataRemover })}>
+              {mRemover.isPending && <Spinner className="w-3 h-3 mr-1" />}Tirar {escolhidos.length}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+function NovoNotebook({ aberto, onClose, ctx, jaRecebem }: { aberto: boolean; onClose: () => void; ctx: CtxLote; jaRecebem: Set<number> }) {
+  const utils = trpc.useUtils();
+  const [ids, setIds] = useState<number[]>([]);
+  const [valor, setValor] = useState("150.00");
+  const [data, setData] = useState(hojeISO());
+  const fechar = () => { setIds([]); setValor("150.00"); setData(hojeISO()); onClose(); };
+  const m = trpc.auxiliosBonus.lote.incluirNotebook.useMutation({
+    onSuccess: (r) => { toast.success(`${r.incluidos} pessoa(s) incluída(s) no auxílio notebook.`); utils.auxiliosBonus.notebookAtivos.invalidate(); fechar(); },
+    onError: (e) => toast.error(e.message),
+  });
+  const desabilitados = useMemo(() => new Map(Array.from(jaRecebem).map((id) => [id, "já recebe"])), [jaRecebem]);
+  const salvar = () => {
+    const v = parseFloat(valor);
+    if (!ids.length) return toast.error("Escolha pelo menos uma pessoa.");
+    if (!data) return toast.error("Informe a data de início.");
+    m.mutate({ dataInicio: data, valor: isNaN(v) ? 150 : v, pessoas: ids.map((id) => { const p = ctx.pessoas.porId.get(id)!; return { id, nome: p.nome, empresa: p.empresaNome ?? "" }; }) });
+  };
+  return (
+    <Dialog open={aberto} onOpenChange={(o) => { if (!o) fechar(); }}>
+      <DialogContent className="w-[calc(100vw-2rem)] max-w-lg">
+        <DialogHeader><DialogTitle className="flex items-center gap-2 text-base"><Laptop className="w-4 h-4 text-blue-600" /> Incluir no auxílio notebook</DialogTitle></DialogHeader>
+        <p className="text-xs text-muted-foreground -mt-1">Pode marcar várias pessoas. Quem já recebe aparece apagado.</p>
+        <EscolherPessoas pessoas={ctx.pessoas.lista} escolhidos={ids} onChange={setIds} desabilitados={desabilitados} />
+        <div className="grid grid-cols-2 gap-3">
+          <div><label className="text-xs text-muted-foreground mb-1 block">Valor mensal</label><InputMoeda value={valor} onValorChange={setValor} /></div>
+          <div><label className="text-xs text-muted-foreground mb-1 block">Data de início</label><Input type="date" value={data} onChange={(e) => setData(e.target.value)} /></div>
+        </div>
+        <div className="flex gap-2 justify-end mt-2">
+          <Button variant="outline" size="sm" onClick={fechar}>Cancelar</Button>
+          <Button size="sm" disabled={m.isPending || !ids.length} onClick={salvar}>{m.isPending && <Spinner className="w-3 h-3 mr-1" />}Incluir {ids.length || ""}</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function NovoCreche({ aberto, onClose, ctx }: { aberto: boolean; onClose: () => void; ctx: CtxLote }) {
+  const utils = trpc.useUtils();
+  const [ids, setIds] = useState<number[]>([]);
+  const [filho, setFilho] = useState("");
+  const [nasc, setNasc] = useState("");
+  const [valor, setValor] = useState("");
+  const fechar = () => { setIds([]); setFilho(""); setNasc(""); setValor(""); onClose(); };
+  const m = trpc.movimentacao.auxCreche.create.useMutation({
+    onSuccess: () => { toast.success("Incluído no auxílio creche."); utils.auxiliosBonus.crecheAtivos.invalidate(); fechar(); },
+    onError: (e) => toast.error(e.message),
+  });
+  const salvar = () => {
+    const p = ids[0] ? ctx.pessoas.porId.get(ids[0]) : null;
+    if (!p) return toast.error("Escolha o colaborador.");
+    if (!filho.trim()) return toast.error("Informe o nome do filho(a).");
+    const emp = empresaDoEnum(p.empresaNome);
+    if (!emp) return toast.error("Empresa do colaborador não reconhecida.");
+    const hoje = new Date();
+    const v = parseFloat(valor);
+    m.mutate({ colaboradorId: p.id, nomeColaborador: p.nome, empresa: emp, tipo: "incluir", nomeFilho: filho.trim(), dataNascimentoFilho: nasc || undefined,
+      valor: !isNaN(v) && v > 0 ? v : (nasc ? calcValorCreche(nasc) ?? undefined : undefined), competenciaMes: hoje.getMonth() + 1, competenciaAno: hoje.getFullYear() });
+  };
+  return (
+    <Dialog open={aberto} onOpenChange={(o) => { if (!o) fechar(); }}>
+      <DialogContent className="w-[calc(100vw-2rem)] max-w-lg">
+        <DialogHeader><DialogTitle className="flex items-center gap-2 text-base"><Baby className="w-4 h-4 text-purple-600" /> Incluir no auxílio creche</DialogTitle></DialogHeader>
+        <EscolherPessoas pessoas={ctx.pessoas.lista} escolhidos={ids} onChange={setIds} multiplo={false} />
+        <div><label className="text-xs text-muted-foreground mb-1 block">Nome do filho(a) *</label><Input value={filho} onChange={(e) => setFilho(e.target.value)} placeholder="Nome completo" /></div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="text-xs text-muted-foreground mb-1 block">Nascimento</label>
+            <Input type="date" value={nasc} onChange={(e) => { setNasc(e.target.value); const a = e.target.value ? calcValorCreche(e.target.value) : null; if (a != null) setValor(String(a)); }} />
+            {nasc && <p className="text-[11px] text-muted-foreground mt-1">{calcIdade(nasc)} anos — {labelFaixaCreche(nasc)}</p>}
+          </div>
+          <div><label className="text-xs text-muted-foreground mb-1 block">Valor <span className="text-[10px] text-blue-600">auto</span></label><InputMoeda value={valor} onValorChange={setValor} placeholder="0,00" /></div>
+        </div>
+        <div className="flex gap-2 justify-end mt-2">
+          <Button variant="outline" size="sm" onClick={fechar}>Cancelar</Button>
+          <Button size="sm" disabled={m.isPending} onClick={salvar}>{m.isPending && <Spinner className="w-3 h-3 mr-1" />}Incluir</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function NovoBonus({ aberto, onClose, ctx }: { aberto: boolean; onClose: () => void; ctx: CtxLote }) {
+  const utils = trpc.useUtils();
+  const [ids, setIds] = useState<number[]>([]);
+  const [f, setF] = useState({ nomeIndicado: "", empresa: "", admissao: "", valor: "1000.00", obs: "" });
+  const fechar = () => { setIds([]); setF({ nomeIndicado: "", empresa: "", admissao: "", valor: "1000.00", obs: "" }); onClose(); };
+  const m = trpc.movimentacao.bonusIndicacao.create.useMutation({
+    onSuccess: () => { toast.success("Bônus por indicação cadastrado."); utils.auxiliosBonus.bonusPanel.invalidate(); fechar(); },
+    onError: (e) => toast.error(e.message),
+  });
+  const indicador = ids[0] ? ctx.pessoas.porId.get(ids[0]) : null;
+  const empresa = f.empresa || empresaDoEnum(indicador?.empresaNome);
+  const salvar = () => {
+    if (!indicador) return toast.error("Escolha quem indicou.");
+    if (!f.nomeIndicado.trim()) return toast.error("Informe o nome do indicado.");
+    if (!f.admissao) return toast.error("Informe a data de admissão do indicado.");
+    if (!empresa) return toast.error("Escolha a empresa.");
+    const hoje = new Date();
+    m.mutate({ indicadorId: indicador.id, nomeIndicador: indicador.nome, nomeIndicado: f.nomeIndicado.trim(), empresa, dataAdmissaoIndicado: f.admissao,
+      valorBonus: parseFloat(f.valor) || 1000, observacao: f.obs || undefined, competenciaMes: hoje.getMonth() + 1, competenciaAno: hoje.getFullYear() });
+  };
+  return (
+    <Dialog open={aberto} onOpenChange={(o) => { if (!o) fechar(); }}>
+      <DialogContent className="w-[calc(100vw-2rem)] max-w-lg">
+        <DialogHeader><DialogTitle className="flex items-center gap-2 text-base"><Award className="w-4 h-4 text-blue-600" /> Novo bônus por indicação</DialogTitle></DialogHeader>
+        <label className="text-xs text-muted-foreground -mb-1 block">Quem indicou *</label>
+        <EscolherPessoas pessoas={ctx.pessoas.lista} escolhidos={ids} onChange={setIds} multiplo={false} />
+        <div className="grid grid-cols-2 gap-3">
+          <div><label className="text-xs text-muted-foreground mb-1 block">Indicado(a) *</label><Input value={f.nomeIndicado} onChange={(e) => setF((x) => ({ ...x, nomeIndicado: e.target.value }))} placeholder="Nome de quem foi contratado" /></div>
+          <div>
+            <label className="text-xs text-muted-foreground mb-1 block">Empresa</label>
+            <Select value={empresa || undefined} onValueChange={(v) => setF((x) => ({ ...x, empresa: v }))}>
+              <SelectTrigger><SelectValue placeholder="Empresa" /></SelectTrigger>
+              <SelectContent>{EMPRESAS.map((e) => <SelectItem key={e} value={e}>{e}</SelectItem>)}</SelectContent>
+            </Select>
+          </div>
+          <div><label className="text-xs text-muted-foreground mb-1 block">Admissão do indicado *</label><Input type="date" value={f.admissao} onChange={(e) => setF((x) => ({ ...x, admissao: e.target.value }))} /></div>
+          <div><label className="text-xs text-muted-foreground mb-1 block">Valor do bônus</label><InputMoeda value={f.valor} onValorChange={(v) => setF((x) => ({ ...x, valor: v }))} /></div>
+        </div>
+        {f.admissao && (
+          <p className="text-xs text-blue-700 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5">
+            Pagamento previsto: {(() => { const [y, mo, d] = f.admissao.split("-").map(Number); return new Date(Date.UTC(y, mo - 1 + 3, d)).toLocaleDateString("pt-BR", { timeZone: "UTC" }); })()} (3 meses após a admissão)
+          </p>
+        )}
+        <div><label className="text-xs text-muted-foreground mb-1 block">Observação</label><Input value={f.obs} onChange={(e) => setF((x) => ({ ...x, obs: e.target.value }))} placeholder="Opcional..." /></div>
+        <div className="flex gap-2 justify-end mt-2">
+          <Button variant="outline" size="sm" onClick={fechar}>Cancelar</Button>
+          <Button size="sm" disabled={m.isPending} onClick={salvar}>{m.isPending && <Spinner className="w-3 h-3 mr-1" />}Cadastrar</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // ─── Aba Auxílio Notebook ─────────────────────────────────────────────────────
-function AbaNotebook({ empresa, busca }: { empresa: string; busca: string }) {
+function AbaNotebook({ empresa, busca, ctx }: { empresa: string; busca: string; ctx: CtxLote }) {
+  const sel = useSelecao();
+  const [novo, setNovo] = useState(false);
   const [editItem, setEditItem] = useState<any | null>(null);
   const [editForm, setEditForm] = useState({
     nomeColaborador: "", empresa: "", tipo: "incluir" as "incluir" | "excluir",
@@ -109,10 +387,12 @@ function AbaNotebook({ empresa, busca }: { empresa: string; busca: string }) {
       : "";
     setEditForm({ nomeColaborador: r.nomeColaborador ?? "", empresa: r.empresa, tipo: r.tipo ?? "incluir", dataInicio: di, valor: String(r.valor ?? "150.00") });
   };
-  const { data, isLoading } = trpc.auxiliosBonus.notebookAtivos.useQuery({
+  const { data: dataBruta, isLoading } = trpc.auxiliosBonus.notebookAtivos.useQuery({
     empresa: empresa || undefined,
     busca: busca || undefined,
   });
+  const data = useMemo(() => dataBruta?.filter((r) => noSetor(ctx, r.colaboradorId)), [dataBruta, ctx]);
+  const jaRecebem = useMemo(() => new Set((dataBruta ?? []).map((r) => r.colaboradorId)), [dataBruta]);
   const total = data?.length ?? 0;
   const totalValor = data?.reduce((a, r) => a + Number(r.valor ?? 150), 0) ?? 0;
   // Agrupar por empresa
@@ -144,6 +424,7 @@ function AbaNotebook({ empresa, busca }: { empresa: string; busca: string }) {
           <p className="text-xs font-medium text-muted-foreground mt-1">Total Mensal</p>
         </div>
       </div>
+      {ctx.isAdmin && <BarraLote aba="notebook" linhas={data ?? []} sel={sel} nomeDe={(r) => r.nomeColaborador ?? "—"} />}
       {/* Tabela */}
       <div className="rounded-2xl border border-border/60 bg-card overflow-hidden" style={{ boxShadow: "0 1px 8px oklch(0.145 0.03 245 / 0.06)" }}>
         <div className="px-5 py-4 border-b border-border/60 flex items-center gap-2">
@@ -151,6 +432,12 @@ function AbaNotebook({ empresa, busca }: { empresa: string; busca: string }) {
           <span className="text-sm font-bold text-foreground">
             Colaboradores com Auxílio Notebook {data ? `(${data.length})` : ""}
           </span>
+          {ctx.isAdmin && (
+            <div className="ml-auto flex items-center gap-2">
+              {!!data?.length && <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => sel.alternarGrupo(data.map((r) => r.id))}>{sel.estado(data.map((r) => r.id)).todos ? "Desmarcar todos" : "Selecionar todos"}</Button>}
+              <Button size="sm" className="h-8 gap-1.5" onClick={() => setNovo(true)}><Plus className="w-3.5 h-3.5" /> Incluir pessoas</Button>
+            </div>
+          )}
         </div>
         {isLoading ? (
           <div className="p-6 space-y-3">{[...Array(5)].map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}</div>
@@ -166,6 +453,7 @@ function AbaNotebook({ empresa, busca }: { empresa: string; busca: string }) {
             <table className="w-full text-sm">
               <thead>
                 <tr style={{ background: "oklch(0.97 0.005 245)" }}>
+                  {ctx.isAdmin && <th className="w-10 pl-5"><CaixaGrupo ids={data.map((r) => r.id)} sel={sel} rotulo="Selecionar todos" /></th>}
                   <th className="text-left px-5 py-3 text-xs font-bold uppercase tracking-wide text-muted-foreground">Colaborador</th>
                   <th className="text-left px-4 py-3 text-xs font-bold uppercase tracking-wide text-muted-foreground">Empresa</th>
                   <th className="text-right px-5 py-3 text-xs font-bold uppercase tracking-wide text-muted-foreground">Valor Mensal</th>
@@ -179,6 +467,7 @@ function AbaNotebook({ empresa, busca }: { empresa: string; busca: string }) {
                     <>
                       {/* Linha de cabeçalho da empresa */}
                       <tr key={`emp-${emp}`} style={{ background: "oklch(0.94 0.01 245)" }}>
+                        {ctx.isAdmin && <td className="pl-5"><CaixaGrupo ids={rows.map((r) => r.id)} sel={sel} rotulo={`Selecionar ${emp}`} /></td>}
                         <td colSpan={4} className="px-5 py-2.5">
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-2">
@@ -192,11 +481,15 @@ function AbaNotebook({ empresa, busca }: { empresa: string; busca: string }) {
                       </tr>
                       {/* Linhas dos colaboradores */}
                       {rows.map((r, i) => (
-                        <tr key={r.id} className={`border-b border-border/40 last:border-0 hover:bg-muted/20 transition-colors ${i % 2 !== 0 ? "bg-muted/10" : ""}`}>
+                        <tr key={r.id} className={`border-b border-border/40 last:border-0 transition-colors ${sel.tem(r.id) ? "bg-blue-50/70 dark:bg-blue-950/30" : `hover:bg-muted/20 ${i % 2 !== 0 ? "bg-muted/10" : ""}`}`}>
+                          {ctx.isAdmin && <td className="pl-5"><input type="checkbox" aria-label={`Selecionar ${r.nomeColaborador}`} className="h-4 w-4 accent-blue-600 cursor-pointer" checked={sel.tem(r.id)} onChange={() => sel.alternar(r.id)} /></td>}
                           <td className="px-5 py-3.5 pl-8">
                             <div className="flex items-center gap-3">
                               <Initials nome={r.nomeColaborador ?? "?"} />
-                              <span className="font-semibold text-foreground">{r.nomeColaborador ?? "—"}</span>
+                              <span className="min-w-0">
+                                <span className="block font-semibold text-foreground">{r.nomeColaborador ?? "—"}</span>
+                                {setorDe(ctx, r.colaboradorId) && <span className="block text-[11px] text-muted-foreground">{setorDe(ctx, r.colaboradorId)}</span>}
+                              </span>
                             </div>
                           </td>
                           <td className="px-4 py-3.5"><EmpresaBadge empresa={r.empresa} /></td>
@@ -220,6 +513,7 @@ function AbaNotebook({ empresa, busca }: { empresa: string; busca: string }) {
           </div>
         )}
       </div>
+      <NovoNotebook aberto={novo} onClose={() => setNovo(false)} ctx={ctx} jaRecebem={jaRecebem} />
       {/* Modal Editar */}
       <Dialog open={editItem !== null} onOpenChange={() => setEditItem(null)}>
         <DialogContent className="max-w-md">
@@ -270,7 +564,9 @@ function AbaNotebook({ empresa, busca }: { empresa: string; busca: string }) {
 }
 
 // ─── Aba Auxílio Creche ───────────────────────────────────────────────────────
-function AbaCreche({ empresa, busca }: { empresa: string; busca: string }) {
+function AbaCreche({ empresa, busca, ctx }: { empresa: string; busca: string; ctx: CtxLote }) {
+  const sel = useSelecao();
+  const [novo, setNovo] = useState(false);
   const [editItem, setEditItem] = useState<any | null>(null);
   const [editForm, setEditForm] = useState({
     nomeColaborador: "", empresa: "", tipo: "incluir" as "incluir" | "excluir",
@@ -291,10 +587,11 @@ function AbaCreche({ empresa, busca }: { empresa: string; busca: string }) {
       tipo: r.tipo ?? "incluir", nomeFilho: r.nomeFilho ?? "", dataNascimentoFilho: dn, valor: String(r.valor ?? ""),
     });
   };
-  const { data, isLoading } = trpc.auxiliosBonus.crecheAtivos.useQuery({
+  const { data: dataBruta, isLoading } = trpc.auxiliosBonus.crecheAtivos.useQuery({
     empresa: empresa || undefined,
     busca: busca || undefined,
   });
+  const data = useMemo(() => dataBruta?.filter((r) => noSetor(ctx, r.colaboradorId)), [dataBruta, ctx]);
   const total = data?.length ?? 0;
   const totalValor = data?.reduce((a, r) => {
     const v = calcValorCreche(r.dataNascimentoFilho as any);
@@ -338,6 +635,7 @@ function AbaCreche({ empresa, busca }: { empresa: string; busca: string }) {
           <p className="text-xs font-medium text-muted-foreground mt-1">Total Mensal</p>
         </div>
       </div>
+      {ctx.isAdmin && <BarraLote aba="creche" linhas={data ?? []} sel={sel} nomeDe={(r) => `${r.nomeColaborador ?? "—"} (${r.nomeFilho})`} />}
       {/* Tabela */}
       <div className="rounded-2xl border border-border/60 bg-card overflow-hidden" style={{ boxShadow: "0 1px 8px oklch(0.145 0.03 245 / 0.06)" }}>
         <div className="px-5 py-4 border-b border-border/60 flex items-center gap-2">
@@ -345,6 +643,12 @@ function AbaCreche({ empresa, busca }: { empresa: string; busca: string }) {
           <span className="text-sm font-bold text-foreground">
             Colaboradores com Auxílio Creche {data ? `(${data.length})` : ""}
           </span>
+          {ctx.isAdmin && (
+            <div className="ml-auto flex items-center gap-2">
+              {!!data?.length && <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => sel.alternarGrupo(data.map((r) => r.id))}>{sel.estado(data.map((r) => r.id)).todos ? "Desmarcar todos" : "Selecionar todos"}</Button>}
+              <Button size="sm" className="h-8 gap-1.5" onClick={() => setNovo(true)}><Plus className="w-3.5 h-3.5" /> Incluir</Button>
+            </div>
+          )}
         </div>
         {isLoading ? (
           <div className="p-6 space-y-3">{[...Array(5)].map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}</div>
@@ -360,6 +664,7 @@ function AbaCreche({ empresa, busca }: { empresa: string; busca: string }) {
             <table className="w-full text-sm">
               <thead>
                 <tr style={{ background: "oklch(0.97 0.005 245)" }}>
+                  {ctx.isAdmin && <th className="w-10 pl-5"><CaixaGrupo ids={data.map((r) => r.id)} sel={sel} rotulo="Selecionar todos" /></th>}
                   <th className="text-left px-5 py-3 text-xs font-bold uppercase tracking-wide text-muted-foreground">Colaborador</th>
                   <th className="text-left px-4 py-3 text-xs font-bold uppercase tracking-wide text-muted-foreground">Empresa</th>
                   <th className="text-left px-4 py-3 text-xs font-bold uppercase tracking-wide text-muted-foreground">Filho(a)</th>
@@ -376,6 +681,7 @@ function AbaCreche({ empresa, busca }: { empresa: string; busca: string }) {
                     <>
                       {/* Linha de cabeçalho da empresa */}
                       <tr key={`emp-creche-${emp}`} style={{ background: "oklch(0.94 0.01 245)" }}>
+                        {ctx.isAdmin && <td className="pl-5"><CaixaGrupo ids={rows.map((r) => r.id)} sel={sel} rotulo={`Selecionar ${emp}`} /></td>}
                         <td colSpan={7} className="px-5 py-2.5">
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-2">
@@ -392,11 +698,15 @@ function AbaCreche({ empresa, busca }: { empresa: string; busca: string }) {
                         const valorCalc = calcValorCreche(r.dataNascimentoFilho as any);
                         const faixa = labelFaixaCreche(r.dataNascimentoFilho as any);
                         return (
-                          <tr key={r.id} className={`border-b border-border/40 last:border-0 hover:bg-muted/20 transition-colors ${i % 2 !== 0 ? "bg-muted/10" : ""}`}>
+                          <tr key={r.id} className={`border-b border-border/40 last:border-0 transition-colors ${sel.tem(r.id) ? "bg-blue-50/70 dark:bg-blue-950/30" : `hover:bg-muted/20 ${i % 2 !== 0 ? "bg-muted/10" : ""}`}`}>
+                            {ctx.isAdmin && <td className="pl-5"><input type="checkbox" aria-label={`Selecionar ${r.nomeColaborador}`} className="h-4 w-4 accent-blue-600 cursor-pointer" checked={sel.tem(r.id)} onChange={() => sel.alternar(r.id)} /></td>}
                             <td className="px-5 py-3.5 pl-8">
                               <div className="flex items-center gap-3">
                                 <Initials nome={r.nomeColaborador ?? "?"} />
-                                <span className="font-semibold text-foreground">{r.nomeColaborador ?? "—"}</span>
+                                <span className="min-w-0">
+                                  <span className="block font-semibold text-foreground">{r.nomeColaborador ?? "—"}</span>
+                                  {setorDe(ctx, r.colaboradorId) && <span className="block text-[11px] text-muted-foreground">{setorDe(ctx, r.colaboradorId)}</span>}
+                                </span>
                               </div>
                             </td>
                             <td className="px-4 py-3.5"><EmpresaBadge empresa={r.empresa} /></td>
@@ -437,6 +747,7 @@ function AbaCreche({ empresa, busca }: { empresa: string; busca: string }) {
           </div>
         )}
       </div>
+      <NovoCreche aberto={novo} onClose={() => setNovo(false)} ctx={ctx} />
       {/* Modal Editar Creche */}
       <Dialog open={editItem !== null} onOpenChange={() => setEditItem(null)}>
         <DialogContent className="max-w-md">
@@ -518,7 +829,9 @@ const STATUS_TABS = [
   { key: "pago", label: "Pagos" },
   { key: "cancelado", label: "Cancelados" },
 ];
-function AbaBonus({ empresa, busca }: { empresa: string; busca: string }) {
+function AbaBonus({ empresa, busca, ctx }: { empresa: string; busca: string; ctx: CtxLote }) {
+  const sel = useSelecao();
+  const [novo, setNovo] = useState(false);
   const [filtroStatus, setFiltroStatus] = useState("todos");
   const [editItem, setEditItem] = useState<any | null>(null);
   const [editForm, setEditForm] = useState({
@@ -536,11 +849,12 @@ function AbaBonus({ empresa, busca }: { empresa: string; busca: string }) {
     onSuccess: () => { utils.auxiliosBonus.bonusPanel.invalidate(); toast.success("Pagamento confirmado!"); setModalPagar(null); },
     onError: (e: any) => toast.error(e.message),
   });
-  const { data, isLoading } = trpc.auxiliosBonus.bonusPanel.useQuery({
+  const { data: dataBruta, isLoading } = trpc.auxiliosBonus.bonusPanel.useQuery({
     empresa: empresa || undefined,
     status: filtroStatus === "todos" ? undefined : filtroStatus,
     busca: busca || undefined,
   });
+  const data = useMemo(() => dataBruta?.filter((r: any) => noSetor(ctx, r.indicadorId)), [dataBruta, ctx]);
   const prontos = data?.filter((r: any) => r.prontoParaPagar && r.status === "pendente").length ?? 0;
   const totalPendente = data?.filter((r: any) => r.status === "pendente").reduce((a: number, r: any) => a + Number(r.valorBonus ?? 0), 0) ?? 0;
   const openEditBonus = (r: any) => {
@@ -597,6 +911,7 @@ function AbaBonus({ empresa, busca }: { empresa: string; busca: string }) {
           </button>
         ))}
       </div>
+      {ctx.isAdmin && <BarraLote aba="bonus" linhas={data ?? []} sel={sel} nomeDe={(r) => `${r.nomeIndicador ?? "—"} → ${r.nomeIndicado ?? "—"}`} />}
       {/* Tabela */}
       <div className="rounded-2xl border border-border/60 bg-card overflow-hidden" style={{ boxShadow: "0 1px 8px oklch(0.145 0.03 245 / 0.06)" }}>
         <div className="px-5 py-4 border-b border-border/60 flex items-center gap-2">
@@ -604,6 +919,12 @@ function AbaBonus({ empresa, busca }: { empresa: string; busca: string }) {
           <span className="text-sm font-bold text-foreground">
             Bônus por Indicação {data ? `(${data.length})` : ""}
           </span>
+          {ctx.isAdmin && (
+            <div className="ml-auto flex items-center gap-2">
+              {!!data?.length && <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => sel.alternarGrupo(data.map((r: any) => r.id))}>{sel.estado(data.map((r: any) => r.id)).todos ? "Desmarcar todos" : "Selecionar todos"}</Button>}
+              <Button size="sm" className="h-8 gap-1.5" onClick={() => setNovo(true)}><Plus className="w-3.5 h-3.5" /> Novo bônus</Button>
+            </div>
+          )}
         </div>
         {isLoading ? (
           <div className="p-6 space-y-3">{[...Array(4)].map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}</div>
@@ -619,6 +940,7 @@ function AbaBonus({ empresa, busca }: { empresa: string; busca: string }) {
             <table className="w-full text-sm">
               <thead>
                 <tr style={{ background: "oklch(0.97 0.005 245)" }}>
+                  {ctx.isAdmin && <th className="w-10 pl-5"><CaixaGrupo ids={data.map((r: any) => r.id)} sel={sel} rotulo="Selecionar todos" /></th>}
                   <th className="text-left px-5 py-3 text-xs font-bold uppercase tracking-wide text-muted-foreground">Indicador</th>
                   <th className="text-left px-4 py-3 text-xs font-bold uppercase tracking-wide text-muted-foreground">Indicado</th>
                   <th className="text-left px-4 py-3 text-xs font-bold uppercase tracking-wide text-muted-foreground">Empresa</th>
@@ -636,7 +958,8 @@ function AbaBonus({ empresa, busca }: { empresa: string; busca: string }) {
                   const isPago = r.status === "pago";
                   const isCancelado = r.status === "cancelado";
                   return (
-                    <tr key={r.id} className={`border-b border-border/40 last:border-0 transition-colors ${isPago ? "opacity-60" : ""} ${isPronto && !isPago ? "bg-blue-50/40" : i % 2 !== 0 ? "bg-muted/10" : ""} hover:bg-muted/20`}>
+                    <tr key={r.id} className={`border-b border-border/40 last:border-0 transition-colors ${isPago && !sel.tem(r.id) ? "opacity-60" : ""} ${sel.tem(r.id) ? "bg-blue-50/70 dark:bg-blue-950/30" : isPronto && !isPago ? "bg-blue-50/40" : i % 2 !== 0 ? "bg-muted/10" : ""} hover:bg-muted/20`}>
+                      {ctx.isAdmin && <td className="pl-5"><input type="checkbox" aria-label={`Selecionar ${r.nomeIndicado}`} className="h-4 w-4 accent-blue-600 cursor-pointer" checked={sel.tem(r.id)} onChange={() => sel.alternar(r.id)} /></td>}
                       <td className="px-5 py-3.5">
                         <div className="flex items-center gap-3">
                           <Initials nome={r.nomeIndicador ?? "?"} />
@@ -710,6 +1033,7 @@ function AbaBonus({ empresa, busca }: { empresa: string; busca: string }) {
           </div>
         )}
       </div>
+      <NovoBonus aberto={novo} onClose={() => setNovo(false)} ctx={ctx} />
       {/* Modal Editar Bônus */}
       <Dialog open={editItem !== null} onOpenChange={() => setEditItem(null)}>
         <DialogContent className="max-w-md">
@@ -821,6 +1145,10 @@ export default function AuxiliosBonusPanel() {
   const [abaAtiva, setAbaAtiva] = useState<AbaId>("notebook");
   const [empresa, setEmpresa] = useState("");
   const [busca, setBusca] = useState("");
+  const [setorIds, setSetorIds] = useState<number[]>([]);
+  const { isAdmin } = useSystemAuth();
+  const pessoas = usePessoasAtivas();
+  const ctx = useMemo<CtxLote>(() => ({ setorIds, pessoas, isAdmin }), [setorIds, pessoas, isAdmin]);
   const ABAS: { id: AbaId; label: string; icon: React.ReactNode; color: string }[] = [
     { id: "notebook", label: "Auxílio Notebook", icon: <Laptop className="w-4 h-4" />, color: "text-blue-600" },
     { id: "creche", label: "Auxílio Creche", icon: <Baby className="w-4 h-4" />, color: "text-purple-600" },
@@ -865,6 +1193,8 @@ export default function AuxiliosBonusPanel() {
               {EMPRESAS.map(e => <SelectItem key={e} value={e}>{e}</SelectItem>)}
             </SelectContent>
           </Select>
+          <FiltroSetores valor={setorIds} onChange={setSetorIds} pessoas={empresa ? pessoas.lista.filter((p) => empresaDoEnum(p.empresaNome) === empresa) : pessoas.lista} />
+          {setorIds.length > 0 && <Button variant="ghost" size="sm" onClick={() => setSetorIds([])}>Limpar setores</Button>}
         </div>
       </div>
       {/* Tabs */}
@@ -888,9 +1218,9 @@ export default function AuxiliosBonusPanel() {
       </div>
       {/* Conteúdo */}
       <div className="px-6 py-6">
-        {abaAtiva === "notebook" && <AbaNotebook empresa={empresa} busca={busca} />}
-        {abaAtiva === "creche" && <AbaCreche empresa={empresa} busca={busca} />}
-        {abaAtiva === "bonus" && <AbaBonus empresa={empresa} busca={busca} />}
+        {abaAtiva === "notebook" && <AbaNotebook empresa={empresa} busca={busca} ctx={ctx} />}
+        {abaAtiva === "creche" && <AbaCreche empresa={empresa} busca={busca} ctx={ctx} />}
+        {abaAtiva === "bonus" && <AbaBonus empresa={empresa} busca={busca} ctx={ctx} />}
       </div>
     </div>
   );
