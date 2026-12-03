@@ -5,7 +5,7 @@ import { gerarExcelCaju } from "../shared/excelCaju";
 const S = (empresaNome: string, setorNome: string, vr1: number, vt1: number, vr2: number, vt2: number, aux = 0) => ({
   empresaNome, setorNome, totalVrQ1: vr1, totalVtQ1: vt1, totalVrQ2: vr2, totalVtQ2: vt2,
   totalGeral: Math.round((vr1 + vt1 + vr2 + vt2) * 100) / 100, totalAuxilioVeiculo: aux,
-  colaboradores: aux ? [{ tipoRecebimentoCaju: "auxilio_veiculo", vtFixoQ1: aux, vtFixoQ2: 0 }] : [],
+  colaboradores: aux ? [{ nome: "DIJALMA", tipoRecebimentoCaju: "auxilio_veiculo", vtFixoQ1: aux, vtFixoQ2: 0 }] : [],
 });
 // Valores da planilha "RELAÇÃO CAJU - FREIRE" de dezembro/2026 enviada pelo RH
 const setores = [
@@ -30,6 +30,7 @@ describe("Relação Financeira (Relação Caju)", () => {
     expect(freire.empresa).toBe("FREIRE");
     expect(freire.q1.nucleos.map((n) => n.rotulo)).toEqual(["FREIRE LIVE", "FÁBRICA FREIRE"]);
     expect(freire.q1.aux).toBe(1000);
+    expect(freire.veiculo).toEqual([{ nome: "DIJALMA", nucleo: "FREIRE LIVE", q1: 1000, q2: 0, total: 1000 }]);
     expect(freire.q1.total).toBe(13309.4); // D12 = 11072,80 + 1236,60 + 1000
     expect(freire.q2.total).toBe(13540.34); // D22
     expect(freire.geral).toBe(26849.74); // D25
