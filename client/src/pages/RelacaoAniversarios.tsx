@@ -193,58 +193,66 @@ export default function RelacaoAniversarios() {
         </Button>
       </div>
 
+      {/* Resumo do mês */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {[
+          { rotulo: "Aniversariantes no mês", valor: String(filtrada.length), cor: "#e11d48" },
+          { rotulo: `Hoje (${doisDigitos(hoje.getDate())}/${doisDigitos(hoje.getMonth() + 1)})`, valor: ehMesAtual ? String(qtdHoje) : "—", cor: "#f59e0b" },
+          { rotulo: "Próximos 7 dias", valor: String(qtdProx), cor: "#3b82f6" },
+          { rotulo: "Cards prontos (com foto)", valor: `${qtdComFoto}/${lista.length}`, cor: "#10b981", barra: lista.length ? qtdComFoto / lista.length : 0 },
+        ].map((x) => (
+          <div key={x.rotulo} className="rounded-xl border bg-card px-4 py-3 shadow-sm">
+            <p className="text-xs text-muted-foreground">{x.rotulo}</p>
+            <p className="text-2xl font-bold leading-tight mt-0.5" style={{ color: x.cor }}>{x.valor}</p>
+            {x.barra !== undefined && (
+              <div className="mt-1.5 h-1.5 rounded-full bg-muted overflow-hidden"><div className="h-full rounded-full" style={{ width: `${Math.round(x.barra * 100)}%`, background: x.cor }} /></div>
+            )}
+          </div>
+        ))}
+      </div>
+
       {/* Cards de aniversário */}
-      <Card><CardContent className="p-4 flex flex-wrap items-center gap-3">
-        <div className="mr-auto">
-          <p className="font-semibold">Cards de aniversário de {MESES[mes - 1].toLowerCase()}</p>
-          <p className="text-xs text-muted-foreground">
-            {`${qtdComFoto} de ${lista.length} com foto. O card usa o modelo do RH: muda só a data, o nome e a foto.`}
-            {modoLocal && " Por enquanto as fotos ficam guardadas neste computador."}
-            {isAdmin && " Dê nome às fotos com o nome da pessoa (ex.: “Silvia Uchoa.jpg”) e envie todas de uma vez."}
-          </p>
-          {ocupado && <p className="text-xs mt-1 text-blue-700 dark:text-blue-300">{ocupado}</p>}
+      <div className="rounded-xl border bg-card px-4 py-3 shadow-sm flex flex-col sm:flex-row sm:items-center gap-3">
+        <div className="flex items-start gap-3 flex-1 min-w-0">
+          <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-rose-600 dark:bg-rose-950/40"><ImageDown className="h-4 w-4" /></div>
+          <div className="min-w-0">
+            <p className="font-semibold leading-tight">Cards de aniversário de {MESES[mes - 1].toLowerCase()}</p>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Modelo do RH: muda só a data, o nome e a foto.
+              {isAdmin && " Para enviar várias fotos de uma vez, salve cada uma com o nome da pessoa (ex.: “Silvia Uchoa.jpg”)."}
+              {modoLocal && " Por enquanto as fotos ficam guardadas neste computador."}
+            </p>
+            {ocupado && <p className="text-xs mt-1 text-blue-700 dark:text-blue-300">{ocupado}</p>}
+          </div>
         </div>
         <input ref={inputVarias} type="file" accept="image/*" multiple className="hidden"
           onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ""; if (f.length) void enviarVarias(f); }} />
         <input ref={inputUma} type="file" accept="image/*" className="hidden"
           onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f && alvo) void enviarUma(alvo, f); }} />
-        {isAdmin && <Button size="sm" variant="outline" disabled={!!ocupado || !lista.length} onClick={() => inputVarias.current?.click()}>
-          <Camera className="w-4 h-4 mr-1" />Enviar fotos do mês
-        </Button>}
-        <Button size="sm" disabled={!!ocupado || !filtrada.some((a) => temFoto(a.id))} onClick={() => void baixarTodos()}>
-          <ImageDown className="w-4 h-4 mr-1" />Baixar todos os cards
-        </Button>
-      </CardContent></Card>
-
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <Card><CardContent className="p-4">
-          <p className="text-xs text-muted-foreground">Aniversariantes no mês</p>
-          <p className="text-2xl font-bold mt-1">{filtrada.length}</p>
-        </CardContent></Card>
-        <Card><CardContent className="p-4">
-          <p className="text-xs text-muted-foreground">Hoje ({doisDigitos(hoje.getDate())}/{doisDigitos(hoje.getMonth() + 1)})</p>
-          <p className="text-2xl font-bold mt-1">{ehMesAtual ? qtdHoje : "—"}</p>
-        </CardContent></Card>
-        <Card><CardContent className="p-4">
-          <p className="text-xs text-muted-foreground">Próximos 7 dias</p>
-          <p className="text-2xl font-bold mt-1">{qtdProx}</p>
-        </CardContent></Card>
+        <div className="flex flex-wrap gap-2 sm:justify-end shrink-0">
+          {isAdmin && <Button size="sm" variant="outline" disabled={!!ocupado || !lista.length} onClick={() => inputVarias.current?.click()}>
+            <Camera className="w-4 h-4 mr-1" />Enviar fotos do mês
+          </Button>}
+          <Button size="sm" disabled={!!ocupado || !filtrada.some((a) => temFoto(a.id))} onClick={() => void baixarTodos()}>
+            <ImageDown className="w-4 h-4 mr-1" />Baixar todos os cards
+          </Button>
+        </div>
       </div>
 
-      <Card className="overflow-hidden">
+      <Card className="overflow-hidden py-0 gap-0">
         {isLoading ? <div className="p-4"><Skeleton className="h-40 w-full" /></div> : filtrada.length === 0 ? (
           <CardContent className="py-10 text-center text-muted-foreground">Nenhum aniversariante em {MESES[mes - 1].toLowerCase()}{busca || empresa !== "todas" ? " com esse filtro" : ""}.</CardContent>
         ) : (
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
-                <TableRow>
-                  <TableHead className="w-16">Dia</TableHead>
-                  <TableHead>Nome</TableHead>
-                  <TableHead>Completa</TableHead>
-                  <TableHead>Empresa</TableHead>
-                  <TableHead>Setor</TableHead>
-                  <TableHead className="text-right">Card</TableHead>
+                <TableRow className="bg-muted/40 hover:bg-muted/40">
+                  <TableHead className="w-16 pl-4 text-xs font-bold uppercase tracking-wide">Dia</TableHead>
+                  <TableHead className="text-xs font-bold uppercase tracking-wide">Nome</TableHead>
+                  <TableHead className="text-xs font-bold uppercase tracking-wide">Completa</TableHead>
+                  <TableHead className="text-xs font-bold uppercase tracking-wide">Empresa</TableHead>
+                  <TableHead className="text-xs font-bold uppercase tracking-wide">Setor</TableHead>
+                  <TableHead className="w-[250px] pr-4 text-right text-xs font-bold uppercase tracking-wide">Card</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -254,7 +262,7 @@ export default function RelacaoAniversarios() {
                   const passou = s === "passou";
                   return (
                     <TableRow key={a.id} className={s === "hoje" ? "bg-rose-50 dark:bg-rose-950/30" : passou ? "text-muted-foreground" : ""}>
-                      <TableCell>
+                      <TableCell className="pl-4">
                         <span className={`inline-flex h-8 w-8 items-center justify-center rounded-lg text-sm font-semibold ${
                           s === "hoje" ? "bg-rose-500 text-white" : s === "proximo" ? "bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-200" : "bg-muted"}`}>
                           {doisDigitos(a.dia)}
@@ -268,14 +276,16 @@ export default function RelacaoAniversarios() {
                       <TableCell className="whitespace-nowrap">{ano - a.anoNascimento} anos</TableCell>
                       <TableCell>{nomeEmpresa(a.empresa)}</TableCell>
                       <TableCell>{a.setor || "—"}</TableCell>
-                      <TableCell className="text-right whitespace-nowrap">
-                        {temFoto(a.id) ? (<>
-                          <Button variant="ghost" size="sm" title="Ver o card" onClick={() => void verCard(a)}><Eye className="w-4 h-4" /></Button>
-                          <Button variant="ghost" size="sm" title="Baixar o card" onClick={() => void baixarCard(a)}><ImageDown className="w-4 h-4" /></Button>
-                          {isAdmin && <Button variant="ghost" size="sm" title="Trocar a foto" disabled={!!ocupado} onClick={() => { setAlvo(a); inputUma.current?.click(); }}><Camera className="w-4 h-4" /></Button>}
-                        </>) : isAdmin ? (
-                          <Button variant="outline" size="sm" disabled={!!ocupado} onClick={() => { setAlvo(a); inputUma.current?.click(); }}><Camera className="w-4 h-4 mr-1" />Foto</Button>
-                        ) : <span className="text-xs text-muted-foreground">sem foto</span>}
+                      <TableCell className="pr-4 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          {temFoto(a.id) ? (<>
+                            <Button variant="outline" size="sm" className="h-8 px-2.5" onClick={() => void verCard(a)}><Eye className="w-3.5 h-3.5 mr-1" />Ver</Button>
+                            <Button variant="outline" size="sm" className="h-8 px-2.5" onClick={() => void baixarCard(a)}><ImageDown className="w-3.5 h-3.5 mr-1" />Baixar</Button>
+                            {isAdmin && <Button variant="ghost" size="icon" className="h-8 w-8" title="Trocar a foto" aria-label={`Trocar a foto de ${a.nome}`} disabled={!!ocupado} onClick={() => { setAlvo(a); inputUma.current?.click(); }}><Camera className="w-4 h-4" /></Button>}
+                          </>) : isAdmin ? (
+                            <Button variant="outline" size="sm" className="h-8 px-2.5 border-dashed text-muted-foreground" disabled={!!ocupado} onClick={() => { setAlvo(a); inputUma.current?.click(); }}><Camera className="w-3.5 h-3.5 mr-1" />Enviar foto</Button>
+                          ) : <span className="text-xs text-muted-foreground">sem foto</span>}
+                        </div>
                       </TableCell>
                     </TableRow>
                   );
