@@ -2310,6 +2310,26 @@ export function calcularDiasUteisQuinzenas(
   };
 }
 
+/** Dias úteis (seg–sex, sem feriado) de um atestado. Sem data final, usa início + dias de afastamento - 1. */
+export function diasUteisDoAtestado(
+  inicio: string | null,
+  fim: string | null,
+  diasAfastamento: number | null | undefined,
+  ehFeriado: (dataStr: string) => boolean = () => false,
+): number {
+  if (!inicio) return 0;
+  const ultimo = fim && fim >= inicio ? fim : (diasAfastamento && diasAfastamento > 0 ? addDiasStr(inicio, diasAfastamento - 1) : inicio);
+  let n = 0;
+  for (let d = inicio; d <= ultimo; d = addDiasStr(d, 1)) {
+    const [y, m, dia] = d.split("-").map(Number);
+    const dow = new Date(Date.UTC(y, m - 1, dia)).getUTCDay();
+    if (dow === 0 || dow === 6) continue;
+    if (ehFeriado(d)) continue;
+    n++;
+  }
+  return n;
+}
+
 export function calcularDiasUteisFerias(
   dataSaida: Date | string,
   dataFim: Date | string,
@@ -2498,6 +2518,23 @@ export async function getPlanilhaVRVT(
     }
     return s;
   };
+  // Feriado em qualquer data (usado nos atestados do mês anterior): recorrente pelo dia/mês, senão pela data exata;
+  // municipal com setores definidos só vale para esses setores
+  const ehFeriadoEm = (dataStr: string, setorDoColab?: number | null): boolean => {
+    for (const f of todosFeriados) {
+      const df = parseDateCol(f.data);
+      const chave = `${df.getUTCFullYear()}-${String(df.getUTCMonth() + 1).padStart(2, '0')}-${String(df.getUTCDate()).padStart(2, '0')}`;
+      const bate = f.recorrente ? chave.slice(5) === dataStr.slice(5) : chave === dataStr;
+      if (!bate) continue;
+      if (f.tipo === 'municipal' && (f as any).setoresAfetados) {
+        let ids: number[] = [];
+        try { ids = JSON.parse((f as any).setoresAfetados); } catch { ids = []; }
+        if (ids.length > 0 && !(setorDoColab && ids.includes(setorDoColab))) continue;
+      }
+      return true;
+    }
+    return false;
+  };
   const { total, diasQ1, diasQ2 } = calcularDiasUteisQuinzenas(ano, mes, feriadosSet);
   const VALOR_VR = 39.52;
 
@@ -2616,6 +2653,7 @@ export async function getPlanilhaVRVT(
       diasAfastamento: atestados.diasAfastamento,
       diasDescontar: atestados.diasDescontar,
       tipoAfastamento: atestados.tipoAfastamento,
+      setorId: atestados.setorId,
     })
     .from(atestados)
     .where(
@@ -2629,9 +2667,12 @@ export async function getPlanilhaVRVT(
       )
     );
   for (const atest of atestadosIntegraisDoMes) {
-    // Usa diasDescontar quando preenchido (ex: observação do RH indica menos dias a descontar)
-    // Caso contrário, usa diasAfastamento como padrão
-    const diasUteis = (atest.diasDescontar != null ? atest.diasDescontar : atest.diasAfastamento) ?? 0;
+    // Usa diasDescontar quando preenchido (ex: observação do RH indica menos dias a descontar).
+    // Caso contrário, conta só os DIAS ÚTEIS do afastamento (sem sábado, domingo e feriado):
+    // atestado de quinta a domingo desconta 2 dias (quinta e sexta).
+    const diasUteis = atest.diasDescontar != null
+      ? atest.diasDescontar
+      : diasUteisDoAtestado(toDateStrSafe(atest.dataInicio), toDateStrSafe(atest.dataFim), atest.diasAfastamento, (d) => ehFeriadoEm(d, atest.setorId));
     if (diasUteis <= 0) continue;
     ausenciaMap.set(
       atest.colaboradorId,
