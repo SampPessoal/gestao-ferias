@@ -8,12 +8,15 @@ export type SetorCaju = {
   totalVrQ1: number; totalVtQ1: number; totalVrQ2: number; totalVtQ2: number;
   totalGeral: number;
   totalAuxilioVeiculo?: number;
-  colaboradores: { tipoRecebimentoCaju?: string | null; vtFixoQ1?: number | null; vtFixoQ2?: number | null }[];
+  colaboradores: { nome?: string; tipoRecebimentoCaju?: string | null; vtFixoQ1?: number | null; vtFixoQ2?: number | null }[];
 };
 export type NucleoCaju = { rotulo: string; vr: number; vt: number };
 export type QuinzenaCaju = { nucleos: NucleoCaju[]; aux: number; total: number };
+/** Quem recebe auxílio veículo na Caju (fica à parte do VR/VT: "Relação Veículo") */
+export type VeiculoCaju = { nome: string; nucleo: string; q1: number; q2: number; total: number };
 export type EmpresaCaju = {
   empresa: string;
+  veiculo: VeiculoCaju[];
   q1: QuinzenaCaju; q2: QuinzenaCaju;
   /** VR + VT das duas quinzenas — é o total da Relação da Contabilidade */
   totalContabilidade: number;
@@ -65,6 +68,13 @@ export function montarRelacaoCaju(setores: SetorCaju[]): EmpresaCaju[] {
         return posicao(empresa, ra) - posicao(empresa, rb) || ra.localeCompare(rb);
       });
       let aux1 = 0, aux2 = 0;
+      const veiculo: VeiculoCaju[] = [];
+      for (const s of ordenados) for (const c of s.colaboradores) {
+        if (c.tipoRecebimentoCaju !== "auxilio_veiculo") continue;
+        const q1 = r2(c.vtFixoQ1 ?? 0), q2 = r2(c.vtFixoQ2 ?? 0);
+        if (q1 + q2 > 0) veiculo.push({ nome: c.nome ?? "", nucleo: rotuloNucleo(empresa, s.setorNome), q1, q2, total: r2(q1 + q2) });
+      }
+      veiculo.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
       for (const s of lista) {
         const total = s.totalAuxilioVeiculo ?? 0;
         if (!total) continue;
@@ -81,7 +91,7 @@ export function montarRelacaoCaju(setores: SetorCaju[]): EmpresaCaju[] {
       const totalContabilidade = r2(lista.reduce((t, s) => t + s.totalGeral, 0));
       const auxTotal = r2(aux1 + aux2);
       return {
-        empresa, q1, q2, totalContabilidade, auxTotal, geral: r2(q1.total + q2.total),
+        empresa, veiculo, q1, q2, totalContabilidade, auxTotal, geral: r2(q1.total + q2.total),
         rotuloAux: empresa === "SUDOESTE" ? "SALDO CAJU - AUX VEICULO" : "AUX - VEICULO COMERCIAL",
         ladoALado: empresa === "SUDOESTE" || ordenados.length > 3,
       };
