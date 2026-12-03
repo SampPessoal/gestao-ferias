@@ -25,41 +25,7 @@ async function baixarExcelCaju(e: EmpresaCaju, mes: number, ano: number) {
     `RELAÇÃO CAJU - ${e.empresa} - ${MESES[mes - 1]} ${ano}.xlsx`);
 }
 
-/** Relação Veículo: auxílio veículo da Caju, à parte do VR/VT. */
-function RelacaoVeiculo({ e }: { e: EmpresaCaju }) {
-  return (
-    <div className="mx-3 mb-3 rounded-lg border border-amber-800/60 overflow-hidden">
-      <div className="flex items-center justify-between px-3 py-2 bg-amber-950/40">
-        <span className="text-xs font-bold uppercase tracking-wide text-amber-300">Relação Veículo — {e.empresa}</span>
-        <span className="text-sm font-bold text-amber-300"><PrivacyValue value={brl(e.auxTotal)} iconSize={10} /></span>
-      </div>
-      <table className="w-full text-xs">
-        <thead>
-          <tr className="text-slate-400 border-b border-slate-700">
-            <th className="text-left font-semibold px-3 py-1.5">Colaborador</th>
-            <th className="text-left font-semibold px-3 py-1.5">Núcleo</th>
-            <th className="text-right font-semibold px-3 py-1.5">1ª quinzena</th>
-            <th className="text-right font-semibold px-3 py-1.5">2ª quinzena</th>
-            <th className="text-right font-semibold px-3 py-1.5">Total</th>
-          </tr>
-        </thead>
-        <tbody>
-          {e.veiculo.map((v) => (
-            <tr key={v.nome + v.nucleo} className="border-b border-slate-800">
-              <td className="px-3 py-1.5 font-medium text-slate-200">{v.nome}</td>
-              <td className="px-3 py-1.5 text-slate-400">{v.nucleo}</td>
-              <td className="px-3 py-1.5 text-right text-slate-300">{v.q1 ? <PrivacyValue value={brl(v.q1)} iconSize={10} /> : "—"}</td>
-              <td className="px-3 py-1.5 text-right text-slate-300">{v.q2 ? <PrivacyValue value={brl(v.q2)} iconSize={10} /> : "—"}</td>
-              <td className="px-3 py-1.5 text-right font-semibold text-amber-300"><PrivacyValue value={brl(v.total)} iconSize={10} /></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function TabelaQuinzena({ q, num }: { q: QuinzenaCaju; num: 1 | 2 }) {
+function TabelaQuinzena({ q, num, rotuloAux }: { q: QuinzenaCaju; num: 1 | 2; rotuloAux: string }) {
   const cor = num === 1 ? "text-blue-300" : "text-violet-300";
   return (
     <div className="rounded-lg border border-slate-700 overflow-hidden">
@@ -82,11 +48,19 @@ function TabelaQuinzena({ q, num }: { q: QuinzenaCaju; num: 1 | 2 }) {
               <td className="px-3 py-1.5 text-right font-semibold text-slate-100"><PrivacyValue value={brl(n.vr + n.vt)} iconSize={10} /></td>
             </tr>
           ))}
+          {q.aux > 0 && (
+            <tr className="border-b border-slate-800 bg-amber-950/20">
+              <td className="px-3 py-1.5 font-medium text-amber-300">{rotuloAux}</td>
+              <td className="px-3 py-1.5 text-right text-slate-500">—</td>
+              <td className="px-3 py-1.5 text-right text-slate-500">—</td>
+              <td className="px-3 py-1.5 text-right font-semibold text-amber-300"><PrivacyValue value={brl(q.aux)} iconSize={10} /></td>
+            </tr>
+          )}
           <tr className="bg-slate-800/70">
             <td className={`px-3 py-2 font-bold ${cor}`}>TOTAL DA {num}ª QUINZENA</td>
             <td className="px-3 py-2 text-right font-semibold text-slate-200"><PrivacyValue value={brl(q.nucleos.reduce((t, n) => t + n.vr, 0))} iconSize={10} /></td>
             <td className="px-3 py-2 text-right font-semibold text-slate-200"><PrivacyValue value={brl(q.nucleos.reduce((t, n) => t + n.vt, 0))} iconSize={10} /></td>
-            <td className={`px-3 py-2 text-right font-bold ${cor}`}><PrivacyValue value={brl(q.total - q.aux)} iconSize={10} /></td>
+            <td className={`px-3 py-2 text-right font-bold ${cor}`}><PrivacyValue value={brl(q.total)} iconSize={10} /></td>
           </tr>
         </tbody>
       </table>
@@ -119,7 +93,7 @@ export function RelacaoFinanceiraVRVT({ setores, mes, ano, totalContabilidade }:
         <p className="text-xs text-slate-300 flex-1 min-w-[240px]">
           VR + VT das 4 empresas: <strong className="text-white"><PrivacyValue value={brl(somaVrVt)} iconSize={10} /></strong>
           {confere ? " — confere com o total da Relação da Contabilidade." : <> — <span className="text-amber-300">diferente da Relação da Contabilidade (<PrivacyValue value={brl(totalContabilidade)} iconSize={10} />).</span></>}
-          {somaAux > 0 && <> Auxílio veículo à parte: <strong className="text-amber-300"><PrivacyValue value={brl(somaAux)} iconSize={10} /></strong>.</>}
+          {somaAux > 0 && <> Auxílio veículo (somado na 1ª quinzena): <strong className="text-amber-300"><PrivacyValue value={brl(somaAux)} iconSize={10} /></strong>.</>}
         </p>
         <Button size="sm" className="h-8 text-xs gap-1.5" disabled={!!baixando} onClick={() => void baixar(empresas, "todas")}>
           <Download className="w-3.5 h-3.5" />{baixando === "todas" ? "Gerando..." : `Baixar as ${empresas.length} relações (Excel)`}
@@ -154,36 +128,12 @@ export function RelacaoFinanceiraVRVT({ setores, mes, ano, totalContabilidade }:
             </div>
           </div>
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-3 p-3">
-            <TabelaQuinzena q={e.q1} num={1} />
-            <TabelaQuinzena q={e.q2} num={2} />
+            <TabelaQuinzena q={e.q1} num={1} rotuloAux={e.rotuloAux} />
+            <TabelaQuinzena q={e.q2} num={2} rotuloAux={e.rotuloAux} />
           </div>
-          {e.veiculo.length > 0 && <RelacaoVeiculo e={e} />}
         </div>
       ))}
 
-      {somaAux > 0 && (
-        <div className="rounded-lg border border-amber-800/60 bg-slate-900/40 overflow-hidden">
-          <div className="px-4 py-3 bg-amber-950/40">
-            <p className="text-sm font-bold text-amber-300">Relação Veículo — todas as empresas</p>
-            <p className="text-[11px] text-slate-400">Auxílio veículo pago pela Caju, à parte do VR e do VT.</p>
-          </div>
-          <table className="w-full text-xs">
-            <tbody>
-              {empresas.filter((e) => e.auxTotal > 0).map((e) => (
-                <tr key={e.empresa} className="border-b border-slate-800">
-                  <td className="px-4 py-2 font-medium text-slate-200">{e.empresa}</td>
-                  <td className="px-4 py-2 text-slate-400">{e.veiculo.length} pessoa{e.veiculo.length > 1 ? "s" : ""}</td>
-                  <td className="px-4 py-2 text-right font-semibold text-amber-300"><PrivacyValue value={brl(e.auxTotal)} iconSize={10} /></td>
-                </tr>
-              ))}
-              <tr className="bg-slate-800/70">
-                <td className="px-4 py-2 font-bold text-amber-300" colSpan={2}>TOTAL</td>
-                <td className="px-4 py-2 text-right font-bold text-amber-300"><PrivacyValue value={brl(somaAux)} iconSize={10} /></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      )}
     </div>
   );
 }
