@@ -5,6 +5,8 @@ import { folgas, historicoFerias, planoOdontologico, planoSaude } from "../drizz
 import { getDb } from "./db";
 import { acharPorNome, type Colab, mesNaPergunta, nomeBonito, normalizar, palavrasDoNome, pessoaCitada, type PlanilhaJulia, type RespostaJulia } from "./julia";
 import { tipoVR } from "./juliaConhecimento";
+import { examesDosAnos } from "./exameFerias";
+import { situacaoExame, textoExame } from "../shared/examePeriodico";
 
 const MESES_BR = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const iso = (d: unknown): string | null => { if (!d) return null; if (d instanceof Date) return d.toISOString().slice(0, 10); const s = String(d); return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : null; };
@@ -30,7 +32,18 @@ function filtroEmpresa(t: string, cs: Colab[]): string | null {
   return emps.find((e) => new RegExp(`\\b${normalizar(e)}\\b`).test(t)) ?? null;
 }
 
+/** Relatórios da Júlia; "em PDF" no pedido troca o Excel por PDF (mesma tabela). */
 export async function tentarRelatorio(pergunta: string, cs: Colab[]): Promise<RespostaJulia | null> {
+  const r = await relatorioBase(pergunta, cs);
+  if (r?.planilha && /\bpdf\b/.test(normalizar(pergunta))) {
+    const arquivo = r.planilha.arquivo.replace(/\.xlsx$/i, ".pdf");
+    r.planilha = { ...r.planilha, arquivo, formato: "pdf" };
+    r.texto = (r.texto ?? "").replace(/o Excel “[^”]+”/, `o PDF “${arquivo}”`);
+  }
+  return r;
+}
+
+async function relatorioBase(pergunta: string, cs: Colab[]): Promise<RespostaJulia | null> {
   const t = normalizar(pergunta);
 
   // ── Ficha do colaborador ──
@@ -93,9 +106,14 @@ export async function tentarRelatorio(pergunta: string, cs: Colab[]): Promise<Re
     const lanc = await db.select().from(historicoFerias).where(and(lte(historicoFerias.dataSaida, fim as any), gte(historicoFerias.dataRetorno, ini as any)));
     const porId = new Map(cs.map((c) => [c.id, c]));
     const l = lanc.filter((x) => porId.get(x.colaboradorId)?.status === "ativo" && daEmp(porId.get(x.colaboradorId)!)).sort((a, b) => String(iso(a.dataSaida)).localeCompare(String(iso(b.dataSaida))));
+    // Exame periódico: um por ano; feito no ano das férias (antes ou depois) = "Sim"
+    const anosEx = Array.from(new Set(l.map((x) => Number(String(iso(x.dataSaida)).slice(0, 4))).filter((a) => a > 2000)));
+    let ex: Awaited<ReturnType<typeof examesDosAnos>> = { exames: [], isentos: [] };
+    try { if (anosEx.length) ex = await examesDosAnos(anosEx); } catch { /* sem exames */ }
+    const isentos = new Set(ex.isentos);
     return pronto({ arquivo: arq(["Ferias", MESES_BR[m - 1], String(ano), emp ?? ""]), titulo: `Férias de ${MESES_BR[m - 1]}/${ano}${sufEmp}`,
-      colunas: ["Colaborador", "Empresa", "Setor", "Saída", "Último dia", "Retorno", "Dias gozados", "Dias vendidos", "Período"],
-      linhas: l.map((x) => { const c = porId.get(x.colaboradorId)!; return [nomeBonito(c.nome), c.empresa, c.setor, br(x.dataSaida), br(x.dataFim), br(x.dataRetorno), x.diasGozados, x.diasVendidos ?? 0, x.periodoRef ?? ""]; }) });
+      colunas: ["Colaborador", "Empresa", "Setor", "Saída", "Último dia", "Retorno", "Dias gozados", "Dias vendidos", "Período", "Exame periódico"],
+      linhas: l.map((x) => { const c = porId.get(x.colaboradorId)!; return [nomeBonito(c.nome), c.empresa, c.setor, br(x.dataSaida), br(x.dataFim), br(x.dataRetorno), x.diasGozados, x.diasVendidos ?? 0, x.periodoRef ?? "", textoExame(situacaoExame(ex.exames, isentos, x.colaboradorId, iso(x.dataSaida)))]; }) });
   }
   if (/\bseguro\b/.test(t)) {
     const l = ativos.filter((c) => c.temSeguroVida);

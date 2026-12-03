@@ -11,7 +11,7 @@ import { getDb } from "./db";
 import { carregarDadosPlanos, planosDoColaborador } from "./planosColaborador";
 
 export type LinhaJulia = { rotulo: string; valor: string };
-export type PlanilhaJulia = { arquivo: string; titulo: string; colunas: string[]; linhas: (string | number | null)[][] };
+export type PlanilhaJulia = { arquivo: string; titulo: string; colunas: string[]; linhas: (string | number | null)[][]; formato?: "xlsx" | "pdf" };
 export type RespostaJulia = {
   previaFerias?: unknown[];
   planilha?: PlanilhaJulia;

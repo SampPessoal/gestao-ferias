@@ -521,6 +521,14 @@ export const appRouter = router({
       return getHistoricoFerias(input);
     }),
 
+  /** Exames periódicos dos anos pedidos (coluna "Exame periódico" da Relação de Férias) */
+  exames: protectedProcedure
+    .input(z.object({ anos: z.array(z.number().int().min(2000).max(2100)).min(1).max(6) }))
+    .query(async ({ input }) => {
+      const { examesDosAnos } = await import("./exameFerias");
+      return examesDosAnos(input.anos);
+    }),
+
   resumoAnual: protectedProcedure
     .input(z.object({ ano: z.number() }))
     .query(async ({ input }) => {
