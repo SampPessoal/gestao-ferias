@@ -2310,7 +2310,7 @@ export function calcularDiasUteisQuinzenas(
   };
 }
 
-/** Dias úteis (seg–sex, sem feriado) de um atestado. Sem data final, usa início + dias de afastamento - 1. */
+/** Dias úteis (seg–sex, sem feriado) de um atestado, no máximo os dias de afastamento lançados. Sem data final, usa início + dias de afastamento - 1. */
 export function diasUteisDoAtestado(
   inicio: string | null,
   fim: string | null,
@@ -2327,7 +2327,8 @@ export function diasUteisDoAtestado(
     if (ehFeriado(d)) continue;
     n++;
   }
-  return n;
+  // Nunca desconta mais do que os dias de afastamento lançados (datas e dias às vezes não batem no cadastro)
+  return diasAfastamento && diasAfastamento > 0 ? Math.min(n, diasAfastamento) : n;
 }
 
 export function calcularDiasUteisFerias(

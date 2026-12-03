@@ -11,6 +11,9 @@ describe("atestado na planilha VR/VT: só dias úteis", () => {
   it("feriado no meio não conta", () => {
     expect(diasUteisDoAtestado("2026-11-19", "2026-11-20", 2, (d) => d === "2026-11-20")).toBe(1);
   });
+  it("nunca desconta mais que os dias de afastamento lançados", () => {
+    expect(diasUteisDoAtestado("2026-11-03", "2026-11-05", 1)).toBe(1);
+  });
   it("uma semana inteira de seg a dom desconta 5", () => {
     expect(diasUteisDoAtestado("2026-11-09", "2026-11-15", 7)).toBe(5);
   });
