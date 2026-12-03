@@ -18,6 +18,7 @@ import { toast } from "sonner";
 import { InputMoeda } from "@/components/InputMoeda";
 import { mascaraInteiro } from "@/lib/mascaras";
 import { contemTexto } from "@/lib/busca";
+import { RelacaoFinanceiraVRVT } from "@/components/RelacaoFinanceiraVRVT";
 const MESES = [
   "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
   "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro",
@@ -1501,10 +1502,7 @@ export default function PlanilhaVRVT() {
             </div>
 
             {aba === "financeira" ? (
-              <div className="flex flex-col items-center justify-center py-16 gap-2 rounded-lg border border-dashed border-slate-700 text-center">
-                <p className="text-sm font-semibold text-slate-300">Relação Financeira</p>
-                <p className="text-xs text-slate-500 max-w-sm">Em montagem: esta aba vai seguir o modelo de Excel enviado pelo RH.</p>
-              </div>
+              <RelacaoFinanceiraVRVT setores={setoresFiltrados as any} mes={mes} ano={ano} totalContabilidade={totaisGerais?.totalGeral ?? 0} />
             ) : (<>
             {aba === "pedido" && (
               <p className="text-[11px] text-slate-400 mb-2">Mesma conta da Relação da Contabilidade, juntando por empresa: todos os setores <strong className="text-slate-300">Live</strong> num bloco e todos os setores <strong className="text-slate-300">Fábrica</strong> em outro.</p>
