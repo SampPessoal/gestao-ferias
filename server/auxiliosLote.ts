@@ -1,6 +1,6 @@
 // Ações em lote do painel Auxílios & Bônus: incluir várias pessoas no auxílio notebook,
 // mudar valor/data/status de vários registros e tirar várias pessoas do auxílio (lança "excluir").
-import { inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod/v4";
 import { protectedProcedure, router } from "./_core/trpc";
@@ -119,5 +119,33 @@ export const auxiliosLoteRouter = router({
         competenciaMes: mes, competenciaAno: ano, ...quem,
       })));
       return { removidos: regs.length };
+    }),
+
+  /** Apaga de vez: no notebook e na creche, todos os lançamentos daquela pessoa (e daquele filho) nesse auxílio,
+   *  para ela não voltar à lista por um lançamento antigo; no bônus, só o registro escolhido. */
+  apagar: protectedProcedure
+    .input(z.object({ aba: z.enum(["notebook", "creche", "bonus"]), ids: IDS }))
+    .mutation(async ({ input, ctx }) => {
+      soAdmin(ctx);
+      const db = await banco();
+      const ids = Array.from(new Set(input.ids));
+      if (input.aba === "bonus") {
+        const r = await db.delete(movimentacaoBonusIndicacao).where(inArray(movimentacaoBonusIndicacao.id, ids)).returning({ id: movimentacaoBonusIndicacao.id });
+        return { apagados: r.length };
+      }
+      if (input.aba === "notebook") {
+        const regs = await db.select({ c: movimentacaoAuxilioNotebook.colaboradorId }).from(movimentacaoAuxilioNotebook).where(inArray(movimentacaoAuxilioNotebook.id, ids));
+        const colabs = Array.from(new Set(regs.map((r) => r.c)));
+        if (!colabs.length) return { apagados: 0 };
+        await db.delete(movimentacaoAuxilioNotebook).where(inArray(movimentacaoAuxilioNotebook.colaboradorId, colabs));
+        return { apagados: colabs.length };
+      }
+      const regs = await db.select({ c: movimentacaoAuxilioCreche.colaboradorId, f: movimentacaoAuxilioCreche.nomeFilho }).from(movimentacaoAuxilioCreche).where(inArray(movimentacaoAuxilioCreche.id, ids));
+      let n = 0;
+      for (const k of Array.from(new Map(regs.map((r) => [`${r.c}__${r.f}`, r])).values())) {
+        await db.delete(movimentacaoAuxilioCreche).where(and(eq(movimentacaoAuxilioCreche.colaboradorId, k.c), eq(movimentacaoAuxilioCreche.nomeFilho, k.f)));
+        n++;
+      }
+      return { apagados: n };
     }),
 });
