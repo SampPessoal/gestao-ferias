@@ -2830,7 +2830,9 @@ export async function getPlanilhaVRVT(
       totalGeral,
     });
 
-    if (temVtFixo) {
+    // Só o Auxílio Veículo fica à parte. VT fixo de quem recebe VT normal ou saldo livre na Caju
+    // é VT como os outros e entra nos totais de VT (regra do RH: VT = todos os VTs, menos auxílio veículo).
+    if (temVtFixo && c.tipoRecebimentoCaju === "auxilio_veiculo") {
       // Auxílio Veículo: acumula separado, NÃO entra nos totais normais de VT
       setor.totalAuxilioVeiculo = parseFloat((setor.totalAuxilioVeiculo + geralVT).toFixed(2));
       // VR ainda entra normalmente (colaborador pode ter VR)
