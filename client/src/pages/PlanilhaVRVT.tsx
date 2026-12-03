@@ -44,6 +44,8 @@ type ColaboradorData = {
   vtFixoQ2?: number;
   diasAusencia: number;
   ausenciaDetalhe?: { ferias: number; atestado: number; manual: number };
+  /** Na Relação de Pedido: setor de onde a pessoa veio */
+  setorOrigem?: string;
   diasVrQ1: number;
   diasVtQ1: number;
   totalVrQ1: number;
@@ -79,6 +81,30 @@ type SetorData = {
   totalGeral: number;
   totalAuxilioVeiculo?: number;
 };
+
+// ─── Relação de Pedido: setores juntados por empresa e Live/Fábrica ─────────
+const titulo = (s: string) => s.toLowerCase().replace(/(^|\s)\S/g, (l) => l.toUpperCase());
+const TOTAIS_SETOR = ["totalVrQ1", "totalVtQ1", "totalQ1", "totalVrQ2", "totalVtQ2", "totalQ2", "totalGeralVR", "totalDescontoVR", "totalGeralVT", "totalGeral", "totalAuxilioVeiculo"] as const;
+/** "Sudoeste Live" junta Sudoeste Live + Camaçari Live; "Sudoeste Fábrica" junta todos os setores Fábrica da empresa. */
+function agruparPedido(setores: SetorData[]): SetorData[] {
+  const grupos = new Map<string, SetorData>();
+  for (const st of setores) {
+    const tipo = /\blive\b/i.test(st.setorNome) ? "Live" : "Fábrica";
+    const chave = `${st.empresaNome}|${tipo}`;
+    let g = grupos.get(chave);
+    if (!g) {
+      g = { setorId: null, setorNome: `${titulo(st.empresaNome)} ${tipo}`, empresaId: st.empresaId, empresaNome: st.empresaNome, colaboradores: [],
+        totalVrQ1: 0, totalVtQ1: 0, totalQ1: 0, totalVrQ2: 0, totalVtQ2: 0, totalQ2: 0, totalGeralVR: 0, totalDescontoVR: 0, totalGeralVT: 0, totalGeral: 0, totalAuxilioVeiculo: 0 };
+      grupos.set(chave, g);
+    }
+    g.colaboradores.push(...st.colaboradores.map((c) => ({ ...c, setorOrigem: st.setorNome })));
+    for (const k of TOTAIS_SETOR) (g as any)[k] = parseFloat((((g as any)[k] ?? 0) + ((st as any)[k] ?? 0)).toFixed(2));
+  }
+  const ordemTipo = (n: string) => (/live$/i.test(n) ? 0 : 1);
+  return Array.from(grupos.values())
+    .map((g) => ({ ...g, colaboradores: [...g.colaboradores].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")) }))
+    .sort((a, b) => a.empresaNome.localeCompare(b.empresaNome, "pt-BR") || ordemTipo(a.setorNome) - ordemTipo(b.setorNome));
+}
 
 // ─── Célula de ausência editável ─────────────────────────────────────────────
 function AusenciaCell({ colaboradorId, ano, mes, valorInicial, detalhe }: {
@@ -535,6 +561,7 @@ function SetorTable({ setor, diasQ1, diasQ2, mes, ano, valorVR }: {
                 <td className="border border-slate-700/60 px-2 py-1.5 font-medium text-slate-100 sticky left-0 z-10"
                   style={{ background: cajuTipo === 'vt_saldo_livre' ? (i % 2 === 0 ? '#0a1f15' : '#0c2218') : cajuTipo === 'vr_saldo_livre' ? (i % 2 === 0 ? '#1e0f0f' : '#231212') : cajuTipo === 'auxilio_veiculo' ? (i % 2 === 0 ? '#1e1a0a' : '#231e0d') : i % 2 === 0 ? '#0f172a' : '#172033' }}>
                   {c.nome}
+                  {c.setorOrigem && <span className="block text-[10px] font-normal text-slate-400">{c.setorOrigem}</span>}
                 </td>
                 {/* Ausências */}
                 <td className="border border-slate-700/60 px-1.5 py-1 bg-blue-950/10">
@@ -1000,6 +1027,8 @@ export default function PlanilhaVRVT() {
     if (!data?.setores) return [];
     return data.setores as SetorData[];
   }, [data]);
+  // Abas: Relação de Pedido (empresa + Live/Fábrica), Relação da Contabilidade (por setor), Relação Financeira
+  const [aba, setAba] = useState<"pedido" | "contabilidade" | "financeira">("pedido");
   // Setores com colaboradores filtrados pela busca (usado na renderização e no Excel)
   const setoresVisiveis = useMemo(() => {
     if (!buscaColaborador.trim()) return setoresFiltrados;
@@ -1008,6 +1037,8 @@ export default function PlanilhaVRVT() {
       .map(s => ({ ...s, colaboradores: s.colaboradores.filter(c => contemTexto(c.nome, termo)) }))
       .filter(s => s.colaboradores.length > 0);
   }, [setoresFiltrados, buscaColaborador]);
+
+  const blocos = useMemo(() => (aba === "pedido" ? agruparPedido(setoresVisiveis) : setoresVisiveis), [aba, setoresVisiveis]);
 
   const totaisGerais = useMemo(() => {
     if (!setoresFiltrados.length) return null;
@@ -1033,7 +1064,7 @@ export default function PlanilhaVRVT() {
     const wb = XLSX.utils.book_new();
     const mesNome = MESES[mes - 1].toUpperCase();
     const competencia = `${mesNome} / ${ano} - ${data.diasUteis} DIAS ÚTEIS`;
-    for (const setor of setoresVisiveis) {
+    for (const setor of blocos) {
       const rows: (string | number)[][] = [];
       rows.push([`BENEFÍCIO: ${setor.empresaNome} - ( ${setor.setorNome} )`]);
       rows.push([`MÊS DE COMPETÊNCIA: ${competencia}`]);
@@ -1077,9 +1108,9 @@ export default function PlanilhaVRVT() {
     // Resumo
     const resumoRows: (string | number)[][] = [
       [`RESUMO FINANCEIRO - ${competencia}`], [],
-      ["SETOR", "EMPRESA", "COLABORADORES", "TOTAL VR Q1", "TOTAL VT Q1", "TOTAL Q1", "TOTAL VR Q2", "TOTAL VT Q2", "TOTAL Q2", "DESC. VR", "TOTAL GERAL"],
+      [aba === "pedido" ? "GRUPO" : "SETOR", "EMPRESA", "COLABORADORES", "TOTAL VR Q1", "TOTAL VT Q1", "TOTAL Q1", "TOTAL VR Q2", "TOTAL VT Q2", "TOTAL Q2", "DESC. VR", "TOTAL GERAL"],
     ];
-    for (const s of setoresVisiveis) {
+    for (const s of blocos) {
       resumoRows.push([s.setorNome, s.empresaNome, s.colaboradores.length, s.totalVrQ1, s.totalVtQ1, s.totalQ1, s.totalVrQ2, s.totalVtQ2, s.totalQ2, s.totalDescontoVR, s.totalGeral]);
     }
     if (totaisGerais) {
@@ -1092,7 +1123,7 @@ export default function PlanilhaVRVT() {
     const sheetNames = wb.SheetNames;
     const resumoIdx = sheetNames.indexOf("Resumo Financeiro");
     if (resumoIdx > 0) { sheetNames.splice(resumoIdx, 1); sheetNames.unshift("Resumo Financeiro"); }
-    XLSX.writeFile(wb, `VTVR-${MESES[mes - 1].toUpperCase()}-${ano}.xlsx`);
+    XLSX.writeFile(wb, `VTVR-${aba === "pedido" ? "PEDIDO-" : "CONTABILIDADE-"}${MESES[mes - 1].toUpperCase()}-${ano}.xlsx`);
   }
 
   const totalColaboradores = setoresVisiveis.reduce((a, s) => a + s.colaboradores.length, 0);
@@ -1189,7 +1220,7 @@ export default function PlanilhaVRVT() {
             )}
             <Button
               onClick={exportarExcel}
-              disabled={!data || isLoading || setoresVisiveis.length === 0}
+              disabled={!data || isLoading || setoresVisiveis.length === 0 || aba === "financeira"}
               size="sm"
               className="h-8 text-xs gap-1.5 bg-primary hover:bg-primary/90 transition-all"
             >
@@ -1459,6 +1490,25 @@ export default function PlanilhaVRVT() {
           </div>
         ) : (
           <>
+            {/* ── Abas ──────────────────────────────────────────────────── */}
+            <div role="tablist" aria-label="Relações da planilha" className="flex flex-wrap gap-1 mb-3 p-1 rounded-lg bg-slate-800/60 border border-slate-700/50 w-fit">
+              {([["pedido", "Relação de Pedido"], ["contabilidade", "Relação da Contabilidade"], ["financeira", "Relação Financeira"]] as const).map(([k, rotulo]) => (
+                <button key={k} type="button" role="tab" aria-selected={aba === k} onClick={() => setAba(k)}
+                  className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${aba === k ? "bg-primary text-white shadow" : "text-slate-400 hover:text-slate-200 hover:bg-slate-700/60"}`}>
+                  {rotulo}
+                </button>
+              ))}
+            </div>
+
+            {aba === "financeira" ? (
+              <div className="flex flex-col items-center justify-center py-16 gap-2 rounded-lg border border-dashed border-slate-700 text-center">
+                <p className="text-sm font-semibold text-slate-300">Relação Financeira</p>
+                <p className="text-xs text-slate-500 max-w-sm">Em montagem: esta aba vai seguir o modelo de Excel enviado pelo RH.</p>
+              </div>
+            ) : (<>
+            {aba === "pedido" && (
+              <p className="text-[11px] text-slate-400 mb-2">Mesma conta da Relação da Contabilidade, juntando por empresa: todos os setores <strong className="text-slate-300">Live</strong> num bloco e todos os setores <strong className="text-slate-300">Fábrica</strong> em outro.</p>
+            )}
             {/* ── Legenda Caju ──────────────────────────────────────────── */}
             <div className="flex flex-wrap items-center gap-3 px-4 py-2.5 mb-2 rounded-lg bg-slate-800/60 border border-slate-700/50">
               <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider shrink-0">Legenda:</span>
@@ -1484,9 +1534,9 @@ export default function PlanilhaVRVT() {
               </div>
             </div>
 
-            {setoresVisiveis.map((setor) => (
+            {blocos.map((setor) => (
               <SetorCard
-                key={`${setor.empresaId}-${setor.setorId}`}
+                key={`${aba}-${setor.empresaId}-${setor.setorId ?? setor.setorNome}`}
                 setor={setor}
                 diasQ1={data?.diasQ1 ?? 0}
                 diasQ2={data?.diasQ2 ?? 0}
@@ -1502,7 +1552,7 @@ export default function PlanilhaVRVT() {
                 <div className="flex items-center gap-3 px-4 py-2.5 bg-emerald-950/60 border-b border-emerald-800/50">
                   <TrendingUp className="w-4 h-4 text-blue-400" />
                   <span className="text-sm font-bold text-blue-300">Resumo Financeiro Consolidado</span>
-                  <span className="text-xs text-blue-500 ml-1">— {MESES[mes - 1]} {ano} · {setoresVisiveis.length} setor{setoresVisiveis.length > 1 ? "es" : ""} · {totalColaboradores} colaborador{totalColaboradores > 1 ? "es" : ""}</span>
+                  <span className="text-xs text-blue-500 ml-1">— {MESES[mes - 1]} {ano} · {blocos.length} {aba === "pedido" ? (blocos.length > 1 ? "grupos" : "grupo") : (blocos.length > 1 ? "setores" : "setor")} · {totalColaboradores} colaborador{totalColaboradores > 1 ? "es" : ""}</span>
                 </div>
                 <div className="overflow-x-auto bg-slate-900">
                   <table className="w-full text-xs border-collapse">
@@ -1548,6 +1598,7 @@ export default function PlanilhaVRVT() {
                 </div>
               </div>
             )}
+            </>)}
           </>
         )}
       </div>
