@@ -30,7 +30,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, CalendarDays, Users, ChevronDown, ChevronRight, TrendingUp, Clock, Award, History, AlertCircle } from "lucide-react";
+import { Plus, Pencil, Trash2, CalendarDays, Users, ChevronDown, ChevronRight, TrendingUp, Clock, Award, History, AlertCircle, FileSpreadsheet, FileText } from "lucide-react";
 import { useTableSort } from "@/hooks/useTableSort";
 import { SortableTableHead } from "@/components/SortableHeader";
 import { NomeColaborador } from "@/components/NomeColaborador";
@@ -38,6 +38,8 @@ import { toDateStr, formatDateBR, situacaoSaida, umMesAntes, diasPerdidosPenalid
 
 import { mascaraInteiro, mascaraPeriodo } from "@/lib/mascaras";
 import { contemTexto } from "@/lib/busca";
+import { situacaoExame, textoExame, type SituacaoExame } from "@shared/examePeriodico";
+import { baixarPlanilhaJulia } from "@/lib/juliaDownload";
 const MESES = [
   { value: "1", label: "Janeiro" },
   { value: "2", label: "Fevereiro" },
@@ -124,6 +126,18 @@ function calcDias(saida: string, retorno: string): number {
   return diff > 0 ? diff : 0;
 }
 
+/** Selo da coluna "Exame periódico": Sim (com a data), Não ou Isento. */
+function SeloExame({ s }: { s: SituacaoExame }) {
+  if (s.situacao === "isento") return <span className="text-xs text-muted-foreground">Isento</span>;
+  if (s.situacao === "nao") return <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">NÃO</span>;
+  const d = s.data ? formatDateBR(s.data) : "";
+  return (
+    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap" title={d ? `Exame periódico feito em ${d}` : "Exame periódico feito neste ano"}>
+      SIM{d ? ` · ${d.slice(0, 5)}` : ""}
+    </span>
+  );
+}
+
 export default function RelacaoFerias() {
   const anoAtual = new Date().getFullYear();
   const mesAtual = new Date().getMonth() + 1;
@@ -177,6 +191,13 @@ export default function RelacaoFerias() {
     empresaId: filtroEmpresaId !== "all" ? Number(filtroEmpresaId) : undefined,
     setorId: filtroSetorId !== "all" ? Number(filtroSetorId) : undefined,
   });
+
+  // Exame periódico: um por ano. Feito no ano da saída (antes ou depois das férias) = "Sim".
+  const { data: examesResp } = trpc.historicoFerias.exames.useQuery({ anos: [Number(filtroAno)] });
+  const isentosExame = useMemo(() => new Set(examesResp?.isentos ?? []), [examesResp]);
+  const exameDe = (colaboradorId: number, dataSaida: unknown): SituacaoExame =>
+    situacaoExame(examesResp?.exames ?? [], isentosExame, colaboradorId, toDateStr(dataSaida as any));
+  const [exportando, setExportando] = useState<"xlsx" | "pdf" | null>(null);
 
   const utils = trpc.useUtils();
 
@@ -252,6 +273,33 @@ export default function RelacaoFerias() {
     for (const k of Object.keys(g)) g[k].sort((a, b) => a.inicio.localeCompare(b.inicio) || a.colaboradorNome.localeCompare(b.colaboradorNome));
     return g;
   }, [planejadosFiltrados]);
+
+  // Exportar a relação que está na tela (com o exame periódico) em Excel ou PDF
+  const exportar = async (formato: "xlsx" | "pdf") => {
+    const comPlan = planejadosFiltrados.length > 0;
+    const colunas = ["Colaborador", "Empresa", "Setor", "Saída", "Fim", "Retorno", "Dias", "Venda 10", "Período ref.", "Exame periódico", "Observação", ...(comPlan ? ["Situação"] : [])];
+    const linhas: { data: string; l: (string | number | null)[] }[] = [];
+    for (const r of registrosFiltrados) {
+      const saida = toDateStr(r.dataSaida) ?? "";
+      linhas.push({ data: saida, l: [r.colaboradorNome ?? "", r.empresaNome ?? "", r.setorNome ?? "", formatDateBR(r.dataSaida), r.dataFim ? formatDateBR(r.dataFim) : "", formatDateBR(r.dataRetorno), r.diasGozados,
+        r.venda10 === "SIM" ? `Sim${r.diasVendidos ? ` (${r.diasVendidos}d)` : ""}` : "Não", r.periodoRef ?? "", textoExame(exameDe(r.colaboradorId, r.dataSaida)), r.observacao ?? "", ...(comPlan ? ["Registrado"] : [])] });
+    }
+    for (const p of planejadosFiltrados) {
+      linhas.push({ data: p.inicio, l: [p.colaboradorNome, p.empresaNome ?? "", p.setorNome ?? "", formatDateBR(p.inicio), formatDateBR(p.fim), formatDateBR(calcRetorno(p.fim)), p.dias,
+        p.vendaDezDias ? "Sim (10d)" : "Não", "", textoExame(exameDe(p.colaboradorId, p.inicio)), "", `Planejado · ${p.numero}`] });
+    }
+    linhas.sort((a, b) => a.data.localeCompare(b.data) || String(a.l[0]).localeCompare(String(b.l[0])));
+    const periodo = filtroMes === "all" ? filtroAno : `${MESES[Number(filtroMes) - 1]?.label ?? filtroMes}/${filtroAno}`;
+    const emp = filtroEmpresaId !== "all" ? (empresas as any[]).find((e) => String(e.id) === filtroEmpresaId)?.nome : "";
+    const titulo = `Relação de Férias — ${periodo}${emp ? ` — ${emp}` : ""}`;
+    const arquivo = `Relacao_de_Ferias_${periodo}${emp ? `_${emp}` : ""}`.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9_-]+/g, "_") + (formato === "pdf" ? ".pdf" : ".xlsx");
+    setExportando(formato);
+    try {
+      await baixarPlanilhaJulia({ arquivo, titulo, colunas, linhas: linhas.map((x) => x.l), formato });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível exportar.");
+    } finally { setExportando(null); }
+  };
 
   // Agrupar por mês
   const agrupados = useMemo(() => {
@@ -846,6 +894,15 @@ export default function RelacaoFerias() {
                 <span className="rounded-full bg-[#fdebd6] px-2 py-0.5 text-xs font-semibold text-[#8a4510]">{planejamentosResp!.planejados.length}</span>
               )}
             </label>
+
+            <div className="flex items-end gap-2 self-end">
+              <Button variant="outline" size="sm" className="h-9 gap-1.5" disabled={!!exportando || (!registrosFiltrados.length && !planejadosFiltrados.length)} onClick={() => void exportar("xlsx")}>
+                <FileSpreadsheet className="w-4 h-4" />{exportando === "xlsx" ? "Gerando..." : "Excel"}
+              </Button>
+              <Button variant="outline" size="sm" className="h-9 gap-1.5" disabled={!!exportando || (!registrosFiltrados.length && !planejadosFiltrados.length)} onClick={() => void exportar("pdf")}>
+                <FileText className="w-4 h-4" />{exportando === "pdf" ? "Gerando..." : "PDF"}
+              </Button>
+            </div>
           </div>
         </CardContent>
       </Card>
@@ -943,6 +1000,7 @@ export default function RelacaoFerias() {
                           <SortableTableHead col="diasGozados" label="Dias" sort={sortFerias} onToggle={toggleSortFerias} align="center" />
                           <TableHead className="text-center text-xs font-bold uppercase tracking-wide">Venda 10</TableHead>
                           <TableHead className="text-xs font-bold uppercase tracking-wide">Período Ref.</TableHead>
+                          <TableHead className="text-center text-xs font-bold uppercase tracking-wide whitespace-nowrap">Exame periódico</TableHead>
                           <TableHead className="text-xs font-bold uppercase tracking-wide">Observação</TableHead>
                           <TableHead className="text-xs font-bold uppercase tracking-wide">Registrado por</TableHead>
                           <TableHead className="text-right pr-5 text-xs font-bold uppercase tracking-wide">Ações</TableHead>
@@ -977,6 +1035,7 @@ export default function RelacaoFerias() {
                               )}
                             </TableCell>
                             <TableCell className="text-sm text-muted-foreground">{r.periodoRef ?? "—"}</TableCell>
+                            <TableCell className="text-center"><SeloExame s={exameDe(r.colaboradorId, r.dataSaida)} /></TableCell>
                             <TableCell className="text-sm text-muted-foreground max-w-32 truncate" title={r.observacao ?? ""}>
                               {r.observacao ?? "—"}
                             </TableCell>
@@ -1025,6 +1084,7 @@ export default function RelacaoFerias() {
                                 <span className="ml-1 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-orange-100 text-orange-900 whitespace-nowrap">+10 vendidos</span>
                               )}
                             </TableCell>
+                            <TableCell className="text-center"><SeloExame s={exameDe(p.colaboradorId, p.inicio)} /></TableCell>
                             <TableCell className="text-sm text-muted-foreground">—</TableCell>
                             <TableCell className="text-sm text-muted-foreground">—</TableCell>
                             <TableCell className="text-right pr-5">

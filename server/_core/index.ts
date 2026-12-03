@@ -8,6 +8,7 @@ import { rateLimit } from "express-rate-limit";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./oauth";
 import { registerFichaExportRoutes } from "../fichaExport";
+import { registerTabelaPdfRoute } from "../tabelaPdf";
 import { registerStorageProxy, requireAuth } from "./storageProxy";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
@@ -138,6 +139,9 @@ async function startServer() {
   // Download da ficha cadastral (PDF/Excel) — exige login, com limite de requisições
   app.use("/api/colaboradores", generalLimiter);
   registerFichaExportRoutes(app, requireAuth);
+  // PDF de relatórios em tabela (Relação de Férias, Júlia) — exige login
+  app.use("/api/relatorio", generalLimiter);
+  registerTabelaPdfRoute(app, requireAuth);
 
   // Scheduled: alertas de férias por empresa (a cada 15 dias)
   app.post("/api/scheduled/alertas-ferias", alertasFeriasHandler);
