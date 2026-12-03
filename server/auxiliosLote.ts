@@ -1,6 +1,6 @@
 // Ações em lote do painel Auxílios & Bônus: incluir várias pessoas no auxílio notebook,
 // mudar valor/data/status de vários registros e tirar várias pessoas do auxílio (lança "excluir").
-import { and, eq, inArray } from "drizzle-orm";
+import { inArray, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod/v4";
 import { protectedProcedure, router } from "./_core/trpc";
@@ -28,6 +28,18 @@ const EMPRESAS = ["FREIRE", "JOANES", "SUDOESTE", "SOLAR"] as const;
 export function empresaDoEnum(nome: string | null | undefined): (typeof EMPRESAS)[number] | null {
   const n = (nome ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
   return EMPRESAS.find((e) => n.includes(e)) ?? null;
+}
+
+let tabelaOcultoOk = false;
+async function garantirTabelaOculto(): Promise<void> {
+  if (tabelaOcultoOk) return;
+  const db = await banco();
+  const [r] = (await db.execute(sql`SELECT to_regclass('public."auxilioOculto"') IS NOT NULL AS existe`)) as unknown as { existe: boolean }[];
+  if (r?.existe) { tabelaOcultoOk = true; return; }
+  await db.execute(sql`CREATE TABLE IF NOT EXISTS "auxilioOculto" (
+    "aba" varchar(20) NOT NULL, "registroId" integer NOT NULL, "ocultadoEm" timestamptz NOT NULL DEFAULT now(), "ocultadoPor" varchar(200),
+    PRIMARY KEY ("aba", "registroId"))`);
+  tabelaOcultoOk = true;
 }
 
 const DATA = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -121,31 +133,41 @@ export const auxiliosLoteRouter = router({
       return { removidos: regs.length };
     }),
 
-  /** Apaga de vez: no notebook e na creche, todos os lançamentos daquela pessoa (e daquele filho) nesse auxílio,
-   *  para ela não voltar à lista por um lançamento antigo; no bônus, só o registro escolhido. */
+  /** "Apagar" do painel: só esconde da lista do painel. A Movimentação do Mês continua com todos os lançamentos.
+   *  Notebook/creche: esconde todos os lançamentos atuais daquela pessoa (e daquele filho), para não voltar por um lançamento antigo;
+   *  se ela for incluída de novo depois, o lançamento novo aparece normalmente. Bônus: só o registro escolhido. */
   apagar: protectedProcedure
     .input(z.object({ aba: z.enum(["notebook", "creche", "bonus"]), ids: IDS }))
     .mutation(async ({ input, ctx }) => {
       soAdmin(ctx);
       const db = await banco();
-      const ids = Array.from(new Set(input.ids));
-      if (input.aba === "bonus") {
-        const r = await db.delete(movimentacaoBonusIndicacao).where(inArray(movimentacaoBonusIndicacao.id, ids)).returning({ id: movimentacaoBonusIndicacao.id });
-        return { apagados: r.length };
+      try { await garantirTabelaOculto(); } catch (e) {
+        const motivo = e instanceof Error ? (e as Error & { cause?: { message?: string } }).cause?.message ?? e.message : String(e);
+        console.error("[auxilioOculto] não consegui criar a tabela:", motivo);
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: `Falta criar a tabela "auxilioOculto" no banco: rode a migração 20261203_auxilio_oculto.sql. (Banco: ${motivo.slice(0, 160)})` });
       }
+      const ids = Array.from(new Set(input.ids));
+      let esconder: number[] = ids;
+      let pessoas = ids.length;
       if (input.aba === "notebook") {
         const regs = await db.select({ c: movimentacaoAuxilioNotebook.colaboradorId }).from(movimentacaoAuxilioNotebook).where(inArray(movimentacaoAuxilioNotebook.id, ids));
         const colabs = Array.from(new Set(regs.map((r) => r.c)));
-        if (!colabs.length) return { apagados: 0 };
-        await db.delete(movimentacaoAuxilioNotebook).where(inArray(movimentacaoAuxilioNotebook.colaboradorId, colabs));
-        return { apagados: colabs.length };
+        pessoas = colabs.length;
+        esconder = colabs.length ? (await db.select({ id: movimentacaoAuxilioNotebook.id }).from(movimentacaoAuxilioNotebook).where(inArray(movimentacaoAuxilioNotebook.colaboradorId, colabs))).map((r) => r.id) : [];
+      } else if (input.aba === "creche") {
+        const regs = await db.select({ c: movimentacaoAuxilioCreche.colaboradorId, f: movimentacaoAuxilioCreche.nomeFilho }).from(movimentacaoAuxilioCreche).where(inArray(movimentacaoAuxilioCreche.id, ids));
+        const chaves = new Set(regs.map((r) => `${r.c}__${r.f}`));
+        pessoas = chaves.size;
+        const colabs = Array.from(new Set(regs.map((r) => r.c)));
+        esconder = colabs.length ? (await db.select({ id: movimentacaoAuxilioCreche.id, c: movimentacaoAuxilioCreche.colaboradorId, f: movimentacaoAuxilioCreche.nomeFilho })
+          .from(movimentacaoAuxilioCreche).where(inArray(movimentacaoAuxilioCreche.colaboradorId, colabs))).filter((r) => chaves.has(`${r.c}__${r.f}`)).map((r) => r.id) : [];
+      } else {
+        pessoas = (await db.select({ id: movimentacaoBonusIndicacao.id }).from(movimentacaoBonusIndicacao).where(inArray(movimentacaoBonusIndicacao.id, ids))).length;
       }
-      const regs = await db.select({ c: movimentacaoAuxilioCreche.colaboradorId, f: movimentacaoAuxilioCreche.nomeFilho }).from(movimentacaoAuxilioCreche).where(inArray(movimentacaoAuxilioCreche.id, ids));
-      let n = 0;
-      for (const k of Array.from(new Map(regs.map((r) => [`${r.c}__${r.f}`, r])).values())) {
-        await db.delete(movimentacaoAuxilioCreche).where(and(eq(movimentacaoAuxilioCreche.colaboradorId, k.c), eq(movimentacaoAuxilioCreche.nomeFilho, k.f)));
-        n++;
+      const quem = (ctx as Ctx).systemUser?.nome ?? (ctx as Ctx).user?.name ?? null;
+      for (const id of esconder) {
+        await db.execute(sql`INSERT INTO "auxilioOculto" ("aba", "registroId", "ocultadoPor") VALUES (${input.aba}, ${id}, ${quem}) ON CONFLICT DO NOTHING`);
       }
-      return { apagados: n };
+      return { apagados: pessoas };
     }),
 });

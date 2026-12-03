@@ -4492,6 +4492,28 @@ export async function deleteMovimentacaoBonusIndicacao(id: number) {
 
 // ── Painel Auxílios & Bônus ───────────────────────────────────────────────────
 
+// ── Registros apagados do painel Auxílios & Bônus ───────────────────────────
+// "Apagar" no painel só esconde o registro da lista do painel; a Movimentação do Mês continua com tudo.
+export type AbaOculto = "notebook" | "creche" | "bonus";
+let tabelaOcultoOk = false;
+/** ids dos registros escondidos do painel (vazio se a tabela ainda não existir). */
+export async function idsOcultos(aba: AbaOculto): Promise<Set<number>> {
+  const db = await getDb();
+  if (!db) return new Set();
+  try {
+    if (!tabelaOcultoOk) {
+      const [r] = (await db.execute(sql`SELECT to_regclass('public."auxilioOculto"') IS NOT NULL AS existe`)) as unknown as { existe: boolean }[];
+      if (!r?.existe) return new Set();
+      tabelaOcultoOk = true;
+    }
+    const rows = (await db.execute(sql`SELECT "registroId" AS id FROM "auxilioOculto" WHERE "aba" = ${aba}`)) as unknown as { id: number }[];
+    return new Set(rows.map((x) => Number(x.id)));
+  } catch (e) {
+    console.error("[auxilioOculto] leitura:", e);
+    return new Set();
+  }
+}
+
 /** Lista todos os registros de Auxílio Notebook com tipo "incluir" (ativos),
  *  agrupando por colaborador e mantendo apenas o mais recente por colaborador.
  *  Se o último registro for "excluir", o colaborador não aparece.
@@ -4507,10 +4529,12 @@ export async function getAuxilioNotebookAtivos(filters: {
   const todos = await db.select().from(movimentacaoAuxilioNotebook)
     .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(desc(movimentacaoAuxilioNotebook.createdAt));
+  const ocultos = await idsOcultos("notebook");
 
-  // Agrupa por colaboradorId, mantém apenas o registro mais recente
+  // Agrupa por colaboradorId, mantém apenas o registro mais recente (sem os apagados do painel)
   const porColaborador = new Map<number, typeof todos[0]>();
   for (const r of todos) {
+    if (ocultos.has(r.id)) continue;
     if (!porColaborador.has(r.colaboradorId)) {
       porColaborador.set(r.colaboradorId, r);
     }
@@ -4540,8 +4564,10 @@ export async function getAuxilioCrecheAtivos(filters: {
     .orderBy(desc(movimentacaoAuxilioCreche.createdAt));
 
   // Agrupa por colaboradorId + nomeFilho
+  const ocultos = await idsOcultos("creche");
   const porChave = new Map<string, typeof todos[0]>();
   for (const r of todos) {
+    if (ocultos.has(r.id)) continue;
     const chave = `${r.colaboradorId}__${r.nomeFilho}`;
     if (!porChave.has(chave)) {
       porChave.set(chave, r);
@@ -4578,7 +4604,8 @@ export async function getBonusIndicacaoPanel(filters: {
   const hoje = new Date();
   hoje.setHours(0, 0, 0, 0);
 
-  let result = rows.map(r => {
+  const ocultos = await idsOcultos("bonus");
+  let result = rows.filter(r => !ocultos.has(r.id)).map(r => {
     const previsto = r.dataPagamentoPrevisto ? new Date(r.dataPagamentoPrevisto) : null;
     if (previsto) previsto.setHours(0, 0, 0, 0);
     const diasRestantes = previsto
