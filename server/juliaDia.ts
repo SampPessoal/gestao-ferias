@@ -2,6 +2,7 @@
 // "quem faz aniversário hoje/amanhã/esta semana", "quem está de férias (hoje)", "férias de dezembro",
 // "quem sai/volta de férias esta semana", "quantos colaboradores", "folgas de hoje", "quem está de atestado hoje".
 import { and, gte, lte } from "drizzle-orm";
+import { naoComemora } from "../shared/naoComemora";
 import { atestados, folgas, historicoFerias } from "../drizzle/schema";
 import { getDb } from "./db";
 import type { Colab, RespostaJulia } from "./julia";
@@ -69,8 +70,8 @@ export async function tentarDia(pergunta: string, cs: Colab[], agora = new Date(
     if (!l.length) return { texto: `Ninguém faz aniversário ${per.rotulo}.` };
     return {
       texto: `${l.length} aniversariante(s) ${per.rotulo}:`,
-      tabela: tab(["Dia", "Nome", "Completa", "Empresa", "Setor"], l.map(({ c, n }) => [br(`${ano}-${n.slice(5)}`), nomeBonito(c.nome), `${ano - Number(n.slice(0, 4))} anos`, c.empresa ?? "", c.setor ?? ""])),
-      sugestoes: [`Card de aniversário de ${nomeBonito(l[0].c.nome)}`],
+      tabela: tab(["Dia", "Nome", "Completa", "Empresa", "Setor"], l.map(({ c, n }) => [br(`${ano}-${n.slice(5)}`), nomeBonito(c.nome) + (naoComemora(c.id) ? " (não comemora — religião)" : ""), `${ano - Number(n.slice(0, 4))} anos`, c.empresa ?? "", c.setor ?? ""])),
+      sugestoes: l.filter((x) => !naoComemora(x.c.id)).slice(0, 1).map((x) => `Card de aniversário de ${nomeBonito(x.c.nome)}`),
     };
   }
 
