@@ -1,0 +1,202 @@
+// Integração com o Zorya (controle de ponto) — https://api.usezorya.ai/v1
+// O token fica guardado cifrado na tabela "configuracao" (mesmo esquema do token do Gemini);
+// sem a tabela, aceita a variável ZORYA_API_TOKEN do Railway.
+// Os empregadores (employerId do Zorya) ficam na mesma tabela, como JSON.
+import { sql } from "drizzle-orm";
+import { TRPCError } from "@trpc/server";
+import { z } from "zod/v4";
+import { protectedProcedure, router } from "./_core/trpc";
+import { getDb } from "./db";
+import { apagar, cifrar, decifrar, gravar, ler, temTabela } from "./configIA";
+
+export const ZORYA_API = "https://api.usezorya.ai/v1";
+
+type Ctx = { systemUser?: { nome?: string; role?: string } | null; user?: { role?: string } | null };
+function soAdmin(ctx: unknown) {
+  const c = ctx as Ctx;
+  const role = c.systemUser?.role ?? (c.user?.role === "admin" ? "admin" : "usuario");
+  if (role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Só administradores." });
+}
+
+// ── Tipos da API ──
+export type ZoryaRegistro = {
+  datahora: string;
+  dentrodoraio: boolean | string | null;
+  latitude: string | null;
+  longitude: string | null;
+  origem: number;
+  protocolo: string;
+  status: boolean;
+};
+export type ZoryaColaborador = { idfuncionario: string; matricula: string; nome: string; registros: ZoryaRegistro[] };
+export type Empregador = { id: string; nome: string };
+
+// ── Configuração ──
+type ConfigZorya = { token: string | null; origem: "tela" | "ambiente" | null; empregadores: Empregador[]; atualizadoEm?: string; atualizadoPor?: string | null };
+let _cache: { quando: number; cfg: ConfigZorya } | null = null;
+const limparCache = () => { _cache = null; };
+
+export function lerEmpregadores(json: string | null | undefined): Empregador[] {
+  if (!json) return [];
+  try {
+    const v = JSON.parse(json);
+    if (!Array.isArray(v)) return [];
+    return v.filter((e) => e && typeof e.id === "string" && e.id.trim())
+      .map((e) => ({ id: String(e.id).trim(), nome: String(e.nome ?? "").trim() || String(e.id).trim() }));
+  } catch { return []; }
+}
+
+export async function configZorya(): Promise<ConfigZorya> {
+  if (_cache && Date.now() - _cache.quando < 60_000) return _cache.cfg;
+  let cfg: ConfigZorya = { token: null, origem: null, empregadores: [] };
+  try {
+    const t = await ler("zorya.token");
+    const e = await ler("zorya.empregadores");
+    cfg.empregadores = lerEmpregadores(e?.valor);
+    const token = t ? decifrar(t.valor) : null;
+    if (token) cfg = { ...cfg, token, origem: "tela", atualizadoEm: t!.atualizadoEm, atualizadoPor: t!.atualizadoPor };
+  } catch (e) { console.error("[zorya] configuração:", (e as Error).message); }
+  if (!cfg.token && process.env.ZORYA_API_TOKEN?.trim()) cfg = { ...cfg, token: process.env.ZORYA_API_TOKEN.trim(), origem: "ambiente" };
+  _cache = { quando: Date.now(), cfg };
+  return cfg;
+}
+
+// ── Chamada à API ──
+/** "2024-01-31" → "20240131" */
+export const paraYYYYMMDD = (iso: string) => iso.replace(/-/g, "");
+
+export function urlRegistros(employerIds: string[], inicio: string, fim: string): string {
+  const q = new URLSearchParams();
+  for (const id of employerIds) q.append("employerId", id);
+  q.set("startDate", paraYYYYMMDD(inicio));
+  q.set("endDate", paraYYYYMMDD(fim));
+  return `${ZORYA_API}/attendance-records?${q.toString()}`;
+}
+
+export async function buscarRegistros(token: string, employerIds: string[], inicio: string, fim: string, ms = 30_000): Promise<ZoryaColaborador[]> {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), ms);
+  try {
+    const r = await fetch(urlRegistros(employerIds, inicio, fim), { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" }, signal: ctl.signal });
+    if (r.status === 404) return []; // nenhum registro no período
+    const corpo = await r.json().catch(() => null);
+    if (!r.ok) {
+      const msg = (corpo as { message?: string } | null)?.message;
+      throw new Error(r.status === 401 || r.status === 403 ? "Token do Zorya inválido ou sem permissão." : msg || `O Zorya respondeu com erro ${r.status}.`);
+    }
+    return Array.isArray(corpo) ? (corpo as ZoryaColaborador[]) : [];
+  } catch (e) {
+    if ((e as Error).name === "AbortError") throw new Error("O Zorya demorou demais para responder.");
+    throw e;
+  } finally { clearTimeout(t); }
+}
+
+const dataISO = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida");
+const empregadorSchema = z.object({ id: z.string().trim().min(1).max(100), nome: z.string().trim().max(100) });
+const finalDo = (t: string) => `••••${t.slice(-4)}`;
+
+export const zoryaRouter = router({
+  status: protectedProcedure.query(async () => {
+    const cfg = await configZorya();
+    return { configurado: !!cfg.token, empregadores: cfg.empregadores };
+  }),
+
+  config: protectedProcedure.query(async ({ ctx }) => {
+    soAdmin(ctx);
+    const cfg = await configZorya();
+    return { configurado: !!cfg.token, origem: cfg.origem, final: cfg.token ? finalDo(cfg.token) : null, empregadores: cfg.empregadores,
+      atualizadoEm: cfg.atualizadoEm ?? null, atualizadoPor: cfg.atualizadoPor ?? null, tabela: await temTabela() };
+  }),
+
+  /** Testa o token (novo ou guardado) buscando os registros de hoje dos empregadores informados. */
+  testar: protectedProcedure.input(z.object({ token: z.string().trim().max(500).optional(), empregadores: z.array(z.string().trim().min(1)).min(1, "Informe ao menos um empregador.") }))
+    .mutation(async ({ input, ctx }) => {
+      soAdmin(ctx);
+      const token = input.token || (await configZorya()).token;
+      if (!token) throw new TRPCError({ code: "BAD_REQUEST", message: "Informe o token." });
+      const hoje = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Bahia" });
+      try {
+        const r = await buscarRegistros(token, input.empregadores, hoje, hoje);
+        return { ok: true, colaboradores: r.length, registros: r.reduce((t, c) => t + (c.registros?.length ?? 0), 0) };
+      } catch (e) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: (e as Error).message });
+      }
+    }),
+
+  salvar: protectedProcedure.input(z.object({
+    token: z.string().trim().min(10, "Token muito curto").max(500).optional(),
+    empregadores: z.array(empregadorSchema).max(50),
+  })).mutation(async ({ input, ctx }) => {
+    soAdmin(ctx);
+    if (!(await temTabela(true))) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Falta criar a tabela \"configuracao\" no banco (migração 20261204_configuracao.sql)." });
+    const quem = (ctx as Ctx).systemUser?.nome ?? null;
+    const cfg = await configZorya();
+    if (input.token) await gravar("zorya.token", cifrar(input.token), quem);
+    else if (!cfg.token) throw new TRPCError({ code: "BAD_REQUEST", message: "Informe o token." });
+    const ids = new Set<string>();
+    const lista = input.empregadores.filter((e) => !ids.has(e.id) && ids.add(e.id)).map((e) => ({ id: e.id, nome: e.nome || e.id }));
+    await gravar("zorya.empregadores", JSON.stringify(lista), quem);
+    limparCache();
+    return { ok: true };
+  }),
+
+  remover: protectedProcedure.mutation(async ({ ctx }) => {
+    soAdmin(ctx);
+    if (await temTabela()) await apagar("zorya.token");
+    limparCache();
+    return { ok: true };
+  }),
+
+  /** Registros de ponto do período, com o colaborador do sistema ligado pela matrícula (= código do colaborador). */
+  registros: protectedProcedure.input(z.object({
+    empregadores: z.array(z.string().trim().min(1)).optional(),
+    inicio: dataISO,
+    fim: dataISO,
+  })).query(async ({ input }) => {
+    if (input.fim < input.inicio) throw new TRPCError({ code: "BAD_REQUEST", message: "A data final é anterior à inicial." });
+    const cfg = await configZorya();
+    if (!cfg.token) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "A integração com o Zorya não está configurada." });
+    const ids = input.empregadores?.length ? input.empregadores : cfg.empregadores.map((e) => e.id);
+    if (!ids.length) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Nenhum empregador do Zorya cadastrado." });
+
+    let dados: ZoryaColaborador[];
+    try { dados = await buscarRegistros(cfg.token, ids, input.inicio, input.fim); }
+    catch (e) { throw new TRPCError({ code: "BAD_REQUEST", message: (e as Error).message }); }
+
+    // Liga com o cadastro local pela matrícula (campo "codigo" do colaborador)
+    const mapa = new Map<string, { id: number; empresa: string | null; setor: string | null }>();
+    const matriculas = Array.from(new Set(dados.map((d) => (d.matricula ?? "").trim()).filter(Boolean)));
+    if (matriculas.length) {
+      try {
+        const db = await getDb();
+        if (db) {
+          const linhas = (await db.execute(sql`SELECT c."id", c."codigo", e."nome" AS empresa, s."nome" AS setor FROM "colaboradores" c
+            LEFT JOIN "empresas" e ON e."id" = c."empresaId" LEFT JOIN "setores" s ON s."id" = c."setorId"
+            WHERE c."codigo" IN (${sql.join(matriculas.map((m) => sql`${m}`), sql`, `)})`)) as unknown as { id: number; codigo: string; empresa: string | null; setor: string | null }[];
+          for (const l of linhas) mapa.set(String(l.codigo).trim(), { id: l.id, empresa: l.empresa, setor: l.setor });
+        }
+      } catch (e) { console.error("[zorya] ligação com colaboradores:", (e as Error).message); }
+    }
+
+    return dados.map((d) => {
+      const local = mapa.get((d.matricula ?? "").trim()) ?? null;
+      return {
+        idfuncionario: d.idfuncionario,
+        matricula: d.matricula ?? "",
+        nome: d.nome ?? "",
+        colaboradorId: local?.id ?? null,
+        empresa: local?.empresa ?? null,
+        setor: local?.setor ?? null,
+        registros: (d.registros ?? []).map((r) => ({
+          datahora: r.datahora,
+          dentrodoraio: typeof r.dentrodoraio === "boolean" ? r.dentrodoraio : null,
+          latitude: r.latitude || null,
+          longitude: r.longitude || null,
+          origem: Number(r.origem),
+          protocolo: r.protocolo ?? "",
+          status: r.status !== false,
+        })).sort((a, b) => String(a.datahora).localeCompare(String(b.datahora))),
+      };
+    }).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+  }),
+});

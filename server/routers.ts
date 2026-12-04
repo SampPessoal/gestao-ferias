@@ -165,6 +165,7 @@ import { historicoRouter } from "./historicoRouter";
 import { custosRouter } from "./custos";
 import { resumoRouter } from "./resumoSemanal";
 import { iaRouter } from "./configIA";
+import { zoryaRouter } from "./zorya";
 import { movimentacaoAuxilioNotebook, movimentacaoAuxilioCreche } from "../drizzle/schema";
 
 export const appRouter = router({
@@ -1934,6 +1935,7 @@ export const appRouter = router({
   custos: custosRouter,
   resumo: resumoRouter,
   ia: iaRouter,
+  zorya: zoryaRouter,
   auxiliosBonus: router({
     lote: auxiliosLoteRouter,
     notebookAtivos: protectedProcedure

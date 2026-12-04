@@ -39,7 +39,7 @@ export function decifrar(guardado: string): string | null {
 
 // ── Tabela de configuração ──
 let tabelaOk: boolean | null = null;
-async function temTabela(criar = false): Promise<boolean> {
+export async function temTabela(criar = false): Promise<boolean> {
   if (tabelaOk) return true;
   const db = await getDb();
   if (!db) return false;
@@ -51,18 +51,18 @@ async function temTabela(criar = false): Promise<boolean> {
     return (tabelaOk = true);
   } catch { return false; }
 }
-async function ler(chave: string): Promise<{ valor: string; atualizadoEm: string; atualizadoPor: string | null } | null> {
+export async function ler(chave: string): Promise<{ valor: string; atualizadoEm: string; atualizadoPor: string | null } | null> {
   if (!(await temTabela())) return null;
   const db = (await getDb())!;
   const [r] = (await db.execute(sql`SELECT "valor", "atualizadoEm", "atualizadoPor" FROM "configuracao" WHERE "chave" = ${chave}`)) as unknown as { valor: string; atualizadoEm: unknown; atualizadoPor: string | null }[];
   return r ? { valor: r.valor, atualizadoEm: r.atualizadoEm instanceof Date ? r.atualizadoEm.toISOString() : String(r.atualizadoEm), atualizadoPor: r.atualizadoPor } : null;
 }
-async function gravar(chave: string, valor: string, quem: string | null) {
+export async function gravar(chave: string, valor: string, quem: string | null) {
   const db = (await getDb())!;
   await db.execute(sql`INSERT INTO "configuracao" ("chave", "valor", "atualizadoEm", "atualizadoPor") VALUES (${chave}, ${valor}, now(), ${quem})
     ON CONFLICT ("chave") DO UPDATE SET "valor" = EXCLUDED."valor", "atualizadoEm" = now(), "atualizadoPor" = EXCLUDED."atualizadoPor"`);
 }
-async function apagar(chave: string) {
+export async function apagar(chave: string) {
   const db = (await getDb())!;
   await db.execute(sql`DELETE FROM "configuracao" WHERE "chave" = ${chave}`);
 }
