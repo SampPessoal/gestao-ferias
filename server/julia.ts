@@ -430,6 +430,12 @@ export const juliaProcedure = protectedProcedure
   .input(z.object({ pergunta: z.string().max(500) }))
   .mutation(async ({ input, ctx }) => {
     const role = (ctx as any).systemUser?.role ?? ((ctx as any).user?.role === "admin" ? "admin" : "usuario");
+    // "Gemini, ..." ou "IA: ..." vai direto para a IA
+    const direto = /^\s*(gemini|ia)\s*[,:]\s*([\s\S]+)$/i.exec(input.pergunta);
+    if (direto) {
+      const { responderComGemini } = await import("./configIA");
+      return (await responderComGemini(direto[2])) ?? { texto: "A IA (Gemini) ainda não está ligada. Um administrador pode configurar em Configurações." };
+    }
     if (role === "admin") return anotarSeNaoEntendeu(input.pergunta, await responderJulia(input.pergunta, ctx), ctx);
     // Usuários: só consultas, relatórios e explicações (sem alterações, sem CPF)
     const { bloqueadoParaUsuario, paraUsuario } = await import("./juliaUsuario");
@@ -438,9 +444,13 @@ export const juliaProcedure = protectedProcedure
     return anotarSeNaoEntendeu(input.pergunta, paraUsuario(await responderJulia(input.pergunta, ctx), input.pergunta), ctx);
   });
 
-/** Guarda as perguntas que a Júlia não entendeu (para o RH ensinar depois). */
-async function anotarSeNaoEntendeu<T extends { texto?: string }>(pergunta: string, r: T, ctx: unknown): Promise<T> {
+/** Quando a Júlia não entende: guarda a pergunta (para o RH ensinar depois) e, se a IA estiver ligada,
+ *  pede a resposta ao Gemini (só com informações do sistema e números gerais, sem dados pessoais). */
+async function anotarSeNaoEntendeu<T extends { texto?: string; titulo?: string }>(pergunta: string, r: T, ctx: unknown): Promise<T> {
   const { naoEntendeu, guardarNaoEntendida } = await import("./juliaNaoEntendidas");
-  if (naoEntendeu(r.texto)) void guardarNaoEntendida(pergunta, r.texto ?? "", (ctx as any)?.systemUser?.nome ?? null);
-  return r;
+  if (!naoEntendeu(r.texto)) return r;
+  void guardarNaoEntendida(pergunta, r.texto ?? "", (ctx as any)?.systemUser?.nome ?? null);
+  const { responderComGemini } = await import("./configIA");
+  const ia = await responderComGemini(pergunta);
+  return ia ? ({ titulo: ia.titulo, texto: ia.texto } as unknown as T) : r;
 }
