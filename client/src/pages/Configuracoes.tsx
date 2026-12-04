@@ -32,7 +32,7 @@ export default function Configuracoes() {
   const opcoes = Array.from(new Set([modelo, st?.modeloPadrao ?? "", ...modelos].filter(Boolean)));
 
   return (
-    <div className="space-y-4 animate-fade-in-up max-w-3xl">
+    <div className="space-y-4 animate-fade-in-up">
       <div className="rounded-2xl overflow-hidden" style={{ background: "linear-gradient(135deg, oklch(0.14 0.07 254) 0%, oklch(0.17 0.015 240) 100%)", border: "1px solid oklch(0.25 0.09 252)" }}>
         <div className="px-6 py-5 flex items-center gap-4">
           <div className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0" style={{ background: "linear-gradient(135deg, oklch(0.48 0.20 252), oklch(0.45 0.18 255))" }}>
@@ -45,7 +45,8 @@ export default function Configuracoes() {
         </div>
       </div>
 
-      <div className="rounded-xl border bg-card shadow-sm overflow-hidden">
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 items-start">
+      <div className="xl:col-span-2 rounded-xl border bg-card shadow-sm overflow-hidden">
         <div className="px-5 py-4 border-b flex items-center gap-3">
           <div className="w-9 h-9 rounded-lg flex items-center justify-center bg-violet-100 dark:bg-violet-950"><Sparkles className="w-4 h-4 text-violet-600" /></div>
           <div className="flex-1">
@@ -115,13 +116,42 @@ export default function Configuracoes() {
               )}
             </div>
 
-            <div className="rounded-lg border border-blue-100 bg-blue-50/60 dark:bg-blue-950/20 dark:border-blue-900 px-3 py-2.5 text-xs text-blue-900 dark:text-blue-200 space-y-1">
-              <p className="flex items-center gap-1.5 font-semibold"><ShieldCheck className="w-3.5 h-3.5" /> Privacidade (LGPD)</p>
-              <p>O token fica guardado cifrado no servidor; a tela só mostra os 4 últimos caracteres.</p>
-              <p>Ao Gemini vão só a explicação das páginas e regras do sistema e números gerais (quantos colaboradores por empresa e setor, quantas pendências). Nomes, CPF e outros dados pessoais não são enviados; perguntas sobre uma pessoa continuam com a própria Júlia.</p>
-            </div>
           </div>
         )}
+      </div>
+
+      <div className="space-y-4">
+        <div className="rounded-xl border bg-card shadow-sm overflow-hidden">
+          <div className="px-5 py-4 border-b flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg flex items-center justify-center bg-blue-100 dark:bg-blue-950"><Sparkles className="w-4 h-4 text-blue-600" /></div>
+            <p className="text-sm font-semibold">Como funciona</p>
+          </div>
+          <ol className="p-5 space-y-3 text-sm">
+            {[
+              ["Gere a chave", "No Google AI Studio, entre com uma conta Google e clique em \"Create API key\"."],
+              ["Teste", "Cole a chave aqui e clique em Testar para ver se o Gemini responde."],
+              ["Salve", "Escolha o modelo, deixe \"Usar na Júlia\" marcado e clique em Salvar."],
+              ["Pergunte à Júlia", "Quando ela não souber, pergunta ao Gemini. Comece com \"Gemini,\" para ir direto."],
+            ].map(([t, d], i) => (
+              <li key={t} className="flex gap-3">
+                <span className="w-6 h-6 rounded-full bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300 text-xs font-bold flex items-center justify-center shrink-0">{i + 1}</span>
+                <div><p className="font-medium leading-tight">{t}</p><p className="text-xs text-muted-foreground mt-0.5">{d}</p></div>
+              </li>
+            ))}
+          </ol>
+        </div>
+        <div className="rounded-xl border bg-card shadow-sm overflow-hidden">
+          <div className="px-5 py-4 border-b flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg flex items-center justify-center bg-emerald-100 dark:bg-emerald-950"><ShieldCheck className="w-4 h-4 text-emerald-600" /></div>
+            <p className="text-sm font-semibold">Privacidade (LGPD)</p>
+          </div>
+          <div className="p-5 space-y-2 text-xs text-muted-foreground">
+            <p>O token fica guardado cifrado no servidor; a tela só mostra os 4 últimos caracteres.</p>
+            <p>Ao Gemini vão só a explicação das páginas e regras do sistema e números gerais (quantos colaboradores por empresa e setor, quantas pendências).</p>
+            <p>Nomes, CPF e outros dados pessoais <strong className="text-foreground">não são enviados</strong>; perguntas sobre uma pessoa continuam com a própria Júlia.</p>
+          </div>
+        </div>
+      </div>
       </div>
     </div>
   );
