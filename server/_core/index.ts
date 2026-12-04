@@ -173,6 +173,7 @@ async function startServer() {
     console.log(`Server running on http://localhost:${port}/`);
   });
   import("../faixaEtariaPlano").then((m) => m.agendarAtualizacaoFaixasEtarias()).catch(() => {});
+  import("../resumoSemanal").then((m) => m.agendarResumoSemanal()).catch(() => {});
 }
 
 startServer().catch(error => {
