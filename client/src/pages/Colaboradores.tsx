@@ -1,4 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
+import { avisoCpf } from "@shared/cpf";
+import { DialogAdmissao } from "@/components/CicloColaborador";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent } from "@/components/ui/card";
@@ -197,8 +199,10 @@ export default function Colaboradores() {
 
   const utils = trpc.useUtils();
 
+  const [admissaoId, setAdmissaoId] = useState<number | null>(null);
   const createMutation = trpc.colaboradores.create.useMutation({
-    onSuccess: () => {
+    onSuccess: (novo: any) => {
+      if (novo?.id) setAdmissaoId(novo.id);
       toast.success(`Colaborador "${novoColab.nome}" cadastrado com sucesso!`);
       setModalAberto(false);
       setNovoColab(emptyNovoColab); setRegistroNovo({}); setDependentesNovo([]); setCompNovo({});
@@ -624,6 +628,7 @@ export default function Colaboradores() {
                     <Input className="h-9" placeholder="000.000.000-00" value={novoColab.cpf}
                       maxLength={14}
                       onChange={e => setNovoColab(prev => ({ ...prev, cpf: maskCPF(e.target.value) }))} />
+                    {avisoCpf(novoColab.cpf) && <p className="text-xs font-medium text-amber-700">⚠ {avisoCpf(novoColab.cpf)}</p>}
                   </div>
                   <CampoRegistroNovo chave="raca" form={registroNovo} onChange={setRegistroCampo} />
                 </div>
@@ -1300,6 +1305,7 @@ export default function Colaboradores() {
           </div>
         </DialogContent>
       </Dialog>
+      <DialogAdmissao id={admissaoId} aberto={admissaoId != null} onClose={() => setAdmissaoId(null)} />
     </div>
   );
 }

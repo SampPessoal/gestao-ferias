@@ -789,6 +789,11 @@ export default function RelacaoAtestados() {
                   Calculado: {calcDias(form.dataInicio, form.dataFim)} dia(s) (de {formatDateBR(form.dataInicio)} a {formatDateBR(form.dataFim)})
                 </p>
               )}
+              {form.dataInicio && form.dataFim && form.dataFim >= form.dataInicio && form.diasAfastamento !== "" && Number(form.diasAfastamento) !== calcDias(form.dataInicio, form.dataFim) && (
+                <p className="text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-2 py-1">
+                  ⚠ Você lançou {form.diasAfastamento} dia(s), mas de {formatDateBR(form.dataInicio)} a {formatDateBR(form.dataFim)} são {calcDias(form.dataInicio, form.dataFim)}. Confira as datas ou use "Dias a descontar" para descontar menos.
+                </p>
+              )}
             </div>
             <div className="space-y-1.5">
               <Label>Dias a Descontar na Planilha VR/VT</Label>

@@ -1,4 +1,6 @@
 import React, { useState } from "react";
+import { avisoCpf } from "@shared/cpf";
+import { DialogDesligar } from "@/components/CicloColaborador";
 import { trpc } from "@/lib/trpc";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -192,6 +194,7 @@ export default function ColaboradorDetalhe({ id }: { id: number }) {
   });
   const [, navigate] = useLocation();
   const [confirmDesligar, setConfirmDesligar] = useState(false);
+  const [desligarAberto, setDesligarAberto] = useState(false);
   const deleteMutation = trpc.colaboradores.delete.useMutation({
     onSuccess: () => {
       toast.success("Colaborador excluído. Histórico de VT/VR de meses anteriores preservado.");
@@ -493,10 +496,7 @@ export default function ColaboradorDetalhe({ id }: { id: number }) {
                   </Button>
                   <Button size="sm" variant="outline" className="gap-1.5 border-orange-200 text-orange-600 hover:bg-orange-50"
                     disabled={toggleStatusMutation.isPending}
-                    onClick={() => {
-                      const data = prompt("Data de demissão (AAAA-MM-DD):");
-                      if (data) toggleStatusMutation.mutate({ id, status: "inativo", dataDemissao: data });
-                    }}>
+                    onClick={() => setDesligarAberto(true)}>
                     <UserX className="w-4 h-4" /> Inativar
                   </Button>
                 </>
@@ -675,6 +675,7 @@ export default function ColaboradorDetalhe({ id }: { id: number }) {
               <div className="space-y-3">
                 <EditField label="CPF">
                   <Input className="h-8 text-sm" value={fichaForm.cpf} onChange={e => setFichaForm({ ...fichaForm, cpf: maskCPF(e.target.value) })} placeholder="000.000.000-00" maxLength={14} />
+                  {avisoCpf(fichaForm.cpf) && <p className="text-xs font-medium text-amber-700 mt-1">⚠ {avisoCpf(fichaForm.cpf)}</p>}
                 </EditField>
                 <EditField label="RG">
                   <Input className="h-8 text-sm" value={fichaForm.rg} onChange={e => setFichaForm({ ...fichaForm, rg: maskRG(e.target.value) })} placeholder="00.000.000-00" maxLength={13} />
@@ -1095,6 +1096,7 @@ export default function ColaboradorDetalhe({ id }: { id: number }) {
       </div>
 
       {/* ── Dialog de confirmação de desligamento ── */}
+      <DialogDesligar id={id} aberto={desligarAberto} onClose={() => setDesligarAberto(false)} />
       <AlertDialog open={confirmDesligar} onOpenChange={setConfirmDesligar}>
         <AlertDialogContent>
           <AlertDialogHeader>
