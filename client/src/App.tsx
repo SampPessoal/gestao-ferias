@@ -22,6 +22,9 @@ const RelacaoAbonos     = lazy(() => import("./pages/RelacaoAbonos"));
 const RelacaoAtestados  = lazy(() => import("./pages/RelacaoAtestados"));
 const RelacaoAniversarios = lazy(() => import("./pages/RelacaoAniversarios"));
 const RelacaoFolgas = lazy(() => import("./pages/RelacaoFolgas"));
+const Pendencias = lazy(() => import("./pages/Pendencias"));
+const HistoricoAlteracoes = lazy(() => import("./pages/HistoricoAlteracoes"));
+const Custos = lazy(() => import("./pages/Custos"));
 const SystemLogin       = lazy(() => import("./pages/SystemLogin"));
 const Cadastros         = lazy(() => import("./pages/Cadastros"));
 const MeuPerfil         = lazy(() => import("@/pages/MeuPerfil"));
@@ -112,6 +115,9 @@ function Router() {
             <Route path="/relacao-atestados" component={() => <RelacaoAtestados />} />
             <Route path="/relacao-aniversarios" component={() => <RelacaoAniversarios />} />
             <Route path="/relacao-folgas" component={() => <RelacaoFolgas />} />
+            <Route path="/pendencias" component={() => <Pendencias />} />
+            <Route path="/custos" component={() => <Custos />} />
+            <Route path="/historico" component={() => <ProtectedLayout adminOnly><HistoricoAlteracoes /></ProtectedLayout>} />
             <Route path="/cadastros" component={() => <ProtectedLayout adminOnly><Cadastros /></ProtectedLayout>} />
             <Route path="/meu-perfil" component={() => <MeuPerfil />} />
             <Route path="/seguro-vida" component={() => <RelacaoSeguroVida />} />

@@ -159,6 +159,11 @@ import {
 import { TRPCError } from "@trpc/server";
 import { eq } from "drizzle-orm";
 import { auxiliosLoteRouter } from "./auxiliosLote";
+import { pendenciasRouter } from "./pendencias";
+import { cicloColaboradorRouter } from "./cicloColaborador";
+import { historicoRouter } from "./historicoRouter";
+import { custosRouter } from "./custos";
+import { resumoRouter } from "./resumoSemanal";
 import { movimentacaoAuxilioNotebook, movimentacaoAuxilioCreche } from "../drizzle/schema";
 
 export const appRouter = router({
@@ -554,6 +559,8 @@ export const appRouter = router({
     )
     .mutation(async ({ input, ctx }) => {
       const { dataFim, ...rest } = input;
+      const { conferirFerias } = await import("./validacoes");
+      await conferirFerias(input.colaboradorId, input.dataSaida, input.dataRetorno);
       return createHistoricoFerias({
         ...rest,
         // Passa string YYYY-MM-DD diretamente para colunas date() do PostgreSQL
@@ -585,6 +592,11 @@ export const appRouter = router({
     )
     .mutation(async ({ input }) => {
       const { id, dataSaida, dataFim, dataRetorno, ...rest } = input;
+      if (dataSaida || dataRetorno) {
+        const { conferirFerias, feriasPorId } = await import("./validacoes");
+        const atual = await feriasPorId(id);
+        if (atual) await conferirFerias(input.colaboradorId, dataSaida ?? atual.saida, dataRetorno ?? atual.retorno, id);
+      }
       return updateHistoricoFerias(id, {
         ...rest,
         ...(dataSaida ? { dataSaida: dataSaida as any } : {}),
@@ -776,6 +788,8 @@ export const appRouter = router({
       }))
       .mutation(async ({ input, ctx }) => {
         const { dataInicio, dataFim, ...rest } = input;
+        const { conferirAtestadoRepetido } = await import("./validacoes");
+        await conferirAtestadoRepetido(input.colaboradorId, dataInicio, dataFim);
         return createAtestado({
           ...rest,
           dataInicio: dataInicio as any,
@@ -800,6 +814,11 @@ export const appRouter = router({
       }))
       .mutation(async ({ input }) => {
         const { id, dataInicio, dataFim, ...rest } = input;
+        if (dataInicio || dataFim) {
+          const { colaboradorDoAtestado, conferirAtestadoRepetido } = await import("./validacoes");
+          const atual = await colaboradorDoAtestado(id);
+          if (atual) await conferirAtestadoRepetido(atual.colaboradorId, dataInicio ?? atual.inicio, dataFim ?? atual.fim, id);
+        }
         return updateAtestado(id, {
           ...rest,
           ...(dataInicio ? { dataInicio: dataInicio as any } : {}),
@@ -880,7 +899,20 @@ export const appRouter = router({
         const { atualizarBeneficiosEmLote } = await import("./db");
         const campos = { ...input.campos };
         if (campos.tipoRecebimentoCaju === "normal") campos.tipoRecebimentoCaju = null;
+        const H = await import("./juliaHistorico");
+        const colunas = ["id", ...Object.keys(campos)];
+        const fotos = await H.fotografar([{ nome: "colaboradores", col: "id", ids: input.ids, colunas }]).catch(() => null);
         const n = await atualizarBeneficiosEmLote(input.ids, campos);
+        if (n && fotos) {
+          const { getDb } = await import("./db");
+          const db = (await getDb())!;
+          const S = await import("../drizzle/schema");
+          const { inArray: emLista } = await import("drizzle-orm");
+          const nomes = await db.select({ id: S.colaboradores.id, nome: S.colaboradores.nome }).from(S.colaboradores).where(emLista(S.colaboradores.id, input.ids));
+          const rot: Record<string, string> = { valorVR: "VR", valorVT: "VT", auxilioVeiculo: "aux. veículo Caju", auxilioVeiculoFolha: "aux. veículo folha", auxilioCelularFolha: "aux. celular", valorFixoQuinzenal: "valor fixo", tipoRecebimentoCaju: "tipo Caju" };
+          const detalhe = Object.entries(campos).map(([k, v]) => `${rot[k] ?? k} → ${v == null ? "não recebe" : k === "tipoRecebimentoCaju" ? v : `R$ ${Number(v).toFixed(2).replace(".", ",")}`}`).join(", ");
+          await H.registrar("loteBeneficios", nomes, fotos, (ctx as any).systemUser?.nome ?? null, detalhe);
+        }
         return { atualizados: n };
       }),
   }),
@@ -1894,6 +1926,11 @@ export const appRouter = router({
   }),
 
   // ─── Painel Auxílios & Bônus ───────────────────────────────────────────────
+  pendencias: pendenciasRouter,
+  ciclo: cicloColaboradorRouter,
+  historico: historicoRouter,
+  custos: custosRouter,
+  resumo: resumoRouter,
   auxiliosBonus: router({
     lote: auxiliosLoteRouter,
     notebookAtivos: protectedProcedure

@@ -430,10 +430,17 @@ export const juliaProcedure = protectedProcedure
   .input(z.object({ pergunta: z.string().max(500) }))
   .mutation(async ({ input, ctx }) => {
     const role = (ctx as any).systemUser?.role ?? ((ctx as any).user?.role === "admin" ? "admin" : "usuario");
-    if (role === "admin") return responderJulia(input.pergunta, ctx);
+    if (role === "admin") return anotarSeNaoEntendeu(input.pergunta, await responderJulia(input.pergunta, ctx), ctx);
     // Usuários: só consultas, relatórios e explicações (sem alterações, sem CPF)
     const { bloqueadoParaUsuario, paraUsuario } = await import("./juliaUsuario");
     const bloqueio = bloqueadoParaUsuario(input.pergunta);
     if (bloqueio) return bloqueio;
-    return paraUsuario(await responderJulia(input.pergunta, ctx), input.pergunta);
+    return anotarSeNaoEntendeu(input.pergunta, paraUsuario(await responderJulia(input.pergunta, ctx), input.pergunta), ctx);
   });
+
+/** Guarda as perguntas que a Júlia não entendeu (para o RH ensinar depois). */
+async function anotarSeNaoEntendeu<T extends { texto?: string }>(pergunta: string, r: T, ctx: unknown): Promise<T> {
+  const { naoEntendeu, guardarNaoEntendida } = await import("./juliaNaoEntendidas");
+  if (naoEntendeu(r.texto)) void guardarNaoEntendida(pergunta, r.texto ?? "", (ctx as any)?.systemUser?.nome ?? null);
+  return r;
+}

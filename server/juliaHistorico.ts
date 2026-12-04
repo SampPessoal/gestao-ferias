@@ -67,14 +67,15 @@ const NOMES: Record<string, string> = {
   odontoTrocar: "Trocar plano odonto", seguroValor: "Valor do seguro da empresa", movBonus: "Lançar bônus", movBonusPago: "Bônus pago", movNotebook: "Auxílio notebook", movCreche: "Auxílio creche",
   movSeguro: "Movimentação de seguro", movVT: "Movimentação de VT", folgaEditar: "Remarcar folga", folgaExcluir: "Excluir folga", depIncluir: "Cadastrar dependente", depExcluir: "Remover dependente",
   setorCriar: "Criar setor", setorRenomear: "Renomear setor", feriadoCriar: "Cadastrar feriado", feriadoExcluir: "Excluir feriado", usuarioAlterar: "Alterar usuário", ferias: "Lançar férias (documento)",
+  desligamento: "Desligamento", admissao: "Admissão (primeiros passos)", loteBeneficios: "Benefícios em lote", loteAuxilios: "Auxílios em lote",
 };
 
-export async function registrar(tipo: string, itens: Item[], fotos: Foto[], usuario: string | null) {
+export async function registrar(tipo: string, itens: Item[], fotos: Foto[], usuario: string | null, detalhe?: string) {
   try {
     await garantirTabela();
     const comDepois = await Promise.all(fotos.map(async (f) => ({ ...f, depoisIds: (await linhas({ ...f, colunas: ["id"] })).map((r) => Number(r.id)) })));
     const nomes = itens.map((i) => i.nome).filter(Boolean);
-    const descricao = `${NOMES[tipo] ?? tipo}: ${nomes.slice(0, 4).join(", ")}${nomes.length > 4 ? ` e mais ${nomes.length - 4}` : ""}`.slice(0, 480);
+    const descricao = `${NOMES[tipo] ?? tipo}${detalhe ? ` (${detalhe})` : ""}: ${nomes.slice(0, 4).join(", ")}${nomes.length > 4 ? ` e mais ${nomes.length - 4}` : ""}`.slice(0, 480);
     const db = (await getDb())!;
     await db.execute(sql`INSERT INTO "juliaHistorico" ("usuario", "tipo", "descricao", "dados") VALUES (${usuario}, ${tipo}, ${descricao}, ${JSON.stringify(comDepois)}::jsonb)`);
   } catch (e) { console.error("[julia] histórico não gravado", e); }
