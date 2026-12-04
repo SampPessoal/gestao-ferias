@@ -1,0 +1,371 @@
+// Zorya › Registros de ponto: consulta as marcações do Zorya (GET /attendance-records) por período e empregador.
+import { useMemo, useState } from "react";
+import { useLocation } from "wouter";
+import * as XLSX from "xlsx";
+import { trpc } from "@/lib/trpc";
+import { contemTexto } from "@/lib/busca";
+import { useSystemAuth } from "@/hooks/useSystemAuth";
+import { dataBR, diaSemana, formatarMinutos, minutosTrabalhados, rotuloOrigem, separarDataHora } from "@/lib/zorya";
+import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { AlertTriangle, ChevronDown, ChevronRight, Clock, Download, ExternalLink, Fingerprint, MapPin, RefreshCw, Search, Settings, UserX } from "lucide-react";
+
+type Marcacao = {
+  datahora: string; dentrodoraio: boolean | null; latitude: string | null; longitude: string | null;
+  origem: number; protocolo: string; status: boolean;
+};
+type Linha = {
+  idfuncionario: string; matricula: string; nome: string; colaboradorId: number | null;
+  empresa: string | null; setor: string | null; registros: Marcacao[];
+};
+type MarcacaoDia = Marcacao & { hora: string };
+
+const hojeBahia = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Bahia" });
+const inicioDoMes = () => `${hojeBahia().slice(0, 8)}01`;
+
+function agruparPorDia(registros: Marcacao[]) {
+  const m = new Map<string, MarcacaoDia[]>();
+  for (const r of registros) {
+    const { data, hora } = separarDataHora(r.datahora);
+    m.set(data, [...(m.get(data) ?? []), { ...r, hora }]);
+  }
+  return Array.from(m.entries()).sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([data, lista]) => ({ data, lista: lista.sort((a, b) => a.hora.localeCompare(b.hora)) }));
+}
+
+function Chip({ r, onClick }: { r: MarcacaoDia; onClick: () => void }) {
+  const cls = !r.status
+    ? "bg-slate-100 text-slate-400 line-through border-slate-200 dark:bg-slate-800 dark:border-slate-700"
+    : r.dentrodoraio === false
+      ? "bg-red-50 text-red-700 border-red-200 dark:bg-red-950/40 dark:text-red-300 dark:border-red-900"
+      : r.origem === 4
+        ? "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900"
+        : "bg-sky-50 text-sky-800 border-sky-200 dark:bg-sky-950/40 dark:text-sky-200 dark:border-sky-900";
+  const dica = [rotuloOrigem(r.origem), r.dentrodoraio === false ? "fora do raio" : null, !r.status ? "desconsiderada" : null].filter(Boolean).join(" · ");
+  return (
+    <button type="button" onClick={onClick} title={dica}
+      className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-mono font-semibold tabular-nums hover:ring-2 hover:ring-sky-300/60 transition ${cls}`}>
+      {r.hora}
+      {r.dentrodoraio === false && r.status && <MapPin className="w-3 h-3" />}
+    </button>
+  );
+}
+
+export default function ZoryaRegistrosPonto() {
+  const [, setLocation] = useLocation();
+  const { isAdmin } = useSystemAuth();
+  const statusQ = trpc.zorya.status.useQuery();
+  const empregadores = statusQ.data?.empregadores ?? [];
+
+  const [inicio, setInicio] = useState(inicioDoMes);
+  const [fim, setFim] = useState(hojeBahia);
+  const [empregador, setEmpregador] = useState("all");
+  const [filtro, setFiltro] = useState<{ inicio: string; fim: string; empregadores?: string[] } | null>(null);
+  const [busca, setBusca] = useState("");
+  const [situacao, setSituacao] = useState<"todas" | "fora" | "desconsideradas" | "manuais">("todas");
+  const [abertos, setAbertos] = useState<Set<string>>(new Set());
+  const [detalhe, setDetalhe] = useState<{ pessoa: Linha; r: MarcacaoDia; data: string } | null>(null);
+
+  const regQ = trpc.zorya.registros.useQuery(filtro ?? { inicio, fim }, { enabled: !!filtro && !!statusQ.data?.configurado, retry: false, staleTime: 60_000 });
+
+  const consultar = () => {
+    if (fim < inicio) return;
+    setFiltro({ inicio, fim, empregadores: empregador === "all" ? undefined : [empregador] });
+    setAbertos(new Set());
+  };
+
+  const filtrar = (r: Marcacao) =>
+    situacao === "todas" ? true
+      : situacao === "fora" ? r.dentrodoraio === false
+        : situacao === "desconsideradas" ? !r.status
+          : r.origem === 4;
+
+  const lista = useMemo(() => {
+    const dados = (regQ.data ?? []) as Linha[];
+    return dados
+      .filter((p) => !busca.trim() || contemTexto(p.nome, busca) || p.matricula.includes(busca.trim()))
+      .map((p) => ({ ...p, registros: p.registros.filter(filtrar) }))
+      .filter((p) => situacao === "todas" || p.registros.length > 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [regQ.data, busca, situacao]);
+
+  const totais = useMemo(() => {
+    const todos = ((regQ.data ?? []) as Linha[]);
+    const regs = todos.flatMap((p) => p.registros);
+    return {
+      pessoas: todos.length,
+      marcacoes: regs.length,
+      fora: regs.filter((r) => r.dentrodoraio === false).length,
+      desconsideradas: regs.filter((r) => !r.status).length,
+      manuais: regs.filter((r) => r.origem === 4).length,
+      semCadastro: todos.filter((p) => !p.colaboradorId).length,
+    };
+  }, [regQ.data]);
+
+  const alternar = (id: string) => setAbertos((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const todosAbertos = lista.length > 0 && lista.every((p) => abertos.has(p.idfuncionario));
+
+  const exportar = () => {
+    const linhas = lista.flatMap((p) => p.registros.map((r) => {
+      const { data, hora } = separarDataHora(r.datahora);
+      return {
+        Matrícula: p.matricula, Nome: p.nome, Empresa: p.empresa ?? "", Setor: p.setor ?? "",
+        Data: dataBR(data), Hora: hora, Origem: rotuloOrigem(r.origem),
+        "Dentro do raio": r.dentrodoraio === null ? "N/A" : r.dentrodoraio ? "Sim" : "Não",
+        Considerada: r.status ? "Sim" : "Não", Latitude: r.latitude ?? "", Longitude: r.longitude ?? "", Protocolo: r.protocolo,
+      };
+    }));
+    const ws = XLSX.utils.json_to_sheet(linhas); const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Registros de ponto");
+    XLSX.writeFile(wb, `ponto_zorya_${filtro?.inicio ?? inicio}_a_${filtro?.fim ?? fim}.xlsx`);
+  };
+
+  const Cab = ({ children, className = "" }: { children?: React.ReactNode; className?: string }) =>
+    <TableHead className={`text-xs font-bold uppercase tracking-wide ${className}`}>{children}</TableHead>;
+
+  const naoConfigurado = statusQ.data && (!statusQ.data.configurado || empregadores.length === 0);
+
+  return (
+    <div className="space-y-6 animate-fade-in-up">
+      <div className="rounded-2xl overflow-hidden" style={{
+        background: "linear-gradient(135deg, oklch(0.14 0.07 254) 0%, oklch(0.17 0.015 240) 100%)",
+        border: "1px solid oklch(0.25 0.09 252)", boxShadow: "0 4px 24px oklch(0.12 0.015 240 / 0.18)",
+      }}>
+        <div className="px-7 py-6 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <div className="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0"
+              style={{ background: "linear-gradient(135deg, oklch(0.48 0.20 252), oklch(0.45 0.18 255))", boxShadow: "0 4px 12px oklch(0.45 0.18 250 / 0.30)" }}>
+              <Fingerprint className="w-6 h-6 text-white" />
+            </div>
+            <div>
+              <h1 className="text-xl font-bold text-white leading-none tracking-tight" style={{ fontFamily: "var(--font-display)" }}>Registros de Ponto</h1>
+              <p className="text-sm mt-1" style={{ color: "oklch(0.65 0.008 240)" }}>Marcações do Zorya por período e empregador</p>
+            </div>
+          </div>
+          {isAdmin && (
+            <Button variant="outline" className="gap-2 shrink-0 bg-transparent text-white border-white/20 hover:bg-white/10 hover:text-white" onClick={() => setLocation("/zorya/configuracao")}>
+              <Settings className="w-4 h-4" />Configurar
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {statusQ.isLoading ? <Skeleton className="h-24" /> : naoConfigurado ? (
+        <Card><CardContent className="py-10 text-center space-y-3">
+          <p className="font-semibold">A integração com o Zorya ainda não está configurada.</p>
+          <p className="text-sm text-muted-foreground">
+            {!statusQ.data!.configurado ? "Falta informar o token da API do Zorya." : "Falta cadastrar ao menos um empregador (employerId) do Zorya."}
+            {!isAdmin && " Peça a um administrador para configurar."}
+          </p>
+          {isAdmin && <Button onClick={() => setLocation("/zorya/configuracao")} className="gap-2"><Settings className="w-4 h-4" />Configurar agora</Button>}
+        </CardContent></Card>
+      ) : (<>
+        <Card><CardContent className="p-4">
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="flex flex-col gap-1">
+              <Label className="text-xs text-muted-foreground">De</Label>
+              <Input type="date" value={inicio} max={fim} onChange={(e) => setInicio(e.target.value)} className="w-40" />
+            </div>
+            <div className="flex flex-col gap-1">
+              <Label className="text-xs text-muted-foreground">Até</Label>
+              <Input type="date" value={fim} min={inicio} onChange={(e) => setFim(e.target.value)} className="w-40" />
+            </div>
+            <div className="flex flex-col gap-1">
+              <Label className="text-xs text-muted-foreground">Empregador</Label>
+              <Select value={empregador} onValueChange={setEmpregador}>
+                <SelectTrigger className="w-52"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todos os empregadores</SelectItem>
+                  {empregadores.map((e) => <SelectItem key={e.id} value={e.id}>{e.nome}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <Button onClick={consultar} disabled={fim < inicio || regQ.isFetching} className="gap-2">
+              {regQ.isFetching ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}Consultar
+            </Button>
+            {filtro && regQ.data && (
+              <Button variant="ghost" size="sm" className="gap-1.5" onClick={() => regQ.refetch()} disabled={regQ.isFetching}>
+                <RefreshCw className="w-3.5 h-3.5" />Atualizar
+              </Button>
+            )}
+          </div>
+          {fim < inicio && <p className="text-xs text-red-600 mt-2">A data final é anterior à inicial.</p>}
+        </CardContent></Card>
+
+        {!filtro ? (
+          <Card><CardContent className="py-12 text-center text-sm text-muted-foreground">
+            <Clock className="w-8 h-8 mx-auto mb-2 opacity-40" />Escolha o período e clique em <strong>Consultar</strong> para buscar as marcações no Zorya.
+          </CardContent></Card>
+        ) : regQ.isLoading ? (
+          <div className="space-y-2">{[...Array(5)].map((_, i) => <Skeleton key={i} className="h-14" />)}</div>
+        ) : regQ.error ? (
+          <Card><CardContent className="py-10 text-center space-y-2">
+            <AlertTriangle className="w-8 h-8 mx-auto text-amber-500" />
+            <p className="font-semibold">Não foi possível consultar o Zorya.</p>
+            <p className="text-sm text-muted-foreground">{regQ.error.message}</p>
+          </CardContent></Card>
+        ) : (<>
+          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+            {[
+              { t: "Colaboradores", v: totais.pessoas, c: "text-foreground" },
+              { t: "Marcações", v: totais.marcacoes, c: "text-sky-600" },
+              { t: "Fora do raio", v: totais.fora, c: "text-red-600", f: "fora" as const },
+              { t: "Lançamentos manuais", v: totais.manuais, c: "text-amber-600", f: "manuais" as const },
+              { t: "Desconsideradas", v: totais.desconsideradas, c: "text-slate-500", f: "desconsideradas" as const },
+              { t: "Sem cadastro no RH", v: totais.semCadastro, c: "text-violet-600" },
+            ].map((k) => (
+              <button key={k.t} type="button" disabled={!k.f}
+                onClick={() => k.f && setSituacao((s) => (s === k.f ? "todas" : k.f!))}
+                className={`text-left rounded-xl border bg-card p-3 shadow-sm transition ${k.f ? "hover:border-sky-300 cursor-pointer" : "cursor-default"} ${k.f && situacao === k.f ? "ring-2 ring-sky-400" : ""}`}>
+                <p className="text-[11px] uppercase tracking-wide text-muted-foreground font-semibold">{k.t}</p>
+                <p className={`text-2xl font-bold tabular-nums ${k.c}`}>{k.v}</p>
+              </button>
+            ))}
+          </div>
+
+          <Card><CardContent className="p-0">
+            <div className="flex flex-wrap items-center gap-3 p-4 border-b">
+              <div className="relative flex-1 min-w-[220px]">
+                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                <Input placeholder="Buscar por nome ou matrícula..." value={busca} onChange={(e) => setBusca(e.target.value)} className="pl-9" />
+              </div>
+              <Select value={situacao} onValueChange={(v) => setSituacao(v as typeof situacao)}>
+                <SelectTrigger className="w-52"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="todas">Todas as marcações</SelectItem>
+                  <SelectItem value="fora">Só fora do raio</SelectItem>
+                  <SelectItem value="manuais">Só lançamentos manuais</SelectItem>
+                  <SelectItem value="desconsideradas">Só desconsideradas</SelectItem>
+                </SelectContent>
+              </Select>
+              <Button variant="outline" size="sm" onClick={() => setAbertos(todosAbertos ? new Set() : new Set(lista.map((p) => p.idfuncionario)))} disabled={!lista.length}>
+                {todosAbertos ? "Recolher todos" : "Expandir todos"}
+              </Button>
+              <Button variant="outline" size="sm" className="gap-1.5" onClick={exportar} disabled={!lista.length}>
+                <Download className="w-3.5 h-3.5" />Excel
+              </Button>
+            </div>
+
+            <div className="flex flex-wrap gap-3 px-4 py-2 text-[11px] text-muted-foreground border-b bg-muted/20">
+              <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded-sm border bg-sky-50 border-sky-200" />Normal</span>
+              <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded-sm border bg-red-50 border-red-200" />Fora do raio</span>
+              <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded-sm border bg-amber-50 border-amber-200" />Lançamento manual</span>
+              <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded-sm border bg-slate-100 border-slate-200" /><span className="line-through">Desconsiderada</span></span>
+              <span className="ml-auto">Clique numa marcação para ver os detalhes.</span>
+            </div>
+
+            {lista.length === 0 ? (
+              <p className="py-12 text-center text-sm text-muted-foreground">Nenhuma marcação encontrada para os filtros escolhidos.</p>
+            ) : (
+              <div className="divide-y">
+                {lista.map((p) => {
+                  const aberto = abertos.has(p.idfuncionario);
+                  const dias = aberto ? agruparPorDia(p.registros) : [];
+                  const qtdDias = new Set(p.registros.map((r) => separarDataHora(r.datahora).data)).size;
+                  const alertas = p.registros.filter((r) => r.dentrodoraio === false && r.status).length;
+                  return (
+                    <div key={p.idfuncionario}>
+                      <button type="button" onClick={() => alternar(p.idfuncionario)} className="w-full flex items-center gap-3 px-4 py-3 hover:bg-muted/40 text-left">
+                        {aberto ? <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" /> : <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-semibold text-sm truncate">{p.nome}</span>
+                            {!p.colaboradorId && (
+                              <Badge variant="secondary" className="border-0 bg-violet-100 text-violet-800 dark:bg-violet-900/40 dark:text-violet-200 gap-1 text-[10px]">
+                                <UserX className="w-3 h-3" />Sem cadastro no RH
+                              </Badge>
+                            )}
+                          </div>
+                          <p className="text-xs text-muted-foreground truncate">
+                            Matrícula {p.matricula || "—"}{p.empresa ? ` · ${p.empresa}` : ""}{p.setor ? ` · ${p.setor}` : ""}
+                          </p>
+                        </div>
+                        {alertas > 0 && <Badge variant="secondary" className="border-0 bg-red-100 text-red-700 gap-1 text-[10px]"><MapPin className="w-3 h-3" />{alertas} fora do raio</Badge>}
+                        <span className="text-xs text-muted-foreground whitespace-nowrap tabular-nums">{p.registros.length} marcações · {qtdDias} {qtdDias === 1 ? "dia" : "dias"}</span>
+                        {p.colaboradorId && (
+                          <span role="link" tabIndex={0} title="Abrir colaborador" className="text-muted-foreground hover:text-foreground p-1"
+                            onClick={(e) => { e.stopPropagation(); setLocation(`/colaboradores/${p.colaboradorId}`); }}
+                            onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); setLocation(`/colaboradores/${p.colaboradorId}`); } }}>
+                            <ExternalLink className="w-3.5 h-3.5" />
+                          </span>
+                        )}
+                      </button>
+                      {aberto && (
+                        <div className="px-4 pb-4 pl-11">
+                          <div className="rounded-lg border overflow-hidden">
+                            <Table>
+                              <TableHeader><TableRow className="bg-muted/30">
+                                <Cab className="w-32">Data</Cab><Cab className="w-14">Dia</Cab><Cab>Marcações</Cab><Cab className="w-24 text-right">Horas</Cab>
+                              </TableRow></TableHeader>
+                              <TableBody>
+                                {dias.map(({ data, lista: regs }) => {
+                                  const consideradas = regs.filter((r) => r.status).map((r) => r.hora);
+                                  const min = situacao === "todas" ? minutosTrabalhados(consideradas) : null;
+                                  return (
+                                    <TableRow key={data}>
+                                      <TableCell className="text-sm tabular-nums">{dataBR(data)}</TableCell>
+                                      <TableCell className="text-xs text-muted-foreground uppercase">{diaSemana(data)}</TableCell>
+                                      <TableCell>
+                                        <div className="flex flex-wrap gap-1.5">
+                                          {regs.map((r, i) => <Chip key={`${r.protocolo}-${i}`} r={r} onClick={() => setDetalhe({ pessoa: p, r, data })} />)}
+                                        </div>
+                                      </TableCell>
+                                      <TableCell className="text-right text-sm tabular-nums">
+                                        {min !== null ? formatarMinutos(min)
+                                          : situacao === "todas" && consideradas.length % 2 === 1
+                                            ? <span className="text-xs text-amber-600" title="Número ímpar de marcações consideradas">ímpar</span>
+                                            : <span className="text-muted-foreground">—</span>}
+                                      </TableCell>
+                                    </TableRow>
+                                  );
+                                })}
+                              </TableBody>
+                            </Table>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </CardContent></Card>
+        </>)}
+      </>)}
+
+      <Dialog open={!!detalhe} onOpenChange={(o) => !o && setDetalhe(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader><DialogTitle>Marcação de {detalhe?.pessoa.nome}</DialogTitle></DialogHeader>
+          {detalhe && (
+            <dl className="grid grid-cols-[130px_1fr] gap-y-2 text-sm">
+              <dt className="text-muted-foreground">Data e hora</dt><dd className="font-medium">{dataBR(detalhe.data)} às {detalhe.r.hora}</dd>
+              <dt className="text-muted-foreground">Origem</dt><dd>{rotuloOrigem(detalhe.r.origem)}</dd>
+              <dt className="text-muted-foreground">Situação</dt>
+              <dd>{detalhe.r.status ? <span className="text-emerald-700 font-medium">Considerada</span> : <span className="text-slate-500 font-medium">Desconsiderada</span>}</dd>
+              <dt className="text-muted-foreground">Dentro do raio</dt>
+              <dd>{detalhe.r.dentrodoraio === null ? <span className="text-muted-foreground">Não se aplica</span> : detalhe.r.dentrodoraio ? "Sim" : <span className="text-red-600 font-medium">Não</span>}</dd>
+              <dt className="text-muted-foreground">Localização</dt>
+              <dd>
+                {detalhe.r.latitude && detalhe.r.longitude ? (
+                  <a className="inline-flex items-center gap-1 text-blue-600 hover:underline" target="_blank" rel="noreferrer"
+                    href={`https://www.google.com/maps?q=${encodeURIComponent(detalhe.r.latitude)},${encodeURIComponent(detalhe.r.longitude)}`}>
+                    {detalhe.r.latitude}, {detalhe.r.longitude}<ExternalLink className="w-3 h-3" />
+                  </a>
+                ) : <span className="text-muted-foreground">Sem localização</span>}
+              </dd>
+              <dt className="text-muted-foreground">Protocolo</dt><dd className="font-mono text-xs break-all">{detalhe.r.protocolo || "—"}</dd>
+              <dt className="text-muted-foreground">Registro original</dt><dd className="font-mono text-xs break-all">{detalhe.r.datahora}</dd>
+            </dl>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

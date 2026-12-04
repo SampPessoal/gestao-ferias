@@ -24,6 +24,7 @@ export const PAGINAS: { nome: string; caminho: string; secao: string; chaves: Re
   { nome: "Relatórios", caminho: "/relatorio", secao: "Gestão", chaves: /relatorios?/, texto: "Relatórios em Excel: colaboradores, férias, histórico, atestados, abonos e outros." },
   { nome: "Feriados", caminho: "/feriados", secao: "Gestão", chaves: /feriados?/, texto: "Feriados usados nos cálculos (nacionais, da Bahia e de Salvador)." },
   { nome: "Cadastros", caminho: "/cadastros", secao: "Gestão", chaves: /cadastros|usuarios/, texto: "Usuários do sistema e permissões (administrador ou usuário)." },
+  { nome: "Registros de Ponto (Zorya)", caminho: "/zorya/registros-ponto", secao: "Integrações", chaves: /zorya|registros? de ponto|marcac(ao|oes) de ponto/, texto: "Consulta as marcações de ponto do Zorya por período e empregador: horários de cada dia, horas somadas, marcações fora do raio, lançamentos manuais e desconsideradas. Exporta para Excel. O token e os empregadores ficam em Zorya › Configuração (administradores)." },
 ];
 
 export type ColabRegra = { status: string; cargo: string | null; setor: string | null; empresa: string | null; valorVR: string | null; valorVT: string | null };

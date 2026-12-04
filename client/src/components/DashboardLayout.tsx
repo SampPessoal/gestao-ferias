@@ -16,6 +16,9 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
   SidebarProvider,
   SidebarTrigger,
   useSidebar,
@@ -29,7 +32,8 @@ import {
   Shield, UserCircle, ShieldCheck, Wallet, Palmtree,
   CalendarCheck, ChevronRight, Settings, Bell, FileSpreadsheet, MapPin, Heart, Receipt, ArrowLeftRight, Sparkles,
   Eye, EyeOff
-, Smile , Cake, ClipboardCheck, History, PiggyBank } from "lucide-react";
+, Smile , Cake, ClipboardCheck, History, PiggyBank, Fingerprint, Clock, ChevronDown } from "lucide-react";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { usePrivacy } from "@/contexts/PrivacyContext";
 import { useLocation } from "wouter";
 import { DashboardLayoutSkeleton } from './DashboardLayoutSkeleton';
@@ -101,6 +105,14 @@ const menuGroups = [
       { icon: UserCircle, label: "Meu Perfil", path: "/meu-perfil" },
     ]
   },
+];
+
+// Submenu de integração com o Zorya (controle de ponto)
+const zoryaItems = [
+  { icon: Clock, label: "Registros de Ponto", path: "/zorya/registros-ponto" },
+];
+const zoryaAdminItems = [
+  { icon: Settings, label: "Configuração", path: "/zorya/configuracao" },
 ];
 
 const adminItem = { icon: UserCog, label: "Cadastros", path: "/cadastros" };
@@ -231,9 +243,12 @@ function DashboardLayoutContent({ children, setSidebarWidth, noPadding, stickyHe
     ? [...menuGroups.slice(0, 5), { label: "Gestão", items: [...menuGroups[5].items, historicoItem, configItem, adminItem] }]
     : menuGroups;
 
+  const zoryaSub = isAdmin ? [...zoryaItems, ...zoryaAdminItems] : zoryaItems;
+  const zoryaAtivo = location.startsWith("/zorya");
+
   const activeItem = allGroups.flatMap(g => g.items).find(item =>
     item.path === "/" ? location === "/" : location.startsWith(item.path)
-  );
+  ) ?? zoryaSub.filter(item => location.startsWith(item.path)).map(item => ({ ...item, label: `Zorya › ${item.label}` }))[0];
 
   const initials = systemUser?.nome
     ? systemUser.nome.split(" ").slice(0, 2).map((n: string) => n[0]).join("").toUpperCase()
@@ -324,6 +339,24 @@ function DashboardLayoutContent({ children, setSidebarWidth, noPadding, stickyHe
                 </SidebarMenu>
               </div>
             ))}
+
+            {/* ── Integrações › Zorya (submenu) ── */}
+            <div className="mb-1">
+              {!isCollapsed && (
+                <p className="text-[10px] font-semibold text-sidebar-foreground/35 uppercase tracking-widest px-4 py-2 leading-none">
+                  Integrações
+                </p>
+              )}
+              <SidebarMenu className="px-2 gap-0.5">
+                <ZoryaMenu
+                  itens={zoryaSub}
+                  location={location}
+                  ativo={zoryaAtivo}
+                  isCollapsed={isCollapsed}
+                  navegar={setLocation}
+                />
+              </SidebarMenu>
+            </div>
           </SidebarContent>
 
           {/* ── Footer / Usuário ── */}
@@ -427,5 +460,61 @@ function DashboardLayoutContent({ children, setSidebarWidth, noPadding, stickyHe
       </SidebarInset>
       </StickyHeaderContext.Provider>
     </>
+  );
+}
+
+function ZoryaMenu({ itens, location, ativo, isCollapsed, navegar }: {
+  itens: { icon: React.ComponentType<{ className?: string }>; label: string; path: string }[];
+  location: string;
+  ativo: boolean;
+  isCollapsed: boolean;
+  navegar: (path: string) => void;
+}) {
+  const [aberto, setAberto] = useState(ativo);
+  useEffect(() => { if (ativo) setAberto(true); }, [ativo]);
+
+  return (
+    <Collapsible open={aberto} onOpenChange={setAberto} asChild>
+      <SidebarMenuItem>
+        <CollapsibleTrigger asChild>
+          <SidebarMenuButton
+            tooltip="Zorya"
+            isActive={ativo && isCollapsed}
+            // Com a barra recolhida (só ícones) o submenu some: o clique vai direto para a 1ª tela
+            onClick={isCollapsed ? () => navegar(itens[0].path) : undefined}
+            className={`h-9 rounded-lg text-sm font-medium transition-all duration-150 relative ${ativo
+              ? "text-sidebar-foreground"
+              : "text-sidebar-foreground/60 hover:text-sidebar-foreground/90 hover:bg-sidebar-accent/60"}`}
+          >
+            <Fingerprint className={`h-4 w-4 shrink-0 ${ativo ? "text-sky-300" : "text-sidebar-foreground/40"}`} />
+            <span className="truncate">Zorya</span>
+            <ChevronDown className={`w-3.5 h-3.5 text-sidebar-foreground/40 shrink-0 ml-auto transition-transform duration-200 ${aberto ? "" : "-rotate-90"}`} />
+          </SidebarMenuButton>
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <SidebarMenuSub className="mt-0.5">
+            {itens.map(item => {
+              const isActive = location.startsWith(item.path);
+              return (
+                <SidebarMenuSubItem key={item.path}>
+                  <SidebarMenuSubButton
+                    href={item.path}
+                    isActive={isActive}
+                    onClick={(e) => { e.preventDefault(); navegar(item.path); }}
+                    className={`h-8 cursor-pointer ${isActive
+                      ? "text-sidebar-foreground font-medium"
+                      : "text-sidebar-foreground/60 hover:text-sidebar-foreground/90"}`}
+                    style={isActive ? { background: "oklch(0.22 0.015 240 / 0.9)", boxShadow: "inset 0 0 0 1px oklch(0.30 0.012 240 / 0.6)" } : {}}
+                  >
+                    <item.icon className={`h-3.5 w-3.5 shrink-0 ${isActive ? "!text-sky-300" : "!text-sidebar-foreground/40"}`} />
+                    <span className="truncate">{item.label}</span>
+                  </SidebarMenuSubButton>
+                </SidebarMenuSubItem>
+              );
+            })}
+          </SidebarMenuSub>
+        </CollapsibleContent>
+      </SidebarMenuItem>
+    </Collapsible>
   );
 }
