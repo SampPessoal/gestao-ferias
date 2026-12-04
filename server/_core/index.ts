@@ -174,6 +174,7 @@ async function startServer() {
   });
   import("../faixaEtariaPlano").then((m) => m.agendarAtualizacaoFaixasEtarias()).catch(() => {});
   import("../resumoSemanal").then((m) => m.agendarResumoSemanal()).catch(() => {});
+  import("../zoryaSync").then((m) => m.agendarSincronizacaoZorya()).catch(() => {});
 }
 
 startServer().catch(error => {

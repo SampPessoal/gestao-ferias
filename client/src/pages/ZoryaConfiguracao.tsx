@@ -1,6 +1,6 @@
 // Zorya › Configuração (administradores): token da API e empregadores (employerId).
 import { useEffect, useState } from "react";
-import { CheckCircle2, Fingerprint, KeyRound, Loader2, Plus, ShieldCheck, Trash2, Zap } from "lucide-react";
+import { CheckCircle2, Fingerprint, KeyRound, Loader2, Plus, RefreshCw, ShieldCheck, Trash2, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -126,6 +126,80 @@ export default function ZoryaConfiguracao() {
           </div>
         )}
       </div>
+
+      <ZoryaSincronizacao />
+    </div>
+  );
+}
+
+const hojeBahia = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Bahia" });
+const diasAtras = (n: number) => { const d = new Date(`${hojeBahia()}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
+
+function ZoryaSincronizacao() {
+  const utils = trpc.useUtils();
+  const { data: st, isLoading } = trpc.zoryaSync.status.useQuery(undefined, { refetchInterval: 60_000 });
+  const [inicio, setInicio] = useState(() => diasAtras(7));
+  const [fim, setFim] = useState(hojeBahia);
+  const sincronizar = trpc.zoryaSync.sincronizar.useMutation({
+    onSuccess: (r) => { toast.success(`Sincronizado: ${r.marcacoes} marcações de ${r.colaboradores} colaboradores.`); utils.zoryaSync.status.invalidate(); utils.pendencias.listar.invalidate(); },
+    onError: (e) => { toast.error(e.message); utils.zoryaSync.status.invalidate(); },
+  });
+  const u = st?.ultima;
+  const fmt = (s: string) => new Date(s).toLocaleString("pt-BR", { timeZone: "America/Bahia" });
+
+  return (
+    <div className="rounded-xl border bg-card shadow-sm overflow-hidden">
+      <div className="px-5 py-4 border-b flex items-center gap-3">
+        <div className="w-9 h-9 rounded-lg flex items-center justify-center bg-emerald-100 dark:bg-emerald-950"><RefreshCw className="w-4 h-4 text-emerald-600" /></div>
+        <div className="flex-1">
+          <p className="text-sm font-semibold">Sincronização automática</p>
+          <p className="text-xs text-muted-foreground">A cada 30 minutos o sistema copia as marcações de ontem e de hoje; uma vez por dia refaz os últimos 7 dias. A cópia alimenta as Pendências e é usada se o Zorya ficar fora do ar.</p>
+        </div>
+        {st && (st.tabela
+          ? <span className={`text-xs font-semibold px-2 py-1 rounded-full ${u && !u.ok ? "bg-red-100 text-red-700" : "bg-emerald-100 text-emerald-700"}`}>{u && !u.ok ? "Com erro" : "Ativa"}</span>
+          : <span className="text-xs font-semibold px-2 py-1 rounded-full bg-amber-100 text-amber-800">Aguardando tabela</span>)}
+      </div>
+      {isLoading || !st ? <div className="p-5"><Skeleton className="h-16" /></div> : (
+        <div className="p-5 space-y-4">
+          {!st.tabela ? (
+            <p className="text-xs rounded-lg border border-amber-200 bg-amber-50 text-amber-800 px-3 py-2">
+              Para guardar as marcações, é preciso criar a tabela "zoryaMarcacao" no banco (migração 20261205_zorya_marcacao.sql). Enquanto isso, a tela de Registros de Ponto continua consultando o Zorya na hora.
+            </p>
+          ) : (<>
+            <div className="grid sm:grid-cols-3 gap-3 text-sm">
+              <div className="rounded-lg bg-muted/40 px-3 py-2">
+                <p className="text-[11px] uppercase tracking-wide text-muted-foreground font-semibold">Última sincronização</p>
+                <p className="font-medium">{u ? fmt(u.quando) : "Ainda não rodou"}</p>
+                {u && <p className="text-xs text-muted-foreground">{u.origem === "manual" ? `manual${u.por ? ` (${u.por})` : ""}` : "automática"} · {u.inicio.split("-").reverse().join("/")} a {u.fim.split("-").reverse().join("/")}</p>}
+              </div>
+              <div className="rounded-lg bg-muted/40 px-3 py-2">
+                <p className="text-[11px] uppercase tracking-wide text-muted-foreground font-semibold">Resultado</p>
+                {u ? (u.ok ? <p className="font-medium text-emerald-700">{u.marcacoes} marcações · {u.colaboradores} colaboradores</p> : <p className="font-medium text-red-600 text-xs">{u.erro}</p>) : <p className="text-muted-foreground">—</p>}
+              </div>
+              <div className="rounded-lg bg-muted/40 px-3 py-2">
+                <p className="text-[11px] uppercase tracking-wide text-muted-foreground font-semibold">Guardadas no sistema</p>
+                <p className="font-medium">{st.guardadas.toLocaleString("pt-BR")} marcações</p>
+                {st.desde && <p className="text-xs text-muted-foreground">desde {st.desde.split("-").reverse().join("/")}</p>}
+              </div>
+            </div>
+            {!st.automatica && <p className="text-xs text-amber-700">A rotina automática está desligada neste servidor (variável ZORYA_SYNC=off).</p>}
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="space-y-1">
+                <label className="text-xs text-muted-foreground">Sincronizar de</label>
+                <Input type="date" value={inicio} max={fim} onChange={(e) => setInicio(e.target.value)} className="w-40" />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs text-muted-foreground">até</label>
+                <Input type="date" value={fim} min={inicio} onChange={(e) => setFim(e.target.value)} className="w-40" />
+              </div>
+              <Button variant="outline" className="gap-1.5" disabled={sincronizar.isPending || st.rodando || fim < inicio} onClick={() => sincronizar.mutate({ inicio, fim })}>
+                {sincronizar.isPending || st.rodando ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />} Sincronizar agora
+              </Button>
+              <p className="text-[11px] text-muted-foreground basis-full">Use para trazer um período antigo (até 62 dias por vez). O período escolhido é substituído pela versão atual do Zorya.</p>
+            </div>
+          </>)}
+        </div>
+      )}
     </div>
   );
 }

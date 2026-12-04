@@ -181,6 +181,9 @@ export async function carregarPendencias(): Promise<{ hoje: string; secoes: Seca
     planos: [...(saude as any[]).map((p) => ({ ...p, odonto: false })), ...(odonto as any[]).map((p) => ({ ...p, odonto: true }))],
     auxilios: [...(nb as any[]).map((r) => ({ colaboradorId: r.colaboradorId, tipo: "notebook" as const })), ...(cr as any[]).map((r) => ({ colaboradorId: r.colaboradorId, tipo: "creche" as const }))],
   });
+  // Ponto do Zorya (só aparece quando a sincronização automática já guardou marcações)
+  const ponto = await comLimite("ponto (Zorya)", import("./zoryaSync").then((m) => m.carregarSecaoPonto(hoje)), null, falhas, 10_000);
+  if (ponto) secoes.push(ponto);
   console.log(`[pendências] montadas em ${Date.now() - t0} ms${falhas.length ? ` (falharam: ${falhas.join(", ")})` : ""}`);
   return { hoje, secoes, falhas };
 }
