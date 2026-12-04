@@ -17,6 +17,22 @@ const autor = (ctx: unknown) => {
   const c = ctx as Ctx;
   return { createdByUserId: c.systemUser?.id ?? c.user?.id, createdByNome: c.systemUser?.nome ?? c.user?.name ?? undefined };
 };
+/** Guarda no Histórico de alterações o "antes" (para dar para desfazer). */
+async function comHistorico<T>(ctx: unknown, detalhe: string, escopo: { nome: string; col?: "id" | "colaboradorId"; ids?: number[] }[], nomes: { id: number; nome: string }[], fazer: () => Promise<T>): Promise<T> {
+  const H = await import("./juliaHistorico");
+  const fotos = await H.fotografar(escopo as any).catch(() => null);
+  const r = await fazer();
+  if (fotos) await H.registrar("loteAuxilios", nomes, fotos, (ctx as Ctx).systemUser?.nome ?? null, detalhe);
+  return r;
+}
+const TABELA_DA_ABA = { notebook: "movimentacaoAuxilioNotebook", creche: "movimentacaoAuxilioCreche", bonus: "movimentacaoBonusIndicacao" } as const;
+async function nomesDosRegistros(aba: keyof typeof TABELA_DA_ABA, ids: number[]) {
+  const db = await banco();
+  if (aba === "bonus") return (await db.select({ id: movimentacaoBonusIndicacao.id, a: movimentacaoBonusIndicacao.nomeIndicador, b: movimentacaoBonusIndicacao.nomeIndicado }).from(movimentacaoBonusIndicacao).where(inArray(movimentacaoBonusIndicacao.id, ids))).map((r) => ({ id: r.id, nome: `${r.a ?? ""} → ${r.b ?? ""}` }));
+  const t = aba === "notebook" ? movimentacaoAuxilioNotebook : movimentacaoAuxilioCreche;
+  return (await db.select({ id: t.id, nome: t.nomeColaborador }).from(t).where(inArray(t.id, ids))).map((r) => ({ id: r.id, nome: r.nome ?? "" }));
+}
+
 async function banco() {
   const db = await getDb();
   if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Banco indisponível" });
@@ -60,10 +76,11 @@ export const auxiliosLoteRouter = router({
       const semEmpresa = input.pessoas.filter((p) => !empresaDoEnum(p.empresa)).map((p) => p.nome);
       if (semEmpresa.length) throw new TRPCError({ code: "BAD_REQUEST", message: `Empresa não reconhecida para: ${semEmpresa.join(", ")}` });
       const quem = autor(ctx);
-      await db.insert(movimentacaoAuxilioNotebook).values(input.pessoas.map((p) => ({
-        colaboradorId: p.id, nomeColaborador: p.nome, empresa: empresaDoEnum(p.empresa)!, tipo: "incluir" as const,
-        dataInicio: input.dataInicio as any, valor: input.valor.toFixed(2), observacao: input.observacao, ...quem,
-      })));
+      await comHistorico(ctx, `incluir no notebook, R$ ${input.valor.toFixed(2).replace(".", ",")}`, [{ nome: "movimentacaoAuxilioNotebook", col: "colaboradorId", ids: input.pessoas.map((p) => p.id) }], input.pessoas, () =>
+        db.insert(movimentacaoAuxilioNotebook).values(input.pessoas.map((p) => ({
+          colaboradorId: p.id, nomeColaborador: p.nome, empresa: empresaDoEnum(p.empresa)!, tipo: "incluir" as const,
+          dataInicio: input.dataInicio as any, valor: input.valor.toFixed(2), observacao: input.observacao, ...quem,
+        }))));
       return { incluidos: input.pessoas.length };
     }),
 
@@ -81,6 +98,8 @@ export const auxiliosLoteRouter = router({
       soAdmin(ctx);
       const db = await banco();
       const ids = Array.from(new Set(input.ids));
+      const det = [input.valor !== undefined ? `valor R$ ${input.valor.toFixed(2).replace(".", ",")}` : "", input.dataInicio ? `início ${input.dataInicio.split("-").reverse().join("/")}` : "", input.status ? `situação ${input.status}` : ""].filter(Boolean).join(", ");
+      return comHistorico(ctx, `${input.aba}: ${det}`, [{ nome: TABELA_DA_ABA[input.aba], col: "id", ids }], await nomesDosRegistros(input.aba, ids), async () => {
       if (input.aba === "notebook") {
         const set: Record<string, unknown> = {};
         if (input.valor !== undefined) set.valor = input.valor.toFixed(2);
@@ -103,6 +122,7 @@ export const auxiliosLoteRouter = router({
       if (!Object.keys(set).length) throw new TRPCError({ code: "BAD_REQUEST", message: "Nada para alterar." });
       const r = await db.update(movimentacaoBonusIndicacao).set(set as any).where(inArray(movimentacaoBonusIndicacao.id, ids)).returning({ id: movimentacaoBonusIndicacao.id });
       return { atualizados: r.length };
+      });
     }),
 
   /** Tira várias pessoas do auxílio: lança um "excluir" para cada (o histórico fica guardado). */
@@ -113,6 +133,9 @@ export const auxiliosLoteRouter = router({
       const db = await banco();
       const quem = autor(ctx);
       const ids = Array.from(new Set(input.ids));
+      const tab = input.aba === "notebook" ? movimentacaoAuxilioNotebook : movimentacaoAuxilioCreche;
+      const donos = await db.select({ c: tab.colaboradorId, nome: tab.nomeColaborador }).from(tab).where(inArray(tab.id, ids));
+      return comHistorico(ctx, `tirar do ${input.aba}`, [{ nome: TABELA_DA_ABA[input.aba], col: "colaboradorId", ids: donos.map((d) => d.c) }], donos.map((d) => ({ id: d.c, nome: d.nome ?? "" })), async () => {
       if (input.aba === "notebook") {
         const regs = await db.select().from(movimentacaoAuxilioNotebook).where(inArray(movimentacaoAuxilioNotebook.id, ids));
         if (!regs.length) return { removidos: 0 };
@@ -131,6 +154,7 @@ export const auxiliosLoteRouter = router({
         competenciaMes: mes, competenciaAno: ano, ...quem,
       })));
       return { removidos: regs.length };
+      });
     }),
 
   /** "Apagar" do painel: só esconde da lista do painel. A Movimentação do Mês continua com todos os lançamentos.
