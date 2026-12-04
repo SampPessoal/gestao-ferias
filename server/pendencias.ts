@@ -1,7 +1,7 @@
 // Página "Pendências do mês": tudo o que precisa de atenção do RH, numa tela só.
 import { and, eq, gte } from "drizzle-orm";
 import { z } from "zod/v4";
-import { atestados, colaboradores, empresas, planoOdontologico, planoSaude, setores } from "../drizzle/schema";
+import { atestados, colaboradores, planoOdontologico, planoSaude } from "../drizzle/schema";
 import { protectedProcedure, router } from "./_core/trpc";
 import { getAuxilioCrecheAtivos, getAuxilioNotebookAtivos, getBonusIndicacaoPanel, getDb, getExamesPeriodicos } from "./db";
 import { hojeBahia, somarDias } from "./juliaDia";
@@ -140,32 +140,48 @@ export function montarSecoes(d: {
   return secoes;
 }
 
-export async function carregarPendencias(): Promise<{ hoje: string; secoes: SecaoPendencia[] }> {
+/** Espera no máximo "ms"; se passar, usa o valor de reserva e anota o que falhou (a página mostra o resto). */
+function comLimite<T>(nome: string, p: Promise<T>, reserva: T, falhas: string[], ms = 20_000): Promise<T> {
+  let t: ReturnType<typeof setTimeout> | undefined;
+  const limite = new Promise<T>((ok) => { t = setTimeout(() => { falhas.push(nome); console.error(`[pendências] ${nome}: passou de ${ms / 1000}s`); ok(reserva); }, ms); });
+  return Promise.race([
+    p.then((v) => { clearTimeout(t); return v; }).catch((e) => { clearTimeout(t); falhas.push(nome); console.error(`[pendências] ${nome}:`, e?.message ?? e); return reserva; }),
+    limite,
+  ]);
+}
+
+export async function carregarPendencias(): Promise<{ hoje: string; secoes: SecaoPendencia[]; falhas: string[] }> {
   const db = await getDb();
-  if (!db) return { hoje: hojeBahia(), secoes: [] };
+  const falhas: string[] = [];
+  if (!db) return { hoje: hojeBahia(), secoes: [], falhas: ["banco"] };
   const hoje = hojeBahia();
   const ano = Number(hoje.slice(0, 4));
-  const [colabs, fotos, exames, bonus, ats, saude, odonto, nb, cr] = await Promise.all([
-    db.select({
+  const t0 = Date.now();
+  // Em duas levas, para não ocupar todas as conexões do banco de uma vez
+  const [colabs, fotos, exames, bonus] = await Promise.all([
+    comLimite("colaboradores", db.select({
       id: colaboradores.id, nome: colaboradores.nome, status: colaboradores.status, cpf: colaboradores.cpf, dataNascimento: colaboradores.dataNascimento,
       admissao: colaboradores.admissao, setorId: colaboradores.setorId, dataLimite: colaboradores.dataLimite, saldo: colaboradores.saldo, temSeguroVida: colaboradores.temSeguroVida,
-    }).from(colaboradores).leftJoin(empresas, eq(colaboradores.empresaId, empresas.id)).leftJoin(setores, eq(colaboradores.setorId, setores.id)),
-    import("./aniversarioFotos").then((m) => m.idsComFoto()).then((m) => new Set(Array.from(m.keys()))).catch(() => null),
-    getExamesPeriodicos(ano),
-    getBonusIndicacaoPanel({ status: "pendente" }),
-    db.select({ colaboradorId: atestados.colaboradorId, dataInicio: atestados.dataInicio, dataFim: atestados.dataFim, diasAfastamento: atestados.diasAfastamento })
-      .from(atestados).where(gte(atestados.dataInicio, somarDias(hoje, -120) as any)),
-    db.select({ colaboradorId: planoSaude.colaboradorId, cpf: planoSaude.cpf, tipo: planoSaude.tipo, nome: planoSaude.nome }).from(planoSaude).where(and(eq(planoSaude.ativo, true), eq(planoSaude.tipo, "T"))),
-    db.select({ colaboradorId: planoOdontologico.colaboradorId, cpf: planoOdontologico.cpf, tipo: planoOdontologico.tipo, nome: planoOdontologico.nome }).from(planoOdontologico).where(and(eq(planoOdontologico.ativo, true), eq(planoOdontologico.tipo, "T"))).catch(() => []),
-    getAuxilioNotebookAtivos({}),
-    getAuxilioCrecheAtivos({}),
+    }).from(colaboradores).then((r) => r), [] as any[], falhas),
+    comLimite("fotos", import("./aniversarioFotos").then((m) => m.idsComFoto()).then((m) => new Set(Array.from(m.keys()))), null as Set<number> | null, falhas),
+    comLimite("exames", getExamesPeriodicos(ano), [] as any[], falhas),
+    comLimite("bônus", getBonusIndicacaoPanel({ status: "pendente" }), [] as any[], falhas),
+  ]);
+  const [ats, saude, odonto, nb, cr] = await Promise.all([
+    comLimite("atestados", db.select({ colaboradorId: atestados.colaboradorId, dataInicio: atestados.dataInicio, dataFim: atestados.dataFim, diasAfastamento: atestados.diasAfastamento })
+      .from(atestados).where(gte(atestados.dataInicio, somarDias(hoje, -120) as any)).then((r) => r), [] as any[], falhas),
+    comLimite("plano de saúde", db.select({ colaboradorId: planoSaude.colaboradorId, cpf: planoSaude.cpf, tipo: planoSaude.tipo, nome: planoSaude.nome }).from(planoSaude).where(and(eq(planoSaude.ativo, true), eq(planoSaude.tipo, "T"))).then((r) => r), [] as any[], falhas),
+    comLimite("odonto", db.select({ colaboradorId: planoOdontologico.colaboradorId, cpf: planoOdontologico.cpf, tipo: planoOdontologico.tipo, nome: planoOdontologico.nome }).from(planoOdontologico).where(and(eq(planoOdontologico.ativo, true), eq(planoOdontologico.tipo, "T"))).then((r) => r), [] as any[], falhas),
+    comLimite("auxílio notebook", getAuxilioNotebookAtivos({}), [] as any[], falhas),
+    comLimite("auxílio creche", getAuxilioCrecheAtivos({}), [] as any[], falhas),
   ]);
   const secoes = montarSecoes({
     hoje, colabs: colabs as any, fotos, exames: exames as any, bonus: bonus as any, atestados: ats as any,
-    planos: [...saude.map((p) => ({ ...p, odonto: false })), ...(odonto as any[]).map((p) => ({ ...p, odonto: true }))],
-    auxilios: [...nb.map((r: any) => ({ colaboradorId: r.colaboradorId, tipo: "notebook" as const })), ...cr.map((r: any) => ({ colaboradorId: r.colaboradorId, tipo: "creche" as const }))],
+    planos: [...(saude as any[]).map((p) => ({ ...p, odonto: false })), ...(odonto as any[]).map((p) => ({ ...p, odonto: true }))],
+    auxilios: [...(nb as any[]).map((r) => ({ colaboradorId: r.colaboradorId, tipo: "notebook" as const })), ...(cr as any[]).map((r) => ({ colaboradorId: r.colaboradorId, tipo: "creche" as const }))],
   });
-  return { hoje, secoes };
+  console.log(`[pendências] montadas em ${Date.now() - t0} ms${falhas.length ? ` (falharam: ${falhas.join(", ")})` : ""}`);
+  return { hoje, secoes, falhas };
 }
 
 export const pendenciasRouter = router({
