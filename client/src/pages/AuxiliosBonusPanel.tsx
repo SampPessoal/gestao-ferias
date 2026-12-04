@@ -1138,7 +1138,7 @@ function AbaBonus({ empresa, busca, ctx }: { empresa: string; busca: string; ctx
                 Pagamento previsto: {(() => {
                   const [y, m, d] = editForm.dataAdmissaoIndicado.split("-").map(Number);
                   const dt = new Date(Date.UTC(y, m - 1 + 3, d));
-                  return dt.toLocaleDateString("pt-BR");
+                  return dt.toLocaleDateString("pt-BR", { timeZone: "UTC" });
                 })()} (3 meses após admissão)
               </div>
             )}
