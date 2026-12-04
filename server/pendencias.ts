@@ -1,5 +1,6 @@
 // Página "Pendências do mês": tudo o que precisa de atenção do RH, numa tela só.
 import { and, eq, gte } from "drizzle-orm";
+import { naoComemora } from "../shared/naoComemora";
 import { z } from "zod/v4";
 import { atestados, colaboradores, planoOdontologico, planoSaude } from "../drizzle/schema";
 import { protectedProcedure, router } from "./_core/trpc";
@@ -49,7 +50,7 @@ export function montarSecoes(d: {
     const itens: ItemPendencia[] = [];
     for (const c of ativos) {
       const n = iso(c.dataNascimento);
-      if (!n || d.fotos.has(c.id)) continue;
+      if (!n || d.fotos.has(c.id) || naoComemora(c.id)) continue;
       let dia = `${y}-${n.slice(5)}`;
       if (dia < hoje) dia = `${y + 1}-${n.slice(5)}`;
       if (dia > fimProx) continue;

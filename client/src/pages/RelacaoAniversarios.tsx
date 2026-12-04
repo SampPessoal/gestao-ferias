@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { naoComemora, AVISO_NAO_COMEMORA } from "@shared/naoComemora";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -104,12 +105,13 @@ export default function RelacaoAniversarios() {
     try { setPrevia({ a, url: URL.createObjectURL(await cardDe(a)) }); } catch (e) { toast.error(msgErro(e)); }
   };
   const baixarTodos = async () => {
-    const prontos = filtrada.filter((a) => temFoto(a.id));
+    const prontos = filtrada.filter((a) => temFoto(a.id) && !naoComemora(a.id));
     setOcupado(`Gerando ${prontos.length} card(s)...`);
     for (const a of prontos) { await baixarCard(a); await new Promise((r) => setTimeout(r, 600)); }
     setOcupado(null);
   };
-  const qtdComFoto = lista.filter((a) => temFoto(a.id)).length;
+  const qtdComFoto = lista.filter((a) => temFoto(a.id) && !naoComemora(a.id)).length;
+  const qtdComemora = lista.filter((a) => !naoComemora(a.id)).length;
 
   const empresas = useMemo(() => Array.from(new Set(lista.map((a) => a.empresa).filter(Boolean))).sort(), [lista]);
   const filtrada = useMemo(() => {
@@ -199,7 +201,7 @@ export default function RelacaoAniversarios() {
           { rotulo: "Aniversariantes no mês", valor: String(filtrada.length), cor: "#e11d48" },
           { rotulo: `Hoje (${doisDigitos(hoje.getDate())}/${doisDigitos(hoje.getMonth() + 1)})`, valor: ehMesAtual ? String(qtdHoje) : "—", cor: "#f59e0b" },
           { rotulo: "Próximos 7 dias", valor: String(qtdProx), cor: "#3b82f6" },
-          { rotulo: "Cards prontos (com foto)", valor: `${qtdComFoto}/${lista.length}`, cor: "#10b981", barra: lista.length ? qtdComFoto / lista.length : 0 },
+          { rotulo: "Cards prontos (com foto)", valor: `${qtdComFoto}/${qtdComemora}`, cor: "#10b981", barra: qtdComemora ? qtdComFoto / qtdComemora : 0 },
         ].map((x) => (
           <div key={x.rotulo} className="rounded-xl border bg-card px-4 py-3 shadow-sm">
             <p className="text-xs text-muted-foreground">{x.rotulo}</p>
@@ -260,8 +262,9 @@ export default function RelacaoAniversarios() {
                   const s = situacao(a.dia);
                   const d = diasAte(a.dia);
                   const passou = s === "passou";
+                  const semFesta = naoComemora(a.id);
                   return (
-                    <TableRow key={a.id} className={s === "hoje" ? "bg-rose-50 dark:bg-rose-950/30" : passou ? "text-muted-foreground" : ""}>
+                    <TableRow key={a.id} className={semFesta ? "bg-amber-50/50 dark:bg-amber-950/10" : s === "hoje" ? "bg-rose-50 dark:bg-rose-950/30" : passou ? "text-muted-foreground" : ""}>
                       <TableCell className="pl-4">
                         <span className={`inline-flex h-8 w-8 items-center justify-center rounded-lg text-sm font-semibold ${
                           s === "hoje" ? "bg-rose-500 text-white" : s === "proximo" ? "bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-200" : "bg-muted"}`}>
@@ -270,7 +273,8 @@ export default function RelacaoAniversarios() {
                       </TableCell>
                       <TableCell className={passou ? "" : "font-medium"}>
                         {a.nome}
-                        {s === "hoje" && <Badge className="ml-2 bg-rose-500 hover:bg-rose-500">Hoje 🎂</Badge>}
+                        {s === "hoje" && !semFesta && <Badge className="ml-2 bg-rose-500 hover:bg-rose-500">Hoje 🎂</Badge>}
+                        {semFesta && <Badge variant="outline" className="ml-2 border-amber-300 bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200" title={AVISO_NAO_COMEMORA}>⚠ Não comemora aniversário</Badge>}
                         {s === "proximo" && <Badge variant="secondary" className="ml-2 bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-200">em {d} dia{d > 1 ? "s" : ""}</Badge>}
                       </TableCell>
                       <TableCell className="whitespace-nowrap">{ano - a.anoNascimento} anos</TableCell>
@@ -278,7 +282,9 @@ export default function RelacaoAniversarios() {
                       <TableCell>{a.setor || "—"}</TableCell>
                       <TableCell className="pr-4 text-right whitespace-nowrap">
                         <div className="inline-flex items-center justify-end gap-1.5">
-                          {temFoto(a.id) ? (<>
+                          {semFesta ? (
+                            <span className="text-xs font-medium text-amber-700 dark:text-amber-300" title={AVISO_NAO_COMEMORA}>Não fazer card (religião)</span>
+                          ) : temFoto(a.id) ? (<>
                             <Button variant="outline" size="sm" className="h-8 px-2.5" onClick={() => void verCard(a)}><Eye className="w-3.5 h-3.5 mr-1" />Ver</Button>
                             <Button variant="outline" size="sm" className="h-8 px-2.5" onClick={() => void baixarCard(a)}><ImageDown className="w-3.5 h-3.5 mr-1" />Baixar</Button>
                             {isAdmin && <Button variant="ghost" size="icon" className="h-8 w-8" title="Trocar a foto" aria-label={`Trocar a foto de ${a.nome}`} disabled={!!ocupado} onClick={() => { setAlvo(a); inputUma.current?.click(); }}><Camera className="w-4 h-4" /></Button>}

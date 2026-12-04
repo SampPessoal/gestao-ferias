@@ -1,4 +1,5 @@
 import { acharPorNome, mesNaPergunta, nomeBonito, normalizar, palavrasDoNome, type Colab, type RespostaJulia } from "./julia";
+import { naoComemora } from "../shared/naoComemora";
 import { idsComFoto } from "./aniversarioFotos";
 
 // Cards de aniversário pela Júlia: "card de aniversário da Silvia", "cards de dezembro", "cards de hoje".
@@ -42,6 +43,7 @@ export async function tentarCards(pergunta: string, cs: Colab[]): Promise<Respos
     if (achados.length === 1) {
       const c = achados[0];
       const n = nascimento(c);
+      if (naoComemora(c.id)) return { titulo: `Card de ${nomeBonito(c.nome)}`, texto: `${nomeBonito(c.nome)} não comemora aniversário por causa da religião, então não fazemos card nem homenagem.` };
       if (!n) return { texto: `${nomeBonito(c.nome)} não tem data de nascimento no cadastro, então não consigo montar o card.` };
       if (!temFoto(c.id)) return { titulo: `Card de ${nomeBonito(c.nome)}`, texto: `Ainda não tenho a foto de ${primeiro(c.nome)} (aniversário ${String(n.dia).padStart(2, "0")}/${String(n.mes).padStart(2, "0")}). ${ONDE_FOTO}` };
       return {
@@ -73,16 +75,18 @@ export async function tentarCards(pergunta: string, cs: Colab[]): Promise<Respos
     .sort((a, b) => a.n.dia - b.n.dia || a.c.nome.localeCompare(b.c.nome, "pt-BR"));
   if (!aniv.length) return { texto: `Ninguém faz aniversário em ${quando}.` };
 
-  const prontos = aniv.filter((x) => temFoto(x.c.id));
-  const faltam = aniv.filter((x) => !temFoto(x.c.id));
+  const semFesta = aniv.filter((x) => naoComemora(x.c.id));
+  const prontos = aniv.filter((x) => temFoto(x.c.id) && !naoComemora(x.c.id));
+  const faltam = aniv.filter((x) => !temFoto(x.c.id) && !naoComemora(x.c.id));
   const dm = (x: { n: { dia: number; mes: number } }) => `${String(x.n.dia).padStart(2, "0")}/${String(x.n.mes).padStart(2, "0")}`;
   const tabela = fotos
-    ? { colunas: ["Dia", "Nome", "Foto"], linhas: aniv.map((x) => [dm(x), nomeBonito(x.c.nome), fotos!.has(x.c.id) ? "✓ card baixado" : "falta a foto"]) }
+    ? { colunas: ["Dia", "Nome", "Foto"], linhas: aniv.map((x) => [dm(x), nomeBonito(x.c.nome), naoComemora(x.c.id) ? "não comemora (religião)" : fotos!.has(x.c.id) ? "✓ card baixado" : "falta a foto"]) }
     : { colunas: ["Dia", "Nome"], linhas: aniv.map((x) => [dm(x), nomeBonito(x.c.nome)]) };
   const partes = [
     !fotos ? `${aniv.length} aniversariante(s) em ${quando}. Baixando os cards de quem já tem foto.`
       : prontos.length ? `Baixando ${prontos.length} card(s) de ${quando}.` : `Nenhum card de ${quando} pronto ainda.`,
     faltam.length ? `Falta a foto de ${faltam.length}: ${faltam.map((x) => primeiro(x.c.nome)).join(", ")}. ${ONDE_FOTO}` : "",
+    semFesta.length ? `Sem card para ${semFesta.map((x) => nomeBonito(x.c.nome)).join(" e ")}: não comemora(m) aniversário por religião.` : "",
   ];
   return {
     titulo: `Cards de aniversário · ${dia ? quando : MESES_BR[mes - 1]}`,

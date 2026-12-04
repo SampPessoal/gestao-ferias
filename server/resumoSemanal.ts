@@ -3,6 +3,7 @@
 // Precisa das variáveis no Railway: RESEND_API_KEY e RESUMO_EMAIL_PARA (e-mails separados por vírgula);
 // opcional RESUMO_EMAIL_DE (remetente; padrão "Gestão RH <onboarding@resend.dev>").
 import { and, gte, lte } from "drizzle-orm";
+import { naoComemora } from "../shared/naoComemora";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod/v4";
 import { colaboradores, historicoFerias } from "../drizzle/schema";
@@ -40,7 +41,7 @@ export async function montarResumo(hoje = hojeBahia()): Promise<{ assunto: strin
   const ativos = cs.filter((c) => c.status === "ativo");
   const dias = new Set<string>(); for (let d = seg; d <= dom; d = somarDias(d, 1)) dias.add(d.slice(5));
   const aniv = ativos.filter((c) => c.nasc && dias.has(iso(c.nasc).slice(5))).sort((a, b) => iso(a.nasc).slice(5).localeCompare(iso(b.nasc).slice(5)))
-    .map((c) => `${br(`2000-${iso(c.nasc).slice(5)}`)} — ${nomeBonito(c.nome)}`);
+    .map((c) => `${br(`2000-${iso(c.nasc).slice(5)}`)} — ${nomeBonito(c.nome)}${naoComemora(c.id) ? " (não comemora aniversário — religião)" : ""}`);
   const fer = ferias.map((f) => ({ c: porId.get(f.id), s: iso(f.saida), r: iso(f.retorno) })).filter((f) => f.c?.status === "ativo");
   const saem = fer.filter((f) => f.s >= seg && f.s <= dom).sort((a, b) => a.s.localeCompare(b.s)).map((f) => `${br(f.s)} — ${nomeBonito(f.c!.nome)} (volta ${br(f.r)})`);
   const voltam = fer.filter((f) => f.r >= seg && f.r <= dom).sort((a, b) => a.r.localeCompare(b.r)).map((f) => `${br(f.r)} — ${nomeBonito(f.c!.nome)}`);
