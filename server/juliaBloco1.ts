@@ -262,6 +262,18 @@ async function cmdExame(t: string, cs: Colab[]): Promise<RespostaB1 | null> {
     const r = rows.find((x) => x.colaboradorId === a[0].id);
     return { titulo: `Exame periódico de ${nomeBonito(a[0].nome)} (${ano})`, texto: r?.realizou ? `Realizado em ${br(r.dataExame)}.` : `Ainda não realizou o exame de ${ano}.` };
   }
+  if (/\b(venc\w*|atrasad\w*)\b/.test(t)) {
+    // Mesmo critério da página Pendências: vencidos ou vencendo nos próximos 30 dias
+    const iso = (d: unknown) => (d instanceof Date ? d.toISOString().slice(0, 10) : String(d ?? "").slice(0, 10));
+    const lista = ativos.filter((r: any) => r.statusExame === "vencido" || r.statusExame === "a_vencer")
+      .sort((a: any, b: any) => iso(a.proximoExame).localeCompare(iso(b.proximoExame)));
+    return {
+      titulo: "Exames periódicos vencidos ou vencendo (30 dias)",
+      texto: lista.length ? `${lista.length} colaborador(es):` : "Nenhum exame vencido ou vencendo nos próximos 30 dias.",
+      tabela: lista.length ? { colunas: ["Colaborador", "Empresa", "Situação", "Próximo exame"], linhas: lista.map((r: any) => [nomeBonito(r.colaboradorNome), r.empresaNome, r.statusExame === "vencido" ? "Vencido" : "Vencendo", br(iso(r.proximoExame))]) } : undefined,
+      sugestoes: ["Exames periódicos pendentes"],
+    };
+  }
   const feitos = ativos.filter((r) => r.realizou), pend = ativos.filter((r) => !r.realizou);
   return {
     titulo: `Exames periódicos ${ano}`, texto: `${feitos.length} realizados · ${pend.length} pendentes (ativos).`,

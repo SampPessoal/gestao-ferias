@@ -323,6 +323,10 @@ async function listaFeriasDoMes(mes: number, cs: Colab[]): Promise<RespostaJulia
 // ── Roteador da pergunta ──
 export async function responderJulia(perguntaOriginal: string, ctxJulia?: unknown): Promise<RespostaJulia> {
   // Vocabulário aberto: abreviações, sinônimos, pedidos livres e erros de digitação
+  // Ponto (Zorya) antes do vocabulário, para "ponto" não virar nome de pessoa
+  const { tentarPonto } = await import("./juliaPonto");
+  const ponto = await tentarPonto(perguntaOriginal, await carregarColaboradores());
+  if (ponto) return ponto;
   const { entenderPedido, sugestoesPorTema } = await import("./juliaVocabulario");
   const pergunta = entenderPedido(perguntaOriginal, await carregarColaboradores());
   const r = await responderJuliaBase(pergunta, ctxJulia);
