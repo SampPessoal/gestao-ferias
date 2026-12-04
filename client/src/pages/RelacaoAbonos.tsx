@@ -273,11 +273,13 @@ function ColaboradorSearch({
 
 // ─── Saldo badge na tabela ────────────────────────────────────────────────────
 function SaldoBadge({ colaboradorId, anoReferencia }: { colaboradorId: number; anoReferencia: number }) {
-  const { data } = trpc.abonos.saldo.useQuery({ colaboradorId, anoReferencia });
+  // Uma consulta só para a tabela inteira (o React Query reaproveita entre as linhas)
+  const { data } = trpc.abonos.saldos.useQuery(undefined, { staleTime: 30_000 });
   if (!data) return null;
-  const { usado, saldo } = data;
+  const usado = data.find((s) => s.colaboradorId === colaboradorId && s.anoReferencia === anoReferencia)?.usado ?? 0;
+  const saldo = Math.max(0, 2 - usado);
   if (saldo === 0) return <Badge className="bg-red-100 text-red-700 border-red-200 border text-xs">Esgotado ({usado}/2)</Badge>;
-  if (usado > 0) return <Badge className="bg-blue-100 text-yellow-700 border-blue-200 border text-xs">{usado}/2 usados</Badge>;
+  if (usado > 0) return <Badge className="bg-amber-100 text-amber-800 border-amber-200 border text-xs">{usado}/2 usados</Badge>;
   return <Badge className="bg-blue-100 text-blue-700 border-blue-200 border text-xs">2 disponíveis</Badge>;
 }
 
@@ -294,7 +296,7 @@ function SaldoInfo({ colaboradorId, anoReferencia, editandoId }: {
   return (
     <div className={`flex items-center gap-2 p-3 rounded-lg border text-sm ${
       esgotado ? "bg-red-50 border-red-200 text-red-700"
-      : usado > 0 ? "bg-blue-50 border-blue-200 text-yellow-700"
+      : usado > 0 ? "bg-amber-50 border-amber-200 text-amber-800"
       : "bg-blue-50 border-blue-200 text-blue-700"
     }`}>
       {esgotado ? <AlertTriangle className="w-4 h-4 shrink-0" /> : <CheckCircle2 className="w-4 h-4 shrink-0" />}
@@ -358,6 +360,7 @@ export default function RelacaoAbonos() {
       utils.abonos.list.invalidate();
       utils.abonos.doAno.invalidate();
       utils.abonos.saldo.invalidate();
+      utils.abonos.saldos.invalidate();
       fecharModal();
     },
     onError: (err) => toast.error(err.message || "Erro ao registrar abono."),
@@ -369,6 +372,7 @@ export default function RelacaoAbonos() {
       utils.abonos.list.invalidate();
       utils.abonos.doAno.invalidate();
       utils.abonos.saldo.invalidate();
+      utils.abonos.saldos.invalidate();
       fecharModal();
     },
     onError: (err) => toast.error(err.message || "Erro ao atualizar abono."),
@@ -380,6 +384,7 @@ export default function RelacaoAbonos() {
       utils.abonos.list.invalidate();
       utils.abonos.doAno.invalidate();
       utils.abonos.saldo.invalidate();
+      utils.abonos.saldos.invalidate();
       setConfirmDelete(null);
     },
     onError: () => toast.error("Erro ao remover abono."),

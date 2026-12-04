@@ -1806,6 +1806,17 @@ export async function getSaldoAbonoPorColaborador(colaboradorId: number, anoRefe
   return Number(result[0]?.total ?? 0);
 }
 
+/** Dias de abono usados por colaborador e ano (uma consulta só, para a tabela de abonos). */
+export async function getSaldosAbono(): Promise<{ colaboradorId: number; anoReferencia: number; usado: number }[]> {
+  const db = await getDb();
+  if (!db) return [];
+  const rows = await db
+    .select({ colaboradorId: abonos.colaboradorId, anoReferencia: abonos.anoReferencia, usado: sql<number>`COALESCE(SUM(${abonos.diasAbonados}), 0)` })
+    .from(abonos)
+    .groupBy(abonos.colaboradorId, abonos.anoReferencia);
+  return rows.map((r) => ({ colaboradorId: r.colaboradorId, anoReferencia: r.anoReferencia, usado: Number(r.usado) }));
+}
+
 export async function createAbono(data: InsertAbono) {
   const db = await getDb();
   if (!db) throw new Error("Database unavailable");

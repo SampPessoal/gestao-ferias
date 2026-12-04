@@ -643,6 +643,11 @@ export const appRouter = router({
         return getAbonosDoAnoCalendario(input);
       }),
 
+    /** Todos os saldos de uma vez (a tabela usa isto em vez de uma consulta por linha) */
+    saldos: protectedProcedure.query(async () => {
+      const { getSaldosAbono } = await import("./db");
+      return getSaldosAbono();
+    }),
     saldo: protectedProcedure
       .input(z.object({ colaboradorId: z.number(), anoReferencia: z.number() }))
       .query(async ({ input }) => {

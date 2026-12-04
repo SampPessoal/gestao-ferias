@@ -1643,7 +1643,7 @@ function AbaBonusIndicacao({ mes, ano, empresa, onDataLoad }: { mes: number; ano
             </div>
             {form.dataAdmissaoIndicado && (
               <div className="rounded-lg border border-blue-300 bg-blue-50 px-3 py-2 text-xs text-blue-700">
-                Pagamento previsto: {(() => { const [y, m, d] = form.dataAdmissaoIndicado.split("-").map(Number); const dt = new Date(Date.UTC(y, m - 1 + 3, d)); return dt.toLocaleDateString("pt-BR"); })()}  (3 meses após admissão)
+                Pagamento previsto: {(() => { const [y, m, d] = form.dataAdmissaoIndicado.split("-").map(Number); const dt = new Date(Date.UTC(y, m - 1 + 3, d)); return dt.toLocaleDateString("pt-BR", { timeZone: "UTC" }); })()}  (3 meses após admissão)
               </div>
             )}
             <div><label className="text-xs text-muted-foreground mb-1 block">Valor do Bônus (R$)</label><InputMoeda onValorChange={v => setForm(f => ({ ...f, valorBonus: v }))} value={form.valorBonus}  /></div>

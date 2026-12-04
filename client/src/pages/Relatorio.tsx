@@ -459,7 +459,7 @@ function BotoesExport({
         <FileText className="w-4 h-4 text-primary" /> CSV
       </Button>
       <Button onClick={downloadExcel} disabled={!canExport} variant="outline"
-        className="gap-2 h-9 border-blue-200 hover:border-emerald-400 hover:bg-blue-50 text-blue-700 text-sm">
+        className="gap-2 h-9 border-emerald-200 hover:border-emerald-400 hover:bg-emerald-50 text-emerald-700 text-sm">
         <FileSpreadsheet className="w-4 h-4" /> Excel
       </Button>
       <Button onClick={downloadPdf} disabled={!canExport} variant="outline"
