@@ -74,6 +74,8 @@ export default function ZoryaRegistrosPonto() {
   const [detalhe, setDetalhe] = useState<{ pessoa: Linha; r: MarcacaoDia; data: string } | null>(null);
 
   const regQ = trpc.zorya.registros.useQuery(filtro ?? { inicio, fim }, { enabled: !!filtro && !!statusQ.data?.configurado, retry: false, staleTime: 60_000 });
+  const syncQ = trpc.zoryaSync.status.useQuery(undefined, { staleTime: 60_000 });
+  const ultimaSync = syncQ.data?.ultima;
 
   const consultar = () => {
     if (fim < inicio) return;
@@ -88,7 +90,7 @@ export default function ZoryaRegistrosPonto() {
           : r.origem === 4;
 
   const lista = useMemo(() => {
-    const dados = (regQ.data ?? []) as Linha[];
+    const dados = (regQ.data?.colaboradores ?? []) as Linha[];
     return dados
       .filter((p) => !busca.trim() || contemTexto(p.nome, busca) || p.matricula.includes(busca.trim()))
       .map((p) => ({ ...p, registros: p.registros.filter(filtrar) }))
@@ -97,7 +99,7 @@ export default function ZoryaRegistrosPonto() {
   }, [regQ.data, busca, situacao]);
 
   const totais = useMemo(() => {
-    const todos = ((regQ.data ?? []) as Linha[]);
+    const todos = ((regQ.data?.colaboradores ?? []) as Linha[]);
     const regs = todos.flatMap((p) => p.registros);
     return {
       pessoas: todos.length,
@@ -197,6 +199,15 @@ export default function ZoryaRegistrosPonto() {
             )}
           </div>
           {fim < inicio && <p className="text-xs text-red-600 mt-2">A data final é anterior à inicial.</p>}
+          {syncQ.data?.tabela && (
+            <p className="text-[11px] text-muted-foreground mt-3 flex items-center gap-1.5">
+              <RefreshCw className="w-3 h-3" />
+              Sincronização automática a cada 30 min
+              {ultimaSync
+                ? <> · última em {new Date(ultimaSync.quando).toLocaleString("pt-BR", { timeZone: "America/Bahia" })}{ultimaSync.ok ? ` (${ultimaSync.marcacoes} marcações)` : <span className="text-red-600"> — falhou: {ultimaSync.erro}</span>}</>
+                : " · ainda não rodou"}
+            </p>
+          )}
         </CardContent></Card>
 
         {!filtro ? (
@@ -212,6 +223,11 @@ export default function ZoryaRegistrosPonto() {
             <p className="text-sm text-muted-foreground">{regQ.error.message}</p>
           </CardContent></Card>
         ) : (<>
+          {regQ.data?.aviso && (
+            <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 text-amber-900 px-3 py-2 text-sm dark:bg-amber-950/30 dark:border-amber-900 dark:text-amber-200">
+              <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />{regQ.data.aviso}
+            </div>
+          )}
           <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
             {[
               { t: "Colaboradores", v: totais.pessoas, c: "text-foreground" },

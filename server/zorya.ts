@@ -160,24 +160,42 @@ export const zoryaRouter = router({
     if (!ids.length) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Nenhum empregador do Zorya cadastrado." });
 
     let dados: ZoryaColaborador[];
+    let fonte: "zorya" | "copia" = "zorya";
+    let aviso: string | null = null;
     try { dados = await buscarRegistros(cfg.token, ids, input.inicio, input.fim); }
-    catch (e) { throw new TRPCError({ code: "BAD_REQUEST", message: (e as Error).message }); }
-
-    // Liga com o cadastro local pela matrícula (campo "codigo" do colaborador)
-    const mapa = new Map<string, { id: number; empresa: string | null; setor: string | null }>();
-    const matriculas = Array.from(new Set(dados.map((d) => (d.matricula ?? "").trim()).filter(Boolean)));
-    if (matriculas.length) {
-      try {
-        const db = await getDb();
-        if (db) {
-          const linhas = (await db.execute(sql`SELECT c."id", c."codigo", e."nome" AS empresa, s."nome" AS setor FROM "colaboradores" c
-            LEFT JOIN "empresas" e ON e."id" = c."empresaId" LEFT JOIN "setores" s ON s."id" = c."setorId"
-            WHERE c."codigo" IN (${sql.join(matriculas.map((m) => sql`${m}`), sql`, `)})`)) as unknown as { id: number; codigo: string; empresa: string | null; setor: string | null }[];
-          for (const l of linhas) mapa.set(String(l.codigo).trim(), { id: l.id, empresa: l.empresa, setor: l.setor });
-        }
-      } catch (e) { console.error("[zorya] ligação com colaboradores:", (e as Error).message); }
+    catch (e) {
+      // Zorya fora do ar ou com erro: usa a cópia guardada pela sincronização automática, se houver
+      const { lerCopia } = await import("./zoryaSync");
+      const copia = await lerCopia(input.inicio, input.fim, input.empregadores?.length ? input.empregadores : null).catch(() => null);
+      if (!copia) throw new TRPCError({ code: "BAD_REQUEST", message: (e as Error).message });
+      dados = copia.dados;
+      fonte = "copia";
+      aviso = `O Zorya não respondeu agora (${(e as Error).message}). Mostrando a cópia guardada pelo sistema${copia.ultima ? `, sincronizada em ${new Date(copia.ultima).toLocaleString("pt-BR", { timeZone: "America/Bahia" })}` : ""}.`;
     }
 
+    const mapa = await ligarColaboradores(dados.map((d) => d.matricula ?? ""));
+    return { fonte, aviso, colaboradores: montarColaboradores(dados, mapa) };
+  }),
+});
+
+/** Liga com o cadastro local pela matrícula (campo "codigo" do colaborador). */
+export async function ligarColaboradores(matriculasBrutas: string[]) {
+  const mapa = new Map<string, { id: number; empresa: string | null; setor: string | null }>();
+  const matriculas = Array.from(new Set(matriculasBrutas.map((m) => (m ?? "").trim()).filter(Boolean)));
+  if (!matriculas.length) return mapa;
+  try {
+    const db = await getDb();
+    if (db) {
+      const linhas = (await db.execute(sql`SELECT c."id", c."codigo", e."nome" AS empresa, s."nome" AS setor FROM "colaboradores" c
+        LEFT JOIN "empresas" e ON e."id" = c."empresaId" LEFT JOIN "setores" s ON s."id" = c."setorId"
+        WHERE c."codigo" IN (${sql.join(matriculas.map((m) => sql`${m}`), sql`, `)})`)) as unknown as { id: number; codigo: string; empresa: string | null; setor: string | null }[];
+      for (const l of linhas) mapa.set(String(l.codigo).trim(), { id: l.id, empresa: l.empresa, setor: l.setor });
+    }
+  } catch (e) { console.error("[zorya] ligação com colaboradores:", (e as Error).message); }
+  return mapa;
+}
+
+function montarColaboradores(dados: ZoryaColaborador[], mapa: Awaited<ReturnType<typeof ligarColaboradores>>) {
     return dados.map((d) => {
       const local = mapa.get((d.matricula ?? "").trim()) ?? null;
       return {
@@ -198,5 +216,4 @@ export const zoryaRouter = router({
         })).sort((a, b) => String(a.datahora).localeCompare(String(b.datahora))),
       };
     }).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
-  }),
-});
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { lerEmpregadores, paraYYYYMMDD, urlRegistros } from "./zorya";
-import { minutosTrabalhados, rotuloOrigem, separarDataHora } from "../client/src/lib/zorya";
+import { minutosTrabalhados, rotuloOrigem, separarDataHora } from "../shared/zorya";
 
 describe("Zorya — chamada da API", () => {
   it("monta a URL com vários employerId e datas YYYYMMDD", () => {
@@ -38,5 +38,34 @@ describe("Zorya — exibição das marcações", () => {
   it("traduz a origem", () => {
     expect(rotuloOrigem(4)).toBe("Lançamento manual");
     expect(rotuloOrigem(99)).toBe("Origem 99");
+  });
+});
+
+describe("Zorya — sincronização", () => {
+  it("converte a resposta em linhas, só no período e sem repetidas", async () => {
+    const { paraLinhas } = await import("./zoryaSync");
+    const reg = (datahora: string, extra = {}) => ({ datahora, dentrodoraio: true, latitude: "-12.9", longitude: "-38.4", origem: 2, protocolo: `P-${datahora}`, status: true, ...extra });
+    const dados = [{ idfuncionario: "f1", matricula: " 123 ", nome: "ANA LIMA", registros: [
+      reg("2026-12-01 08:00:00"), reg("2026-12-01 08:00:00"), reg("2026-12-02 12:00:00", { dentrodoraio: "NA", status: false }), reg("2026-12-09 08:00:00"),
+    ] }];
+    const linhas = paraLinhas(dados as any, "emp1", "2026-12-01", "2026-12-07", new Map([["123", 7]]));
+    expect(linhas.map((l) => `${l.data} ${l.hora}`)).toEqual(["2026-12-01 08:00", "2026-12-02 12:00"]);
+    expect(linhas[0]).toMatchObject({ empregador: "emp1", matricula: "123", colaboradorId: 7, dentrodoraio: true, status: true });
+    expect(linhas[1]).toMatchObject({ dentrodoraio: null, status: false });
+  });
+
+  it("aponta dias com marcações ímpares ou fora do raio (sem contar hoje)", async () => {
+    const { secaoPontoZorya } = await import("./zoryaSync");
+    const m = (data: string, hora: string, extra = {}) => ({ colaboradorId: 1, nome: "ANA DA SILVA", data, hora, status: true, dentrodoraio: true, ...extra });
+    const s = secaoPontoZorya("2026-12-05", [
+      m("2026-12-03", "08:00"), m("2026-12-03", "12:00"), m("2026-12-03", "13:00"),           // ímpar
+      m("2026-12-04", "08:00"), m("2026-12-04", "17:00", { dentrodoraio: false }),            // fora do raio
+      m("2026-12-02", "08:00"), m("2026-12-02", "17:00"), m("2026-12-02", "18:00", { status: false }), // ok (desconsiderada não conta)
+      m("2026-12-05", "08:00"),                                                               // hoje: ignora
+    ]);
+    expect(s.chave).toBe("ponto");
+    expect(s.itens.map((i) => i.detalhe)).toEqual(["04/12: fora do raio às 17:00", "03/12: 3 marcação(ões) — falta entrada ou saída"]);
+    expect(s.itens[0].nome).toBe("Ana da Silva");
+    expect(s.itens[1].urgente).toBe(true);
   });
 });
