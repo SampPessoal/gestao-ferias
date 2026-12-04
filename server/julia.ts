@@ -348,6 +348,9 @@ async function responderJuliaBase(pergunta: string, ctxJulia?: unknown): Promise
   const { tentarCards } = await import("./juliaCards");
   const card = await tentarCards(pergunta, cs);
   if (card) return card;
+  const { tentarDia } = await import("./juliaDia");
+  const dia = await tentarDia(pergunta, cs);
+  if (dia) return dia;
   const { tentarBloco6 } = await import("./juliaBloco6");
   const acesso = ctxJulia as { systemUser?: { role?: string }; user?: { role?: string } } | undefined;
   const podeVerHistorico = (acesso?.systemUser?.role ?? acesso?.user?.role) === "admin";
