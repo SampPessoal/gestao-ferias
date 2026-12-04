@@ -14,7 +14,7 @@ import {
   Table, TableCell, TableRow, TextRun, VerticalAlign, WidthType,
 } from "docx";
 import { getColaboradorById } from "./db";
-import { escolherModelo, preencherModelo, desenharFichaPdf } from "./fichaRegistro";
+import { escolherModelo, preencherModelo, desenharFichaPdf, desenharFichasPdf } from "./fichaRegistro";
 import { desenharFichaWord } from "./fichaRegistro/word";
 import { carregarDadosFichaRegistro, montarMapaFichaRegistro } from "./fichaRegistro/dados";
 import {
@@ -433,6 +433,37 @@ export function registerFichaExportRoutes(
       // Sem dados pessoais no log: apenas o id e a mensagem técnica
       console.error(`[FichaExport] Falha ao gerar ficha ${formato} do colaborador ${id}:`, (error as Error).message);
       return res.status(500).json({ error: "Não foi possível gerar a ficha" });
+    }
+  });
+
+  // Várias fichas num PDF só, para imprimir de uma vez (Relatórios → Colaboradores → "Fichas")
+  app.post("/api/colaboradores/fichas", requireAuth, async (req: Request, res: Response) => {
+    const ids = Array.isArray(req.body?.ids) ? Array.from(new Set((req.body.ids as unknown[]).map(Number).filter((n) => Number.isInteger(n) && n > 0))) : [];
+    if (!ids.length || ids.length > 300) return res.status(400).json({ error: "Escolha de 1 a 300 colaboradores" });
+    try {
+      const emissao = emissaoAgora();
+      const modelos = [];
+      const semModelo: string[] = [];
+      for (const id of ids) {
+        const colaborador = await getColaboradorById(id);
+        if (!colaborador) continue;
+        const escolha = escolherModelo(colaborador.empresaNome);
+        const dados = escolha ? await carregarDadosFichaRegistro(id) : null;
+        if (!escolha || !dados) { semModelo.push(colaborador.nome); continue; }
+        modelos.push(preencherModelo(escolha.modelo, montarMapaFichaRegistro(dados, emissao.dataIso)));
+      }
+      if (!modelos.length) return res.status(422).json({ error: "Nenhuma ficha pôde ser gerada para os escolhidos" });
+      const buffer = await desenharFichasPdf(modelos, `Fichas de Registro (${modelos.length})`);
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("Content-Disposition", `attachment; filename="Fichas_de_Registro_${modelos.length}.pdf"`);
+      res.setHeader("Cache-Control", "no-store, private");
+      res.setHeader("X-Fichas-Geradas", String(modelos.length));
+      res.setHeader("X-Fichas-Sem-Modelo", String(semModelo.length));
+      res.setHeader("Content-Length", String(buffer.length));
+      return res.end(buffer);
+    } catch (error) {
+      console.error(`[FichaExport] Falha ao gerar ${ids.length} fichas:`, (error as Error).message);
+      return res.status(500).json({ error: "Não foi possível gerar as fichas" });
     }
   });
 }
