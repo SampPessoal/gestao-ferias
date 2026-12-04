@@ -105,6 +105,11 @@ export default function Pendencias() {
             </p>
           </div>
 
+          {!!data?.falhas?.length && (
+            <p className="text-xs rounded-lg border border-amber-200 bg-amber-50 text-amber-800 px-3 py-2">
+              Não consegui carregar agora: {data.falhas.join(", ")}. Clique em Atualizar daqui a pouco.
+            </p>
+          )}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-start">
             {secoes.map((s) => {
               const ic = ICONES[s.chave] ?? { icon: ClipboardList, cor: "#64748b" };
