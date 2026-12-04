@@ -5,10 +5,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Download, FileText, BarChart3, AlertTriangle, CheckCircle, Clock,
   FileSpreadsheet, FileDown, Search, X, User, Building2, Layers, Users,
-  CalendarDays, Heart, ShieldCheck, Stethoscope, CalendarCheck
+  CalendarDays, Heart, ShieldCheck, Stethoscope, CalendarCheck, ChevronDown, Printer
 } from "lucide-react";
 import { toast } from "sonner";
 import * as XLSX from "xlsx";
@@ -25,21 +26,21 @@ function fmtMoney(val: string | null | undefined): string {
   return val ?? "";
 }
 
-// Busca de colaborador com autocomplete
-function ColaboradorSearch({
+// Busca de colaborador: cada pessoa escolhida vira uma etiqueta (dá para escolher várias)
+function ColaboradoresSearch({
   value,
   onChange,
 }: {
-  value: { id: number; nome: string } | null;
-  onChange: (c: { id: number; nome: string } | null) => void;
+  value: { id: number; nome: string }[];
+  onChange: (c: { id: number; nome: string }[]) => void;
 }) {
-  const [query, setQuery] = useState(value?.nome ?? "");
+  const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
   const { data } = trpc.colaboradores.list.useQuery(
     { busca: query.length >= 2 ? query : undefined, pageSize: 10, status: "todos" },
-    { enabled: query.length >= 2 && !value }
+    { enabled: query.length >= 2 }
   );
 
   useEffect(() => {
@@ -50,36 +51,37 @@ function ColaboradorSearch({
     return () => document.removeEventListener("mousedown", handleClick);
   }, []);
 
+  const opcoes = (data?.data ?? []).filter(c => !value.some(v => v.id === c.id));
   return (
     <div ref={ref} className="relative">
       <div className="relative">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
         <Input
-          className="pl-9 pr-8"
-          placeholder="Buscar colaborador por nome..."
+          className="pl-9 pr-8 h-9"
+          placeholder={value.length ? "Adicionar outra pessoa..." : "Buscar por nome (pode escolher várias)"}
           value={query}
-          onChange={e => { setQuery(e.target.value); if (value) onChange(null); setOpen(true); }}
+          onChange={e => { setQuery(e.target.value); setOpen(true); }}
           onFocus={() => setOpen(true)}
         />
-        {(value || query) && (
-          <button className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-            onClick={() => { setQuery(""); onChange(null); setOpen(false); }}>
+        {query && (
+          <button type="button" aria-label="Limpar busca" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+            onClick={() => { setQuery(""); setOpen(false); }}>
             <X className="w-4 h-4" />
           </button>
         )}
       </div>
-      {open && !value && data?.data && data.data.length > 0 && query.length >= 2 && (
+      {open && opcoes.length > 0 && query.length >= 2 && (
         <div className="absolute z-50 mt-1 w-full rounded-xl border border-border bg-popover shadow-lg overflow-hidden">
-          {data.data.map(c => (
-            <button key={c.id} className="w-full text-left px-4 py-2.5 text-sm hover:bg-accent flex items-center gap-3"
+          {opcoes.map(c => (
+            <button key={c.id} type="button" className="w-full text-left px-4 py-2 text-sm hover:bg-accent flex items-center gap-3"
               onMouseDown={e => e.preventDefault()}
-              onClick={() => { onChange({ id: c.id, nome: c.nome }); setQuery(c.nome); setOpen(false); }}>
+              onClick={() => { onChange([...value, { id: c.id, nome: c.nome }]); setQuery(""); setOpen(false); }}>
               <div className="w-7 h-7 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
                 <span className="text-xs font-bold text-primary">{c.nome.charAt(0).toUpperCase()}</span>
               </div>
-              <div>
-                <p className="font-medium text-foreground">{c.nome}</p>
-                <p className="text-xs text-muted-foreground">{c.empresaNome ?? ""}{c.setorNome ? ` · ${c.setorNome}` : ""}</p>
+              <div className="min-w-0">
+                <p className="font-medium text-foreground truncate">{c.nome}</p>
+                <p className="text-xs text-muted-foreground truncate">{c.empresaNome ?? ""}{c.setorNome ? ` · ${c.setorNome}` : ""}</p>
               </div>
             </button>
           ))}
@@ -89,15 +91,55 @@ function ColaboradorSearch({
   );
 }
 
+// Setores com caixinhas (pode marcar vários)
+function SetoresMulti({ value, onChange, setores, empresas }: {
+  value: number[]; onChange: (v: number[]) => void;
+  setores: { id: number; nome: string; empresaId: number | null }[];
+  empresas: { id: number; nome: string }[];
+}) {
+  const nomeEmp = (id: number | null) => empresas.find(e => e.id === id)?.nome ?? "";
+  const rotulo = value.length === 0 ? "Todos os setores"
+    : value.length === 1 ? (setores.find(s => s.id === value[0])?.nome ?? "1 setor") : `${value.length} setores`;
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button variant="outline" className="w-56 h-9 justify-between font-normal">
+          <span className="truncate">{rotulo}</span>
+          <ChevronDown className="w-4 h-4 opacity-50 shrink-0" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-80 p-0">
+        <div className="flex items-center justify-between px-3 py-2 border-b">
+          <span className="text-xs font-semibold text-muted-foreground">Marque um ou mais setores</span>
+          {value.length > 0 && <button type="button" className="text-xs text-blue-600 hover:underline" onClick={() => onChange([])}>Limpar</button>}
+        </div>
+        <div className="max-h-80 overflow-y-auto py-1">
+          {setores.map(st => {
+            const on = value.includes(st.id);
+            return (
+              <label key={st.id} className={`flex items-center gap-2.5 px-3 py-1.5 text-sm cursor-pointer hover:bg-muted/60 ${on ? "bg-blue-50/70 dark:bg-blue-950/30" : ""}`}>
+                <input type="checkbox" className="h-4 w-4 accent-blue-600" checked={on}
+                  onChange={() => onChange(on ? value.filter(x => x !== st.id) : [...value, st.id])} />
+                <span className="flex-1 truncate">{st.nome}<span className="text-muted-foreground"> · {nomeEmp(st.empresaId)}</span></span>
+              </label>
+            );
+          })}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 // ── Filtros comuns ────────────────────────────────────────────────────────────
 
 type FiltroComum = {
   empresaId?: number;
-  setorId?: number;
+  setorIds: number[];
   grupo?: string; // "fabrica" | "live" | "todos"
-  colaborador: { id: number; nome: string } | null;
+  colaboradores: { id: number; nome: string }[];
   ano?: number;
 };
+const FILTRO_VAZIO: FiltroComum = { setorIds: [], colaboradores: [] };
 
 // Grupos de setores: identifica pelo nome do setor se contém "Fábrica" ou "Live"
 const GRUPOS = [
@@ -111,6 +153,33 @@ function grupoMatchSetor(nomeSetor: string, grupo: string): boolean {
   if (grupo === "fabrica") return n.includes("fábrica") || n.includes("fabrica");
   if (grupo === "live") return n.includes("live");
   return true;
+}
+
+/** Aplica no navegador os filtros de grupo, setores (vários) e pessoas (várias). */
+function aplicarFiltro<T>(lista: T[], f: FiltroComum, campos: { setorId: (r: T) => number | null | undefined; setorNome: (r: T) => string | null | undefined; colaboradorId?: (r: T) => number | null | undefined }): T[] {
+  return lista.filter(r => {
+    if (f.grupo && f.grupo !== "todos" && !grupoMatchSetor(campos.setorNome(r) ?? "", f.grupo)) return false;
+    if (f.setorIds.length && !f.setorIds.includes(campos.setorId(r) ?? -1)) return false;
+    if (f.colaboradores.length && campos.colaboradorId && !f.colaboradores.some(c => c.id === campos.colaboradorId!(r))) return false;
+    return true;
+  });
+}
+
+/** Parâmetros enviados ao servidor (empresa e ano); setores e pessoas são filtrados aqui. */
+function paramsServidor(f: FiltroComum, comAno = false) {
+  const p: { empresaId?: number; ano?: number } = {};
+  if (f.empresaId) p.empresaId = f.empresaId;
+  if (comAno && f.ano) p.ano = f.ano;
+  return Object.keys(p).length ? p : undefined;
+}
+
+function Campo({ rotulo, children }: { rotulo: string; children: React.ReactNode }) {
+  return (
+    <div className="space-y-1">
+      <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">{rotulo}</p>
+      {children}
+    </div>
+  );
 }
 
 function FiltrosComuns({
@@ -129,79 +198,168 @@ function FiltrosComuns({
   extraSlot?: React.ReactNode;
 }) {
   const { data: empresas } = trpc.empresas.list.useQuery();
-  // Busca setores: se empresa selecionada, filtra por empresa; senão busca todos
-  const { data: setoresPorEmpresa } = trpc.setores.list.useQuery(
-    value.empresaId ? { empresaId: value.empresaId } : undefined
-  );
   const { data: todosSetores } = trpc.setores.list.useQuery(undefined);
-  const setores = value.empresaId ? setoresPorEmpresa : todosSetores;
-  // Filtra setores pelo grupo selecionado
-  const setoresFiltrados = (setores ?? []).filter(s =>
-    !value.grupo || value.grupo === "todos" ? true : grupoMatchSetor(s.nome, value.grupo)
-  );
+  const setoresFiltrados = (todosSetores ?? [])
+    .filter(s => !value.empresaId || s.empresaId === value.empresaId)
+    .filter(s => !value.grupo || value.grupo === "todos" ? true : grupoMatchSetor(s.nome, value.grupo))
+    .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
   const anoAtual = new Date().getFullYear();
   const anos = Array.from({ length: 5 }, (_, i) => anoAtual - i);
+  const temFiltro = !!(value.empresaId || value.setorIds.length || value.colaboradores.length || (value.grupo && value.grupo !== "todos") || value.ano);
 
   return (
-    <div className="flex flex-wrap gap-3 items-end">
-      {/* Filtro de Grupo */}
-      {!semGrupo && (
-        <div className="space-y-1 min-w-44">
-          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Grupo</p>
-          <Select value={value.grupo ?? "todos"}
-            onValueChange={v => onChange({ ...value, grupo: v !== "todos" ? v : undefined, empresaId: undefined, setorId: undefined })}>
-            <SelectTrigger className="w-44"><SelectValue placeholder="Todos os grupos" /></SelectTrigger>
-            <SelectContent>
-              {GRUPOS.map(g => <SelectItem key={g.value} value={g.value}>{g.label}</SelectItem>)}
-            </SelectContent>
-          </Select>
-        </div>
-      )}
-      {/* Filtro de Empresa — oculto quando grupo está ativo */}
-      {(!value.grupo || value.grupo === "todos") && (
-        <div className="space-y-1 min-w-44">
-          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Empresa</p>
-          <Select value={value.empresaId ? String(value.empresaId) : "todos"}
-            onValueChange={v => onChange({ ...value, empresaId: v !== "todos" ? Number(v) : undefined, setorId: undefined })}>
-            <SelectTrigger className="w-52"><SelectValue placeholder="Todas" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="todos">Todas as empresas</SelectItem>
-              {empresas?.map(e => <SelectItem key={e.id} value={String(e.id)}>{e.nome}</SelectItem>)}
-            </SelectContent>
-          </Select>
-        </div>
-      )}
-      <div className="space-y-1 min-w-44">
-        <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Setor</p>
-        <Select value={value.setorId ? String(value.setorId) : "todos"}
-          onValueChange={v => onChange({ ...value, setorId: v !== "todos" ? Number(v) : undefined })}>
-          <SelectTrigger className="w-52"><SelectValue placeholder="Todos" /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="todos">Todos os setores</SelectItem>
-            {setoresFiltrados.map(s => <SelectItem key={s.id} value={String(s.id)}>{s.nome}</SelectItem>)}
-          </SelectContent>
-        </Select>
+    <div className="rounded-xl border border-border/60 bg-muted/20 p-4 space-y-3">
+      <div className="flex flex-wrap gap-3 items-end">
+        {!semGrupo && (
+          <Campo rotulo="Grupo">
+            <Select value={value.grupo ?? "todos"}
+              onValueChange={v => onChange({ ...value, grupo: v !== "todos" ? v : undefined, empresaId: undefined, setorIds: [] })}>
+              <SelectTrigger className="w-40 h-9"><SelectValue placeholder="Todos os grupos" /></SelectTrigger>
+              <SelectContent>
+                {GRUPOS.map(g => <SelectItem key={g.value} value={g.value}>{g.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </Campo>
+        )}
+        {(!value.grupo || value.grupo === "todos") && (
+          <Campo rotulo="Empresa">
+            <Select value={value.empresaId ? String(value.empresaId) : "todos"}
+              onValueChange={v => onChange({ ...value, empresaId: v !== "todos" ? Number(v) : undefined, setorIds: [] })}>
+              <SelectTrigger className="w-44 h-9"><SelectValue placeholder="Todas" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todos">Todas as empresas</SelectItem>
+                {empresas?.map(e => <SelectItem key={e.id} value={String(e.id)}>{e.nome}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </Campo>
+        )}
+        <Campo rotulo="Setores">
+          <SetoresMulti value={value.setorIds} onChange={v => onChange({ ...value, setorIds: v })} setores={setoresFiltrados} empresas={empresas ?? []} />
+        </Campo>
+        {!semAno && (
+          <Campo rotulo="Ano">
+            <Select value={value.ano ? String(value.ano) : "todos"}
+              onValueChange={v => onChange({ ...value, ano: v !== "todos" ? Number(v) : undefined })}>
+              <SelectTrigger className="w-32 h-9"><SelectValue placeholder="Todos" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todos">Todos os anos</SelectItem>
+                {anos.map(a => <SelectItem key={a} value={String(a)}>{a}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </Campo>
+        )}
+        {extraSlot}
+        {!semColaborador && (
+          <div className="flex-1 min-w-64">
+            <Campo rotulo="Colaboradores">
+              <ColaboradoresSearch value={value.colaboradores} onChange={c => onChange({ ...value, colaboradores: c })} />
+            </Campo>
+          </div>
+        )}
+        {temFiltro && (
+          <Button variant="ghost" size="sm" className="h-9" onClick={() => onChange({ ...FILTRO_VAZIO })}>
+            <X className="w-4 h-4 mr-1" /> Limpar filtros
+          </Button>
+        )}
       </div>
-      {!semColaborador && (
-        <div className="space-y-1 min-w-56">
-          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Colaborador</p>
-          <ColaboradorSearch value={value.colaborador} onChange={c => onChange({ ...value, colaborador: c })} />
+      {value.colaboradores.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {value.colaboradores.map(c => (
+            <span key={c.id} className="inline-flex items-center gap-1 rounded-full bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200 pl-2.5 pr-1 py-0.5 text-xs font-medium">
+              {c.nome}
+              <button type="button" aria-label={`Tirar ${c.nome}`} className="rounded-full p-0.5 hover:bg-blue-200 dark:hover:bg-blue-900"
+                onClick={() => onChange({ ...value, colaboradores: value.colaboradores.filter(x => x.id !== c.id) })}>
+                <X className="w-3 h-3" />
+              </button>
+            </span>
+          ))}
         </div>
       )}
-      {!semAno && (
-        <div className="space-y-1 min-w-32">
-          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Ano</p>
-          <Select value={value.ano ? String(value.ano) : "todos"}
-            onValueChange={v => onChange({ ...value, ano: v !== "todos" ? Number(v) : undefined })}>
-            <SelectTrigger className="w-32"><SelectValue placeholder="Todos" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="todos">Todos os anos</SelectItem>
-              {anos.map(a => <SelectItem key={a} value={String(a)}>{a}</SelectItem>)}
-            </SelectContent>
-          </Select>
+    </div>
+  );
+}
+
+// ── Resultado: prévia com seleção + exportação ───────────────────────────────
+
+function ResultadoExport({
+  rows,
+  chaves,
+  nomeArquivo,
+  colsPdf,
+  titulo,
+  disabled,
+  extraAcoes,
+}: {
+  rows: Record<string, any>[];
+  /** identificador de cada linha (mesma ordem de rows) */
+  chaves: (string | number)[];
+  nomeArquivo: string;
+  colsPdf: string[];
+  titulo: string;
+  disabled?: boolean;
+  /** botões extras que recebem as linhas que serão usadas (marcadas ou todas) */
+  extraAcoes?: (indices: number[]) => React.ReactNode;
+}) {
+  const [marcadas, setMarcadas] = useState<Set<string | number>>(new Set());
+  // Esquece marcações de linhas que saíram do filtro
+  const visiveis = new Set(chaves);
+  const marcadasVisiveis = Array.from(marcadas).filter(k => visiveis.has(k));
+  const indices = marcadasVisiveis.length
+    ? chaves.map((k, i) => (marcadas.has(k) ? i : -1)).filter(i => i >= 0)
+    : chaves.map((_, i) => i);
+  const usar = indices.map(i => rows[i]);
+  const todas = chaves.length > 0 && chaves.every(k => marcadas.has(k));
+  const alternar = (k: string | number) => setMarcadas(m => { const n = new Set(m); n.has(k) ? n.delete(k) : n.add(k); return n; });
+  const alternarTodas = () => setMarcadas(todas ? new Set() : new Set(chaves));
+  const LIMITE = 300;
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-sm font-semibold text-foreground mr-auto">
+          {marcadasVisiveis.length
+            ? <>{marcadasVisiveis.length} marcado{marcadasVisiveis.length > 1 ? "s" : ""} <span className="font-normal text-muted-foreground">de {rows.length}</span>
+                <button type="button" className="ml-2 text-xs font-normal text-blue-600 hover:underline" onClick={() => setMarcadas(new Set())}>desmarcar</button></>
+            : <>{rows.length} registro{rows.length !== 1 ? "s" : ""} <span className="font-normal text-muted-foreground text-xs">· marque na lista para exportar só alguns</span></>}
+        </p>
+        <BotoesExport rows={usar} nomeArquivo={nomeArquivo} colsPdf={colsPdf} titulo={titulo} disabled={disabled} />
+        {extraAcoes?.(indices)}
+      </div>
+      <div className="rounded-xl border border-border/60 overflow-hidden">
+        <div className="max-h-[420px] overflow-auto">
+          <table className="w-full text-sm">
+            <thead className="sticky top-0 z-10">
+              <tr className="bg-muted/80 backdrop-blur border-b border-border/60">
+                <th className="w-10 pl-4 py-2.5">
+                  <input type="checkbox" aria-label="Marcar todos" className="h-4 w-4 accent-blue-600 cursor-pointer" checked={todas}
+                    ref={el => { if (el) el.indeterminate = !todas && marcadasVisiveis.length > 0; }} onChange={alternarTodas} disabled={!rows.length} />
+                </th>
+                {colsPdf.map(c => <th key={c} className="text-left px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground whitespace-nowrap">{c}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.slice(0, LIMITE).map((r, i) => {
+                const k = chaves[i];
+                const on = marcadas.has(k);
+                return (
+                  <tr key={String(k)} className={`border-b border-border/40 last:border-0 cursor-pointer ${on ? "bg-blue-50/70 dark:bg-blue-950/30" : "hover:bg-muted/30"}`} onClick={() => alternar(k)}>
+                    <td className="pl-4 py-2" onClick={e => e.stopPropagation()}>
+                      <input type="checkbox" aria-label={`Marcar ${r[colsPdf[0]]}`} className="h-4 w-4 accent-blue-600 cursor-pointer" checked={on} onChange={() => alternar(k)} />
+                    </td>
+                    {colsPdf.map((c, j) => (
+                      <td key={c} className={`px-3 py-2 whitespace-nowrap ${j === 0 ? "font-semibold text-foreground" : "text-muted-foreground"}`}>{r[c] === "" || r[c] == null ? "—" : String(r[c])}</td>
+                    ))}
+                  </tr>
+                );
+              })}
+              {!rows.length && (
+                <tr><td colSpan={colsPdf.length + 1} className="text-center py-10 text-sm text-muted-foreground">Nenhum registro com esses filtros.</td></tr>
+              )}
+            </tbody>
+          </table>
         </div>
-      )}
-      {extraSlot}
+        {rows.length > LIMITE && <p className="px-4 py-2 text-xs text-muted-foreground border-t">Mostrando os primeiros {LIMITE} na tela; a exportação leva todos os {rows.length}.</p>}
+      </div>
     </div>
   );
 }
@@ -296,11 +454,6 @@ function BotoesExport({
 
   return (
     <div className="flex flex-wrap gap-3 items-center">
-      {canExport && (
-        <Badge className="text-[10px] bg-blue-100 text-blue-700 border-blue-200 mr-1">
-          {rows.length} registro{rows.length !== 1 ? "s" : ""}
-        </Badge>
-      )}
       <Button onClick={downloadCsv} disabled={!canExport} variant="outline"
         className="gap-2 h-9 border-border/60 hover:border-primary/40 hover:bg-primary/5 text-sm">
         <FileText className="w-4 h-4 text-primary" /> CSV
@@ -316,6 +469,7 @@ function BotoesExport({
     </div>
   );
 }
+
 
 // ── Seção de módulo ───────────────────────────────────────────────────────────
 
@@ -351,28 +505,55 @@ type ModuloId = typeof MODULOS[number]["id"];
 
 // ── Módulo: Colaboradores ─────────────────────────────────────────────────────
 
+/** Baixa as fichas de registro dos escolhidos num PDF só (para imprimir de uma vez). */
+function BotaoFichas({ ids }: { ids: number[] }) {
+  const [baixando, setBaixando] = useState(false);
+  const MAX = 60;
+  async function baixar() {
+    if (!ids.length) return;
+    if (ids.length > MAX) { toast.error(`São ${ids.length} pessoas. Escolha setores ou marque na lista (até ${MAX} fichas por vez).`); return; }
+    setBaixando(true);
+    try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      const token = localStorage.getItem("gf_sys_token");
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const resp = await fetch("/api/colaboradores/fichas", { method: "POST", credentials: "include", headers, cache: "no-store", body: JSON.stringify({ ids }) });
+      if (!resp.ok) {
+        const msg = resp.status === 401 ? "Sua sessão expirou. Entre novamente." : ((await resp.json().catch(() => null))?.error ?? "Não foi possível gerar as fichas.");
+        throw new Error(msg);
+      }
+      const blob = await resp.blob();
+      const nome = /filename="([^"]+)"/.exec(resp.headers.get("Content-Disposition") ?? "")?.[1] ?? "Fichas_de_Registro.pdf";
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = nome;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      const geradas = Number(resp.headers.get("X-Fichas-Geradas") ?? ids.length);
+      const sem = Number(resp.headers.get("X-Fichas-Sem-Modelo") ?? 0);
+      toast.success(`${geradas} ficha${geradas > 1 ? "s" : ""} num PDF só, pronta${geradas > 1 ? "s" : ""} para imprimir.${sem ? ` ${sem} sem modelo de ficha ficaram de fora.` : ""}`);
+    } catch (e) {
+      toast.error((e as Error).message || "Não foi possível gerar as fichas.");
+    } finally {
+      setBaixando(false);
+    }
+  }
+  return (
+    <Button onClick={baixar} disabled={!ids.length || baixando} className="gap-2 h-9 text-sm bg-blue-600 hover:bg-blue-500 text-white">
+      <Printer className="w-4 h-4" />{baixando ? "Gerando fichas..." : `Ficha${ids.length !== 1 ? "s" : ""} de registro (${ids.length})`}
+    </Button>
+  );
+}
+
 function ModuloColaboradores() {
-  const [filtro, setFiltro] = useState<FiltroComum>({ colaborador: null });
-  const [statusFiltro, setStatusFiltro] = useState<"todos" | "ativo" | "inativo">("todos");
-  const { data: todosSetores } = trpc.setores.list.useQuery(undefined);
-  const params = {
-    ...(filtro.empresaId ? { empresaId: filtro.empresaId } : {}),
-    ...(filtro.setorId ? { setorId: filtro.setorId } : {}),
-    ...(filtro.colaborador ? { colaboradorId: filtro.colaborador.id } : {}),
-  };
-  const { data } = trpc.colaboradores.exportCsv.useQuery(Object.keys(params).length > 0 ? params : undefined);
+  const [filtro, setFiltro] = useState<FiltroComum>({ ...FILTRO_VAZIO });
+  const [statusFiltro, setStatusFiltro] = useState<"todos" | "ativo" | "inativo">("ativo");
+  const { data } = trpc.colaboradores.exportCsv.useQuery(paramsServidor(filtro));
 
-  // Filtra por status e por grupo no frontend
-  const dadosFiltrados = (data ?? []).filter(c => {
-    if (statusFiltro === "ativo" && c.status !== "ativo") return false;
-    if (statusFiltro === "inativo" && c.status === "ativo") return false;
-    if (!filtro.grupo || filtro.grupo === "todos") return true;
-    const nomeSetor = (todosSetores ?? []).find(s => s.nome === c.setorNome)?.nome ?? c.setorNome ?? "";
-    return grupoMatchSetor(nomeSetor, filtro.grupo);
-  });
-
-  const totalAtivos = (data ?? []).filter(c => c.status === "ativo").length;
-  const totalInativos = (data ?? []).filter(c => c.status !== "ativo").length;
+  const filtrados = aplicarFiltro(data ?? [], filtro, { setorId: c => c.setorId, setorNome: c => c.setorNome, colaboradorId: c => c.id });
+  const dadosFiltrados = filtrados.filter(c => statusFiltro === "todos" ? true : statusFiltro === "ativo" ? c.status === "ativo" : c.status !== "ativo");
+  const totalAtivos = filtrados.filter(c => c.status === "ativo").length;
+  const totalInativos = filtrados.length - totalAtivos;
 
   const rows = dadosFiltrados.map(c => ({
     "Código": c.codigo ?? "",
@@ -400,41 +581,28 @@ function ModuloColaboradores() {
     "Contato Emergência": c.contatoEmergenciaNome ?? "",
     "Tel. Emergência": c.contatoEmergenciaTelefone ?? "",
   }));
+  const ids = dadosFiltrados.map(c => c.id);
   return (
-    <ModuloSection titulo="Colaboradores" descricao="Ficha cadastral completa: dados pessoais, documentos e contatos">
-      {/* Abas de filtro por status */}
-      <div className="flex items-center gap-1.5 p-1 rounded-xl bg-muted/50 border border-border/50 w-fit mb-1">
+    <ModuloSection titulo="Colaboradores" descricao="Dados cadastrais e fichas de registro — escolha setores e pessoas">
+      <div className="flex items-center gap-1 p-1 rounded-xl bg-muted/50 border border-border/50 w-fit">
         {([
-          { value: "todos", label: "Todos", count: (data ?? []).length },
           { value: "ativo", label: "Ativos", count: totalAtivos },
           { value: "inativo", label: "Inativos", count: totalInativos },
+          { value: "todos", label: "Todos", count: filtrados.length },
         ] as const).map(tab => (
-          <button
-            key={tab.value}
-            type="button"
-            onClick={() => setStatusFiltro(tab.value)}
-            className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-sm font-medium transition-all duration-150 ${
-              statusFiltro === tab.value
-                ? tab.value === "ativo"
-                  ? "bg-emerald-600 text-white shadow-sm"
-                  : tab.value === "inativo"
-                  ? "bg-slate-600 text-white shadow-sm"
-                  : "bg-background text-foreground shadow-sm border border-border/60"
-                : "text-muted-foreground hover:text-foreground hover:bg-muted"
-            }`}
-          >
+          <button key={tab.value} type="button" onClick={() => setStatusFiltro(tab.value)}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+              statusFiltro === tab.value ? "bg-background text-foreground shadow-sm border border-border/60" : "text-muted-foreground hover:text-foreground"}`}>
             {tab.label}
-            <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${
-              statusFiltro === tab.value
-                ? "bg-white/20 text-inherit"
-                : "bg-muted text-muted-foreground"
-            }`}>{tab.count}</span>
+            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground">{tab.count}</span>
           </button>
         ))}
       </div>
       <FiltrosComuns value={filtro} onChange={setFiltro} semAno />
-      <BotoesExport rows={rows} nomeArquivo={`relatorio-colaboradores-${statusFiltro}`} titulo={`Relatório de Colaboradores — ${statusFiltro === "ativo" ? "Ativos" : statusFiltro === "inativo" ? "Inativos" : "Todos"}`}
-        colsPdf={["Nome", "Empresa", "Setor", "Status", "Admissão", "Data de Nascimento", "CPF", "RG", "Cargo", "Telefone"]} />
+      <ResultadoExport rows={rows} chaves={ids} nomeArquivo={`relatorio-colaboradores-${statusFiltro}`}
+        titulo={`Relatório de Colaboradores — ${statusFiltro === "ativo" ? "Ativos" : statusFiltro === "inativo" ? "Inativos" : "Todos"}`}
+        colsPdf={["Nome", "Empresa", "Setor", "Status", "Admissão", "Data de Nascimento", "CPF", "RG", "Cargo", "Telefone"]}
+        extraAcoes={indices => <BotaoFichas ids={indices.map(i => ids[i])} />} />
     </ModuloSection>
   );
 }
@@ -442,18 +610,10 @@ function ModuloColaboradores() {
 // ── Módulo: Férias (situação atual) ──────────────────────────────────────────
 
 function ModuloFerias() {
-  const [filtro, setFiltro] = useState<FiltroComum>({ colaborador: null });
-  const params = {
-    ...(filtro.empresaId ? { empresaId: filtro.empresaId } : {}),
-    ...(filtro.setorId ? { setorId: filtro.setorId } : {}),
-    ...(filtro.colaborador ? { colaboradorId: filtro.colaborador.id } : {}),
-  };
-  const { data } = trpc.colaboradores.exportCsv.useQuery(Object.keys(params).length > 0 ? params : undefined);
-  const rows = (data ?? []).filter(c => {
-    if (c.status !== "ativo") return false;
-    if (!filtro.grupo || filtro.grupo === "todos") return true;
-    return grupoMatchSetor(c.setorNome ?? "", filtro.grupo);
-  }).map(c => ({
+  const [filtro, setFiltro] = useState<FiltroComum>({ ...FILTRO_VAZIO });
+  const { data } = trpc.colaboradores.exportCsv.useQuery(paramsServidor(filtro));
+  const lista = aplicarFiltro((data ?? []).filter(c => c.status === "ativo"), filtro, { setorId: c => c.setorId, setorNome: c => c.setorNome, colaboradorId: c => c.id });
+  const rows = lista.map(c => ({
     "Nome": c.nome,
     "Empresa": c.empresaNome ?? "",
     "Setor": c.setorNome ?? "",
@@ -473,7 +633,7 @@ function ModuloFerias() {
   return (
     <ModuloSection titulo="Férias — Situação Atual" descricao="Saldo, vencimentos e planejamentos de férias dos colaboradores ativos">
       <FiltrosComuns value={filtro} onChange={setFiltro} semAno />
-      <BotoesExport rows={rows} nomeArquivo="relatorio-ferias" titulo="Relatório de Férias — Situação Atual"
+      <ResultadoExport rows={rows} chaves={lista.map(c => c.id)} nomeArquivo="relatorio-ferias" titulo="Relatório de Férias — Situação Atual"
         colsPdf={["Nome", "Empresa", "Setor", "Admissão", "Período Aquisitivo", "Vencimento", "Data Limite", "Saldo (dias)"]} />
     </ModuloSection>
   );
@@ -482,18 +642,10 @@ function ModuloFerias() {
 // ── Módulo: Histórico de Férias ───────────────────────────────────────────────
 
 function ModuloHistoricoFerias() {
-  const [filtro, setFiltro] = useState<FiltroComum>({ colaborador: null });
-  const params = {
-    ...(filtro.empresaId ? { empresaId: filtro.empresaId } : {}),
-    ...(filtro.setorId ? { setorId: filtro.setorId } : {}),
-    ...(filtro.colaborador ? { colaboradorId: filtro.colaborador.id } : {}),
-    ...(filtro.ano ? { ano: filtro.ano } : {}),
-  };
-  const { data } = trpc.historicoFerias.exportar.useQuery(Object.keys(params).length > 0 ? params : undefined);
-  const rows = (data ?? []).filter(h => {
-    if (!filtro.grupo || filtro.grupo === "todos") return true;
-    return grupoMatchSetor(h.setorNome ?? "", filtro.grupo);
-  }).map(h => ({
+  const [filtro, setFiltro] = useState<FiltroComum>({ ...FILTRO_VAZIO });
+  const { data } = trpc.historicoFerias.exportar.useQuery(paramsServidor(filtro, true));
+  const lista = aplicarFiltro(data ?? [], filtro, { setorId: h => h.setorId, setorNome: h => h.setorNome, colaboradorId: h => h.colaboradorId });
+  const rows = lista.map(h => ({
     "Colaborador": h.colaboradorNome ?? "",
     "Empresa": h.empresaNome ?? "",
     "Setor": h.setorNome ?? "",
@@ -509,7 +661,7 @@ function ModuloHistoricoFerias() {
   return (
     <ModuloSection titulo="Histórico de Férias" descricao="Períodos de férias já gozados pelos colaboradores">
       <FiltrosComuns value={filtro} onChange={setFiltro} />
-      <BotoesExport rows={rows} nomeArquivo="relatorio-historico-ferias" titulo="Relatório de Histórico de Férias"
+      <ResultadoExport rows={rows} chaves={lista.map(h => h.id)} nomeArquivo="relatorio-historico-ferias" titulo="Relatório de Histórico de Férias"
         colsPdf={["Colaborador", "Empresa", "Setor", "Saída", "Retorno", "Dias Gozados", "Venda 10 dias", "Período Ref."]} />
     </ModuloSection>
   );
@@ -518,19 +670,11 @@ function ModuloHistoricoFerias() {
 // ── Módulo: Atestados ─────────────────────────────────────────────────────────
 
 function ModuloAtestados() {
-  const [filtro, setFiltro] = useState<FiltroComum>({ colaborador: null });
+  const [filtro, setFiltro] = useState<FiltroComum>({ ...FILTRO_VAZIO });
   const TIPO_LABEL: Record<string, string> = { medico: "Médico", odontologico: "Odontológico", acompanhante: "Acompanhante", outros: "Outros" };
-  const params = {
-    ...(filtro.empresaId ? { empresaId: filtro.empresaId } : {}),
-    ...(filtro.setorId ? { setorId: filtro.setorId } : {}),
-    ...(filtro.colaborador ? { colaboradorId: filtro.colaborador.id } : {}),
-    ...(filtro.ano ? { ano: filtro.ano } : {}),
-  };
-  const { data } = trpc.atestados.exportar.useQuery(Object.keys(params).length > 0 ? params : undefined);
-  const rows = (data ?? []).filter(a => {
-    if (!filtro.grupo || filtro.grupo === "todos") return true;
-    return grupoMatchSetor(a.setorNome ?? "", filtro.grupo);
-  }).map(a => ({
+  const { data } = trpc.atestados.exportar.useQuery(paramsServidor(filtro, true));
+  const lista = aplicarFiltro(data ?? [], filtro, { setorId: a => a.setorId, setorNome: a => a.setorNome, colaboradorId: a => a.colaboradorId });
+  const rows = lista.map(a => ({
     "Colaborador": a.colaboradorNome ?? "",
     "Empresa": a.empresaNome ?? "",
     "Setor": a.setorNome ?? "",
@@ -546,7 +690,7 @@ function ModuloAtestados() {
   return (
     <ModuloSection titulo="Atestados Médicos" descricao="Afastamentos por atestado médico, odontológico e outros">
       <FiltrosComuns value={filtro} onChange={setFiltro} />
-      <BotoesExport rows={rows} nomeArquivo="relatorio-atestados" titulo="Relatório de Atestados"
+      <ResultadoExport rows={rows} chaves={lista.map(a => a.id)} nomeArquivo="relatorio-atestados" titulo="Relatório de Atestados"
         colsPdf={["Colaborador", "Empresa", "Setor", "Início", "Fim", "Dias Afastamento", "Tipo", "CID", "Médico"]} />
     </ModuloSection>
   );
@@ -555,18 +699,10 @@ function ModuloAtestados() {
 // ── Módulo: Abonos ────────────────────────────────────────────────────────────
 
 function ModuloAbonos() {
-  const [filtro, setFiltro] = useState<FiltroComum>({ colaborador: null });
-  const params = {
-    ...(filtro.empresaId ? { empresaId: filtro.empresaId } : {}),
-    ...(filtro.setorId ? { setorId: filtro.setorId } : {}),
-    ...(filtro.colaborador ? { colaboradorId: filtro.colaborador.id } : {}),
-    ...(filtro.ano ? { ano: filtro.ano } : {}),
-  };
-  const { data } = trpc.abonos.exportar.useQuery(Object.keys(params).length > 0 ? params : undefined);
-  const rows = (data ?? []).filter(a => {
-    if (!filtro.grupo || filtro.grupo === "todos") return true;
-    return grupoMatchSetor(a.setorNome ?? "", filtro.grupo);
-  }).map(a => ({
+  const [filtro, setFiltro] = useState<FiltroComum>({ ...FILTRO_VAZIO });
+  const { data } = trpc.abonos.exportar.useQuery(paramsServidor(filtro, true));
+  const lista = aplicarFiltro(data ?? [], filtro, { setorId: a => a.setorId, setorNome: a => a.setorNome, colaboradorId: a => a.colaboradorId });
+  const rows = lista.map(a => ({
     "Colaborador": a.colaboradorNome ?? "",
     "Empresa": a.empresaNome ?? "",
     "Setor": a.setorNome ?? "",
@@ -580,7 +716,7 @@ function ModuloAbonos() {
   return (
     <ModuloSection titulo="Abonos Sociais" descricao="Dias de folga abonados por colaborador (2 dias/ano)">
       <FiltrosComuns value={filtro} onChange={setFiltro} />
-      <BotoesExport rows={rows} nomeArquivo="relatorio-abonos" titulo="Relatório de Abonos Sociais"
+      <ResultadoExport rows={rows} chaves={lista.map(a => a.id)} nomeArquivo="relatorio-abonos" titulo="Relatório de Abonos Sociais"
         colsPdf={["Colaborador", "Empresa", "Setor", "Ano Referência", "Data Abono 1", "Data Abono 2", "Dias Abonados"]} />
     </ModuloSection>
   );
@@ -589,16 +725,10 @@ function ModuloAbonos() {
 // ── Módulo: Benefícios ────────────────────────────────────────────────────────
 
 function ModuloBeneficios() {
-  const [filtro, setFiltro] = useState<FiltroComum>({ colaborador: null });
-  const params = {
-    ...(filtro.empresaId ? { empresaId: filtro.empresaId } : {}),
-    ...(filtro.setorId ? { setorId: filtro.setorId } : {}),
-  };
-  const { data } = trpc.beneficios.exportar.useQuery(Object.keys(params).length > 0 ? params : undefined);
-  const rows = (data ?? []).filter(b => {
-    if (!filtro.grupo || filtro.grupo === "todos") return true;
-    return grupoMatchSetor(b.setorNome ?? "", filtro.grupo);
-  }).map(b => ({
+  const [filtro, setFiltro] = useState<FiltroComum>({ ...FILTRO_VAZIO });
+  const { data } = trpc.beneficios.exportar.useQuery(paramsServidor(filtro));
+  const lista = aplicarFiltro(data ?? [], filtro, { setorId: b => (b as any).setorId, setorNome: b => b.setorNome, colaboradorId: b => b.id });
+  const rows = lista.map(b => ({
     "Colaborador": b.nome,
     "Empresa": b.empresaNome ?? "",
     "Setor": b.setorNome ?? "",
@@ -609,8 +739,8 @@ function ModuloBeneficios() {
   }));
   return (
     <ModuloSection titulo="Benefícios VR/VT" descricao="Vale-refeição, vale-transporte e auxílio veículo dos colaboradores">
-      <FiltrosComuns value={filtro} onChange={setFiltro} semColaborador semAno />
-      <BotoesExport rows={rows} nomeArquivo="relatorio-beneficios" titulo="Relatório de Benefícios VR/VT"
+      <FiltrosComuns value={filtro} onChange={setFiltro} semAno />
+      <ResultadoExport rows={rows} chaves={lista.map(b => b.id)} nomeArquivo="relatorio-beneficios" titulo="Relatório de Benefícios VR/VT"
         colsPdf={["Colaborador", "Empresa", "Setor", "Setor Benefício", "VR (R$)", "VT (R$)", "Auxílio Veículo (R$)"]} />
     </ModuloSection>
   );
@@ -619,18 +749,11 @@ function ModuloBeneficios() {
 // ── Módulo: Seguro de Vida ────────────────────────────────────────────────────
 
 function ModuloSeguroVida() {
-  const [filtro, setFiltro] = useState<FiltroComum>({ colaborador: null });
+  const [filtro, setFiltro] = useState<FiltroComum>({ ...FILTRO_VAZIO });
   const [seguro, setSeguro] = useState<"com" | "sem" | "todos">("todos");
-  const params = {
-    ...(filtro.empresaId ? { empresaId: filtro.empresaId } : {}),
-    ...(filtro.setorId ? { setorId: filtro.setorId } : {}),
-    seguro,
-  };
-  const { data } = trpc.seguroVida.exportar.useQuery(params);
-  const rows = (data ?? []).filter(s => {
-    if (!filtro.grupo || filtro.grupo === "todos") return true;
-    return grupoMatchSetor(s.setorNome ?? "", filtro.grupo);
-  }).map(s => ({
+  const { data } = trpc.seguroVida.exportar.useQuery({ ...(paramsServidor(filtro) ?? {}), seguro });
+  const lista = aplicarFiltro(data ?? [], filtro, { setorId: s => (s as any).setorId, setorNome: s => s.setorNome, colaboradorId: s => s.id });
+  const rows = lista.map(s => ({
     "Colaborador": s.nome,
     "Empresa": s.empresaNome ?? "",
     "Setor": s.setorNome ?? "",
@@ -638,22 +761,21 @@ function ModuloSeguroVida() {
     "Valor Seguro (R$)": fmtMoney(s.valorSeguroVida),
   }));
   const extraSlot = (
-    <div className="space-y-1 min-w-36">
-      <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Filtrar</p>
+    <Campo rotulo="Seguro">
       <Select value={seguro} onValueChange={v => setSeguro(v as any)}>
-        <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
+        <SelectTrigger className="w-36 h-9"><SelectValue /></SelectTrigger>
         <SelectContent>
           <SelectItem value="todos">Todos</SelectItem>
           <SelectItem value="com">Com seguro</SelectItem>
           <SelectItem value="sem">Sem seguro</SelectItem>
         </SelectContent>
       </Select>
-    </div>
+    </Campo>
   );
   return (
     <ModuloSection titulo="Seguro de Vida" descricao="Apólices e valores de seguro de vida dos colaboradores">
-      <FiltrosComuns value={filtro} onChange={setFiltro} semColaborador semAno extraSlot={extraSlot} />
-      <BotoesExport rows={rows} nomeArquivo="relatorio-seguro-vida" titulo="Relatório de Seguro de Vida"
+      <FiltrosComuns value={filtro} onChange={setFiltro} semAno extraSlot={extraSlot} />
+      <ResultadoExport rows={rows} chaves={lista.map(s => s.id)} nomeArquivo="relatorio-seguro-vida" titulo="Relatório de Seguro de Vida"
         colsPdf={["Colaborador", "Empresa", "Setor", "Tem Seguro", "Valor Seguro (R$)"]} />
     </ModuloSection>
   );
@@ -669,7 +791,7 @@ export default function Relatorio() {
   const modulo = MODULOS.find(m => m.id === abaAtiva)!;
 
   return (
-    <div className="space-y-6 animate-fade-in-up">
+    <div className="space-y-4 animate-fade-in-up">
 
       {/* Header */}
       <div className="rounded-2xl overflow-hidden" style={{
@@ -677,27 +799,27 @@ export default function Relatorio() {
         border: "1px solid oklch(0.25 0.09 252)",
         boxShadow: "0 4px 24px oklch(0.22 0.08 250 / 0.18)"
       }}>
-        <div className="px-7 py-6 flex items-center gap-4">
-          <div className="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0"
+        <div className="px-6 py-5 flex items-center gap-4">
+          <div className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0"
             style={{ background: "linear-gradient(135deg, oklch(0.48 0.20 252), oklch(0.45 0.18 255))", boxShadow: "0 4px 12px oklch(0.45 0.18 250 / 0.30)" }}>
-            <BarChart3 className="w-6 h-6 text-white" />
+            <BarChart3 className="w-5 h-5 text-white" />
           </div>
           <div>
             <h1 className="text-xl font-bold text-white leading-none tracking-tight" style={{ fontFamily: "var(--font-display)" }}>Relatórios</h1>
-            <p className="text-sm mt-1" style={{ color: "oklch(0.65 0.008 240)" }}>Exporte dados de todos os módulos do sistema — CSV, Excel ou PDF — com filtros por empresa, setor e colaborador</p>
+            <p className="text-sm mt-1" style={{ color: "oklch(0.65 0.008 240)" }}>Escolha o módulo, filtre por setores e pessoas, confira a lista e exporte em CSV, Excel ou PDF</p>
           </div>
         </div>
       </div>
 
       {/* Cards de resumo */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {[
           { label: "Colaboradores Ativos", value: stats?.ativos ?? "—", color: "border-l-primary", bg: "bg-primary/5", text: "text-primary" },
           { label: "Férias Vencidas", value: stats?.vencidas ?? "—", color: "border-l-red-500", bg: "bg-red-50", text: "text-red-600" },
           { label: "Vencem em 30 dias", value: stats?.vence30 ?? "—", color: "border-l-orange-500", bg: "bg-orange-50", text: "text-orange-600" },
           { label: "Vencem em 90 dias", value: stats?.vence90 ?? "—", color: "border-l-blue-500", bg: "bg-blue-50", text: "text-blue-600" },
         ].map(item => (
-          <div key={item.label} className={`rounded-xl border border-l-4 ${item.color} border-border/60 ${item.bg} p-4`}
+          <div key={item.label} className={`rounded-xl border border-l-4 ${item.color} border-border/60 ${item.bg} px-4 py-3`}
             style={{ boxShadow: "0 1px 3px oklch(0.145 0.03 245 / 0.06)" }}>
             <p className={`text-2xl font-bold ${item.text}`} style={{ fontFamily: "var(--font-display)" }}>{item.value}</p>
             <p className="text-xs font-medium text-muted-foreground mt-1">{item.label}</p>
@@ -707,7 +829,7 @@ export default function Relatorio() {
 
       {/* Abas de módulos */}
       <div>
-        <div className="flex flex-wrap gap-2 mb-5">
+        <div className="flex gap-1 mb-4 p-1 rounded-xl bg-muted/50 border border-border/50 overflow-x-auto">
           {MODULOS.map(m => {
             const Icon = m.icon;
             const active = abaAtiva === m.id;
@@ -715,14 +837,13 @@ export default function Relatorio() {
               <button
                 key={m.id}
                 onClick={() => setAbaAtiva(m.id)}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl border text-sm font-semibold transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md ${
-                  active
-                    ? `${m.bg} ${m.border} ${m.text} ring-2 ring-offset-1`
-                    : "border-border/60 bg-card text-muted-foreground hover:border-border hover:text-foreground"
+                type="button"
+                aria-pressed={active}
+                className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${
+                  active ? "bg-background text-foreground shadow-sm border border-border/60" : "text-muted-foreground hover:text-foreground"
                 }`}
-                style={active ? { boxShadow: `0 2px 8px ${m.color}30` } : { boxShadow: "0 1px 3px oklch(0.145 0.03 245 / 0.06)" }}
               >
-                <Icon className="w-4 h-4" />
+                <Icon className="w-4 h-4" style={{ color: active ? m.color : undefined }} />
                 {m.label}
               </button>
             );
