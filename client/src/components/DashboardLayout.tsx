@@ -29,7 +29,7 @@ import {
   Shield, UserCircle, ShieldCheck, Wallet, Palmtree,
   CalendarCheck, ChevronRight, Settings, Bell, FileSpreadsheet, MapPin, Heart, Receipt, ArrowLeftRight, Sparkles,
   Eye, EyeOff
-, Smile , Cake } from "lucide-react";
+, Smile , Cake, ClipboardCheck, History, PiggyBank } from "lucide-react";
 import { usePrivacy } from "@/contexts/PrivacyContext";
 import { useLocation } from "wouter";
 import { DashboardLayoutSkeleton } from './DashboardLayoutSkeleton';
@@ -51,6 +51,7 @@ const menuGroups = [
     label: "Principal",
     items: [
       { icon: LayoutDashboard, label: "Dashboard", path: "/" },
+      { icon: ClipboardCheck, label: "Pendências", path: "/pendencias" },
       { icon: Users, label: "Colaboradores", path: "/colaboradores" },
       { icon: Palmtree, label: "Férias", path: "/ferias" },
       { icon: CalendarCheck, label: "Calendário", path: "/calendario" },
@@ -88,6 +89,7 @@ const menuGroups = [
       { icon: Receipt, label: "Folha do Mês", path: "/folha-mes" },
       { icon: ArrowLeftRight, label: "Movimentação do Mês", path: "/movimentacao-mes" },
       { icon: Sparkles, label: "Auxílios & Bônus", path: "/auxilios-bonus" },
+      { icon: PiggyBank, label: "Custos do Mês", path: "/custos" },
     ]
   },
   {
@@ -102,6 +104,7 @@ const menuGroups = [
 ];
 
 const adminItem = { icon: UserCog, label: "Cadastros", path: "/cadastros" };
+const historicoItem = { icon: History, label: "Histórico de alterações", path: "/historico" };
 
 const SIDEBAR_WIDTH_KEY = "sidebar-width";
 const DEFAULT_WIDTH = 252;
@@ -224,7 +227,7 @@ function DashboardLayoutContent({ children, setSidebarWidth, noPadding, stickyHe
   if (isLoading) return <DashboardLayoutSkeleton />;
 
   const allGroups = isAdmin
-    ? [...menuGroups.slice(0, 5), { label: "Gestão", items: [...menuGroups[5].items, adminItem] }]
+    ? [...menuGroups.slice(0, 5), { label: "Gestão", items: [...menuGroups[5].items, historicoItem, adminItem] }]
     : menuGroups;
 
   const activeItem = allGroups.flatMap(g => g.items).find(item =>
