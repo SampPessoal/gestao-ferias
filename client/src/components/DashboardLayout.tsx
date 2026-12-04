@@ -105,6 +105,7 @@ const menuGroups = [
 
 const adminItem = { icon: UserCog, label: "Cadastros", path: "/cadastros" };
 const historicoItem = { icon: History, label: "Histórico de alterações", path: "/historico" };
+const configItem = { icon: Settings, label: "Configurações", path: "/configuracoes" };
 
 const SIDEBAR_WIDTH_KEY = "sidebar-width";
 const DEFAULT_WIDTH = 252;
@@ -227,7 +228,7 @@ function DashboardLayoutContent({ children, setSidebarWidth, noPadding, stickyHe
   if (isLoading) return <DashboardLayoutSkeleton />;
 
   const allGroups = isAdmin
-    ? [...menuGroups.slice(0, 5), { label: "Gestão", items: [...menuGroups[5].items, historicoItem, adminItem] }]
+    ? [...menuGroups.slice(0, 5), { label: "Gestão", items: [...menuGroups[5].items, historicoItem, configItem, adminItem] }]
     : menuGroups;
 
   const activeItem = allGroups.flatMap(g => g.items).find(item =>
