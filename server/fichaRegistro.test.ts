@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { MODELOS, escolherModelo, preencherModelo, desenharFichaPdf } from "./fichaRegistro";
+import { MODELOS, escolherModelo, preencherModelo, desenharFichaPdf, desenharFichasPdf } from "./fichaRegistro";
 import { montarMapaFichaRegistro, type DadosFichaRegistro } from "./fichaRegistro/dados";
 import type { ModeloFicha } from "./fichaRegistro/tipos";
 import { desenharFichaWord } from "./fichaRegistro/word";
@@ -99,6 +99,13 @@ describe("Preenchimento", () => {
 });
 
 describe("PDF", () => {
+  it("várias fichas num PDF só: 2 páginas por pessoa, todas em A4 paisagem", async () => {
+    const empresas = Object.keys(MODELOS);
+    const modelos = empresas.map((e) => preencherModelo(MODELOS[e], montarMapaFichaRegistro({ ...colab, empresaNome: e }, "2026-12-04")));
+    const txt = (await desenharFichasPdf(modelos, "teste")).toString("latin1");
+    expect(txt.match(/\/Type \/Page\b/g)?.length).toBe(2 * empresas.length);
+    expect(txt.match(/\/MediaBox \[0 0 841\.9 595\.3\]/g)?.length).toBe(2 * empresas.length);
+  });
   for (const empresa of Object.keys(MODELOS)) {
     it(`${empresa}: PDF válido em A4 paisagem com 2 páginas`, async () => {
       const buf = await desenharFichaPdf(preencherModelo(MODELOS[empresa], montarMapaFichaRegistro(colab, "2026-10-13")), "teste");

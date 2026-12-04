@@ -993,6 +993,7 @@ export async function exportColaboradoresCSV(empresaId?: number, setorId?: numbe
   return db
     .select({
       id: colaboradores.id,
+      setorId: colaboradores.setorId,
       codigo: colaboradores.codigo,
       nome: colaboradores.nome,
       status: colaboradores.status,
@@ -1062,6 +1063,8 @@ export async function exportHistoricoFerias(filters: { empresaId?: number; setor
   return db
     .select({
       id: historicoFerias.id,
+      colaboradorId: historicoFerias.colaboradorId,
+      setorId: colaboradores.setorId,
       colaboradorNome: colaboradores.nome,
       empresaNome: empresas.nome,
       setorNome: setores.nome,
@@ -1095,6 +1098,8 @@ export async function exportAbonos(filters: { empresaId?: number; setorId?: numb
   return db
     .select({
       id: abonos.id,
+      colaboradorId: abonos.colaboradorId,
+      setorId: colaboradores.setorId,
       colaboradorNome: colaboradores.nome,
       empresaNome: empresas.nome,
       setorNome: setores.nome,
@@ -1128,6 +1133,8 @@ export async function exportAtestados(filters: { empresaId?: number; setorId?: n
   return db
     .select({
       id: atestados.id,
+      colaboradorId: atestados.colaboradorId,
+      setorId: colaboradores.setorId,
       colaboradorNome: colaboradores.nome,
       empresaNome: empresas.nome,
       setorNome: setores.nome,
