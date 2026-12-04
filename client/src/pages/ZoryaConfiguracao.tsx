@@ -34,7 +34,7 @@ export default function ZoryaConfiguracao() {
   const mudar = (i: number, campo: keyof Emp, v: string) => setEmps((l) => l.map((e, j) => (j === i ? { ...e, [campo]: v } : e)));
 
   return (
-    <div className="space-y-4 animate-fade-in-up max-w-3xl">
+    <div className="space-y-4 animate-fade-in-up">
       <div className="rounded-2xl overflow-hidden" style={{ background: "linear-gradient(135deg, oklch(0.14 0.07 254) 0%, oklch(0.17 0.015 240) 100%)", border: "1px solid oklch(0.25 0.09 252)" }}>
         <div className="px-6 py-5 flex items-center gap-4">
           <div className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0" style={{ background: "linear-gradient(135deg, oklch(0.48 0.20 252), oklch(0.45 0.18 255))" }}>
@@ -47,6 +47,7 @@ export default function ZoryaConfiguracao() {
         </div>
       </div>
 
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
       <div className="rounded-xl border bg-card shadow-sm overflow-hidden">
         <div className="px-5 py-4 border-b flex items-center gap-3">
           <div className="w-9 h-9 rounded-lg flex items-center justify-center bg-sky-100 dark:bg-sky-950"><KeyRound className="w-4 h-4 text-sky-600" /></div>
@@ -128,6 +129,7 @@ export default function ZoryaConfiguracao() {
       </div>
 
       <ZoryaSincronizacao />
+      </div>
     </div>
   );
 }
