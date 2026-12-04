@@ -33,62 +33,77 @@ export function DialogDesligar({ id, aberto, onClose, onFeito }: { id: number; a
   const utils = trpc.useUtils();
   const { data: b, isLoading } = trpc.ciclo.beneficios.useQuery({ id }, { enabled: aberto });
   const [data, setData] = useState(hojeISO());
-  const [tirar, setTirar] = useState({ seguro: true, notebook: true, creche: true, vt: true });
-  const [bonusCancelar, setBonusCancelar] = useState<number[]>([]);
-  useEffect(() => { if (aberto) { setData(hojeISO()); setTirar({ seguro: true, notebook: true, creche: true, vt: true }); setBonusCancelar([]); } }, [aberto]);
+  useEffect(() => { if (aberto) setData(hojeISO()); }, [aberto]);
   const m = trpc.ciclo.desligar.useMutation({
-    onSuccess: (r) => {
-      toast.success(`Colaborador desligado. Feito: ${r.feito.join(", ")}.`);
+    onSuccess: () => {
+      toast.success("Colaborador inativado e retirado de todos os benefícios.");
       utils.colaboradores.byId.invalidate({ id }); utils.colaboradores.list.invalidate();
       utils.dashboard.stats.invalidate(); utils.dashboard.statusPorEmpresa.invalidate(); utils.dashboard.statusPorSetor.invalidate();
-      utils.pendencias.listar.invalidate();
+      utils.pendencias.listar.invalidate(); utils.ciclo.oQueTinha.invalidate({ id });
       onFeito?.(); onClose();
     },
-    onError: (e) => toast.error(e.message || "Não foi possível desligar."),
+    onError: (e) => toast.error(e.message || "Não foi possível inativar."),
   });
-  const temPlano = !!b && (b.planoSaude.length > 0 || b.odonto.length > 0);
+  const itens = !b ? [] : [
+    b.planoSaude.length ? `Plano de saúde: ${b.planoSaude.join(", ")}` : "",
+    b.odonto.length ? `Plano odontológico: ${b.odonto.join(", ")}` : "",
+    b.seguro ? "Seguro de vida" : "",
+    b.notebook ? `Auxílio notebook (${brl(b.notebook.valor)})` : "",
+    ...b.creche.map((c) => `Auxílio creche de ${c.filho} (${brl(c.valor)})`),
+    b.vr > 0 || b.vt > 0 ? `VR/VT da Planilha VR/VT${b.vr > 0 ? ` (VR ${brl(b.vr)}/dia` : ""}${b.vt > 0 ? `${b.vr > 0 ? ", " : " ("}VT ${brl(b.vt)}/dia` : ""})` : "",
+    b.folha.auxilioVeiculo > 0 ? `Auxílio veículo na folha (${brl(b.folha.auxilioVeiculo)})` : "",
+    b.folha.auxilioCelular > 0 ? `Auxílio celular na folha (${brl(b.folha.auxilioCelular)})` : "",
+  ].filter(Boolean);
   return (
     <Dialog open={aberto} onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent className="w-[calc(100vw-2rem)] max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader><DialogTitle className="flex items-center gap-2 text-base"><UserX className="w-4 h-4 text-orange-600" /> Inativar {b?.nome ?? "colaborador"}</DialogTitle></DialogHeader>
-        {isLoading || !b ? <div className="space-y-2">{[...Array(4)].map((_, i) => <Skeleton key={i} className="h-12" />)}</div> : (
+        {isLoading || !b ? <div className="space-y-2">{[...Array(4)].map((_, i) => <Skeleton key={i} className="h-10" />)}</div> : (
           <div className="space-y-3">
             <div className="flex items-center gap-3">
               <span className="text-sm flex-1">Data de demissão</span>
               <Input type="date" className="w-44 h-9" value={data} onChange={(e) => setData(e.target.value)} />
             </div>
-            <p className="text-xs text-muted-foreground">O que essa pessoa tem hoje. Marque o que deve sair junto; as saídas já vão para a Movimentação do Mês.</p>
-            <div className="space-y-2">
-              {temPlano && (
-                <Item marcado travado titulo="Plano de saúde e odontológico (sai sempre)"
-                  detalhe={[b.planoSaude.length ? `Saúde: ${b.planoSaude.join(", ")}` : "", b.odonto.length ? `Odonto: ${b.odonto.join(", ")}` : ""].filter(Boolean).join(" · ")} />
-              )}
-              {b.seguro && <Item marcado={tirar.seguro} onMarcar={(v) => setTirar((t) => ({ ...t, seguro: v }))} titulo="Tirar do seguro de vida" detalhe="Lança a exclusão na Movimentação (avisar a seguradora)" />}
-              {b.notebook && <Item marcado={tirar.notebook} onMarcar={(v) => setTirar((t) => ({ ...t, notebook: v }))} titulo="Tirar do auxílio notebook" detalhe={`${brl(b.notebook.valor)} por mês`} />}
-              {b.creche.length > 0 && <Item marcado={tirar.creche} onMarcar={(v) => setTirar((t) => ({ ...t, creche: v }))} titulo="Tirar do auxílio creche" detalhe={b.creche.map((c) => `${c.filho} (${brl(c.valor)})`).join(", ")} />}
-              {b.vt > 0 && <Item marcado={tirar.vt} onMarcar={(v) => setTirar((t) => ({ ...t, vt: v }))} titulo="Lançar exclusão do VT na Movimentação" detalhe={`VT de ${brl(b.vt)} por dia`} />}
-              {b.bonus.map((x) => (
-                <Item key={x.id} marcado={bonusCancelar.includes(x.id)} onMarcar={(v) => setBonusCancelar((l) => v ? [...l, x.id] : l.filter((i) => i !== x.id))}
-                  titulo={`Cancelar bônus por indicação de ${x.indicado}`} detalhe={`Pendente · pagamento previsto ${br(x.previsto)}`} />
-              ))}
-              <div className="rounded-lg bg-muted/40 px-3 py-2 text-xs text-muted-foreground space-y-0.5">
-                {b.vr > 0 && <p>• VR e VT saem da Planilha VR/VT automaticamente (só entram ativos).</p>}
-                {(b.folha.auxilioVeiculo > 0 || b.folha.auxilioCelular > 0) && <p>• Auxílios na folha ({[b.folha.auxilioVeiculo > 0 ? `veículo ${brl(b.folha.auxilioVeiculo)}` : "", b.folha.auxilioCelular > 0 ? `celular ${brl(b.folha.auxilioCelular)}` : ""].filter(Boolean).join(", ")}): avisar a folha.</p>}
-                {!temPlano && !b.seguro && !b.notebook && !b.creche.length && !b.bonus.length && <p>• Nenhum plano, seguro ou auxílio ativo.</p>}
-                <p>• Fica no Histórico de alterações e dá para desfazer.</p>
-              </div>
+            <div className="rounded-lg border px-3 py-2.5">
+              <p className="text-sm font-semibold mb-1.5">{itens.length ? "Vai sair de tudo:" : "Não tem nenhum benefício ativo."}</p>
+              {itens.length > 0 && <ul className="space-y-1">{itens.map((t) => <li key={t} className="flex items-start gap-2 text-sm"><CheckCircle2 className="w-4 h-4 text-orange-500 mt-0.5 shrink-0" /> {t}</li>)}</ul>}
             </div>
+            <p className="text-xs text-muted-foreground">
+              Nada é lançado na Movimentação do Mês. Na ficha dele fica só um lembrete do que ele tinha. Se precisar, dá para desfazer no Histórico de alterações.
+            </p>
+            {b.bonus.length > 0 && (
+              <p className="text-xs rounded-lg border border-amber-200 bg-amber-50 text-amber-800 px-3 py-2">
+                Ele tem {b.bonus.length} bônus por indicação pendente ({b.bonus.map((x) => x.indicado).join(", ")}). O bônus não muda: decida em Auxílios & Bônus.
+              </p>
+            )}
             <div className="flex gap-2 justify-end pt-1">
               <Button variant="outline" size="sm" onClick={onClose}>Cancelar</Button>
-              <Button size="sm" className="bg-orange-600 hover:bg-orange-500 text-white" disabled={m.isPending || !data}
-                onClick={() => m.mutate({ id, dataDemissao: data, tirar: { ...tirar, bonusCancelar } })}>
-                {m.isPending ? "Inativando..." : "Inativar e tirar o marcado"}
+              <Button size="sm" className="bg-orange-600 hover:bg-orange-500 text-white" disabled={m.isPending || !data} onClick={() => m.mutate({ id, dataDemissao: data })}>
+                {m.isPending ? "Inativando..." : "Inativar e tirar de tudo"}
               </Button>
             </div>
           </div>
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Lembrete do que o colaborador inativo tinha quando saiu. */
+export function LembreteDesligamento({ id }: { id: number }) {
+  const { data } = trpc.ciclo.oQueTinha.useQuery({ id });
+  if (!data || !data.itens.length) return null;
+  const quando = new Date(data.quando);
+  return (
+    <div className="rounded-xl border border-slate-200 bg-slate-50 dark:bg-slate-900/40 dark:border-slate-700 px-4 py-3">
+      <p className="text-sm font-semibold text-foreground">O que ele tinha quando foi inativado</p>
+      <ul className="mt-1.5 grid gap-1 sm:grid-cols-2">
+        {data.itens.map((t) => <li key={t} className="text-sm text-muted-foreground">• {t}</li>)}
+      </ul>
+      <p className="text-[11px] text-muted-foreground mt-2">
+        Só para consulta: ele já não está em nenhum desses benefícios. Registrado em {isNaN(quando.getTime()) ? data.quando : quando.toLocaleDateString("pt-BR", { timeZone: "America/Bahia" })}{data.usuario ? ` por ${data.usuario}` : ""}.
+      </p>
+    </div>
   );
 }
 

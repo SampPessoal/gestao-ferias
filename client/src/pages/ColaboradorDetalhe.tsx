@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { avisoCpf } from "@shared/cpf";
-import { DialogDesligar } from "@/components/CicloColaborador";
+import { DialogDesligar, LembreteDesligamento } from "@/components/CicloColaborador";
 import { trpc } from "@/lib/trpc";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -581,6 +581,7 @@ export default function ColaboradorDetalhe({ id }: { id: number }) {
           </div>
         </div>
       </div>
+      {isInativo && <LembreteDesligamento id={id} />}
 
       {/* ── Abas da ficha: dados do colaborador e resumo de benefícios ── */}
       <nav role="tablist" aria-label="Seções da ficha" className="flex gap-7 border-b border-border/70 px-1">

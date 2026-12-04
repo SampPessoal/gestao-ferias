@@ -2,10 +2,10 @@
 // - Desligamento: mostra tudo o que a pessoa ainda tem e tira o que o RH marcar, lançando na Movimentação do Mês.
 // - Admissão: VR/VT, seguro de vida, auxílio notebook e VT na Movimentação, com lembretes (exame, planos).
 // Cada uma fica no Histórico de alterações (dá para desfazer).
-import { and, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod/v4";
-import { colaboradores, empresas, movimentacaoBonusIndicacao, planoOdontologico, planoSaude, setores } from "../drizzle/schema";
+import { colaboradores, empresas, movimentacaoAuxilioCreche, movimentacaoAuxilioNotebook, movimentacaoBonusIndicacao, planoOdontologico, planoSaude, setores } from "../drizzle/schema";
 import { protectedProcedure, router } from "./_core/trpc";
 import {
   createMovimentacaoAuxilioCreche, createMovimentacaoAuxilioNotebook, createMovimentacaoSeguroVida, createMovimentacaoValeTransporte,
@@ -44,13 +44,19 @@ async function dadosColaborador(id: number) {
 }
 
 /** Tudo o que o colaborador tem hoje (para a tela de desligamento). */
-export async function beneficiosDoColaborador(id: number) {
+export async function beneficiosDoColaborador(id: number, inclusiveInativo = false) {
   const { db, c } = await dadosColaborador(id);
   const { planosDoColaborador } = await import("./planosColaborador");
+  // Quem já está inativo some das listas de auxílio; para o lembrete, lê o último lançamento dele direto
+  const ultimos = async <T extends { colaboradorId: number; tipo: string; createdAt: Date }>(linhas: T[], chave: (r: T) => string) => {
+    const m = new Map<string, T>();
+    for (const r of linhas.sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt))) if (!m.has(chave(r))) m.set(chave(r), r);
+    return Array.from(m.values()).filter((r) => r.tipo === "incluir");
+  };
   const [planos, nb, cr, bonus] = await Promise.all([
     planosDoColaborador(id).catch(() => ({ saude: null, odonto: null })),
-    getAuxilioNotebookAtivos({}),
-    getAuxilioCrecheAtivos({}),
+    inclusiveInativo ? db.select().from(movimentacaoAuxilioNotebook).where(eq(movimentacaoAuxilioNotebook.colaboradorId, id)).then((l) => ultimos(l, () => "nb")) : getAuxilioNotebookAtivos({}),
+    inclusiveInativo ? db.select().from(movimentacaoAuxilioCreche).where(eq(movimentacaoAuxilioCreche.colaboradorId, id)).then((l) => ultimos(l, (r) => r.nomeFilho)) : getAuxilioCrecheAtivos({}),
     db.select().from(movimentacaoBonusIndicacao).where(and(eq(movimentacaoBonusIndicacao.indicadorId, id), eq(movimentacaoBonusIndicacao.status, "pendente"))),
   ]);
   const notebook = nb.find((r: any) => r.colaboradorId === id) as any;
@@ -110,63 +116,83 @@ async function comHistorico<T>(ctx: unknown, tipo: string, id: number, nome: str
   return r;
 }
 
+/** Texto curto do que a pessoa tinha (vai para o lembrete). */
+export function resumoDoQueTinha(b: Awaited<ReturnType<typeof beneficiosDoColaborador>>): string[] {
+  const t: string[] = [];
+  const brl = (v: number) => `R$ ${v.toFixed(2).replace(".", ",")}`;
+  if (b.planoSaude.length) t.push(`plano de saúde (${b.planoSaude.join(", ")})`);
+  if (b.odonto.length) t.push(`plano odontológico (${b.odonto.join(", ")})`);
+  if (b.seguro) t.push("seguro de vida");
+  if (b.notebook) t.push(`auxílio notebook ${brl(b.notebook.valor)}`);
+  for (const c of b.creche) t.push(`auxílio creche de ${c.filho} ${brl(c.valor)}`);
+  if (b.vr > 0) t.push(`VR ${brl(b.vr)}/dia`);
+  if (b.vt > 0) t.push(`VT ${brl(b.vt)}/dia`);
+  if (b.folha.auxilioVeiculo > 0) t.push(`auxílio veículo na folha ${brl(b.folha.auxilioVeiculo)}`);
+  if (b.folha.auxilioCelular > 0) t.push(`auxílio celular na folha ${brl(b.folha.auxilioCelular)}`);
+  return t;
+}
+
+/** Inativa (se ainda estiver ativo), tira do plano de saúde, do odonto e do seguro. Auxílios, VR/VT e folha
+ *  só consideram ativos, então somem sozinhos. Guarda no Histórico o "antes" e o lembrete do que tinha. */
+async function desligarDeTudo(ctx: unknown, id: number, nome: string, tinha: string[], dataDemissao: string | null) {
+  const planos = await idsDosPlanos(id);
+  const H = await import("./juliaHistorico");
+  const fotos = await H.fotografar([
+    { nome: "colaboradores", col: "id", ids: [id] },
+    { nome: "planoSaude", col: "id", ids: planos.saude }, { nome: "planoOdontologico", col: "id", ids: planos.odonto },
+  ] as any).catch(() => null);
+  if (dataDemissao) await toggleStatusColaborador(id, "inativo", dataDemissao);
+  const { inativarPlanoDoColaborador } = await import("./planoSaudeExclusao");
+  await inativarPlanoDoColaborador(id);
+  await updateSeguroVida(id, { temSeguroVida: false, valorSeguroVida: null });
+  if (fotos) await H.registrar("desligamento", [{ id, nome }], fotos, (ctx as Ctx).systemUser?.nome ?? null, tinha.length ? `tinha: ${tinha.join("; ")}` : "sem benefícios");
+  (await import("./julia")).esquecerMemoriaJulia();
+}
+
 export const cicloColaboradorRouter = router({
   beneficios: protectedProcedure.input(z.object({ id: z.number().int().positive() })).query(({ input }) => beneficiosDoColaborador(input.id)),
   sugestaoAdmissao: protectedProcedure.input(z.object({ id: z.number().int().positive() })).query(({ input }) => sugestaoAdmissao(input.id)),
 
-  /** Desliga o colaborador e tira os benefícios marcados (plano de saúde e odonto saem sempre, como antes). */
+  /** Inativa e tira de tudo (planos, seguro, auxílios saem das listas sozinhos). Nada vai para a Movimentação do Mês;
+   *  fica só um lembrete do que a pessoa tinha (no Histórico e na ficha dela). */
   desligar: protectedProcedure
-    .input(z.object({
-      id: z.number().int().positive(),
-      dataDemissao: DATA,
-      tirar: z.object({ seguro: z.boolean(), notebook: z.boolean(), creche: z.boolean(), vt: z.boolean(), bonusCancelar: z.array(z.number().int().positive()).max(50) }),
-    }))
+    .input(z.object({ id: z.number().int().positive(), dataDemissao: DATA }))
     .mutation(async ({ input, ctx }) => {
       soAdmin(ctx);
       const antes = await beneficiosDoColaborador(input.id);
       if (antes.status !== "ativo") throw new TRPCError({ code: "BAD_REQUEST", message: "Esse colaborador já está inativo." });
-      const emp = empresaEnum(antes.empresa);
-      const [ano, mes] = input.dataDemissao.split("-").map(Number);
-      const quem = autor(ctx);
-      const feito: string[] = [];
-      const planos = await idsDosPlanos(input.id);
-      await comHistorico(ctx, "desligamento", input.id, antes.nome, [
-        { nome: "planoSaude", col: "id", ids: planos.saude }, { nome: "planoOdontologico", col: "id", ids: planos.odonto },
-        { nome: "movimentacaoSeguroVida", col: "colaboradorId", ids: [input.id] }, { nome: "movimentacaoAuxilioNotebook", col: "colaboradorId", ids: [input.id] },
-        { nome: "movimentacaoAuxilioCreche", col: "colaboradorId", ids: [input.id] }, { nome: "movimentacaoValeTransporte", col: "colaboradorId", ids: [input.id] },
-        { nome: "movimentacaoBonusIndicacao", col: "id", ids: input.tirar.bonusCancelar },
-      ], async () => {
-        await toggleStatusColaborador(input.id, "inativo", input.dataDemissao);
-        feito.push("inativado");
-        const { inativarPlanoDoColaborador } = await import("./planoSaudeExclusao");
-        const ex = (await inativarPlanoDoColaborador(input.id)).excluidos;
-        if (ex.length) feito.push(`plano(s): ${ex.length} pessoa(s)`);
-        if (input.tirar.seguro && antes.seguro) {
-          await updateSeguroVida(input.id, { temSeguroVida: false, valorSeguroVida: null });
-          if (emp) await createMovimentacaoSeguroVida({ colaboradorId: input.id, nomeColaborador: antes.nome, empresa: emp, tipo: "excluir", data: input.dataDemissao, observacao: "Desligamento", ...quem });
-          feito.push("seguro de vida");
-        }
-        if (input.tirar.notebook && antes.notebook && emp) {
-          await createMovimentacaoAuxilioNotebook({ colaboradorId: input.id, nomeColaborador: antes.nome, empresa: emp, tipo: "excluir", dataInicio: input.dataDemissao, valor: antes.notebook.valor, observacao: "Desligamento", ...quem });
-          feito.push("auxílio notebook");
-        }
-        if (input.tirar.creche && emp) for (const f of antes.creche) {
-          await createMovimentacaoAuxilioCreche({ colaboradorId: input.id, nomeColaborador: antes.nome, empresa: emp, tipo: "excluir", nomeFilho: f.filho, valor: f.valor, observacao: "Desligamento", competenciaMes: mes, competenciaAno: ano, ...quem });
-          feito.push(`auxílio creche (${f.filho})`);
-        }
-        if (input.tirar.vt && antes.vt > 0 && emp) {
-          await createMovimentacaoValeTransporte({ colaboradorId: input.id, nomeColaborador: antes.nome, empresa: emp, tipo: "excluir", observacao: "Desligamento", competenciaMes: mes, competenciaAno: ano, ...quem });
-          feito.push("VT (movimentação)");
-        }
-        const validos = antes.bonus.map((b) => b.id).filter((b) => input.tirar.bonusCancelar.includes(b));
-        if (validos.length) {
-          const db = (await getDb())!;
-          await db.update(movimentacaoBonusIndicacao).set({ status: "cancelado" }).where(inArray(movimentacaoBonusIndicacao.id, validos));
-          feito.push(`${validos.length} bônus cancelado(s)`);
-        }
-      });
-      return { feito };
+      const tinha = resumoDoQueTinha(antes);
+      await desligarDeTudo(ctx, input.id, antes.nome, tinha, input.dataDemissao);
+      return { tinha };
     }),
+
+  /** O que a pessoa tinha quando foi inativada (lembrete na ficha dos inativos). */
+  oQueTinha: protectedProcedure.input(z.object({ id: z.number().int().positive() })).query(async ({ input }) => {
+    const db = (await getDb())!;
+    try {
+      const filtro = JSON.stringify([{ nome: "colaboradores", ids: [input.id] }]);
+      const [r] = (await db.execute(sql`SELECT "descricao", "criadoEm", "usuario" FROM "juliaHistorico" WHERE "tipo" = 'desligamento' AND "desfeito" = false AND "dados" @> ${filtro}::jsonb ORDER BY "id" DESC LIMIT 1`)) as unknown as { descricao: string; criadoEm: unknown; usuario: string | null }[];
+      if (!r) return null;
+      const m = /\(tinha: (.*)\):/.exec(r.descricao);
+      return { itens: m ? m[1].split("; ") : [], quando: r.criadoEm instanceof Date ? r.criadoEm.toISOString() : String(r.criadoEm), usuario: r.usuario };
+    } catch { return null; }
+  }),
+
+  /** Arruma quem já estava inativo e continuava marcado com plano, odonto ou seguro (uma vez só). */
+  limparInativos: protectedProcedure.mutation(async ({ ctx }) => {
+    soAdmin(ctx);
+    const db = (await getDb())!;
+    const inativos = await db.select({ id: colaboradores.id, nome: colaboradores.nome, seguro: colaboradores.temSeguroVida }).from(colaboradores).where(eq(colaboradores.status, "inativo"));
+    const arrumados: string[] = [];
+    for (const c of inativos) {
+      const b = await beneficiosDoColaborador(c.id, true);
+      if (!b.planoSaude.length && !b.odonto.length && !b.seguro) continue; // o resto já some sozinho
+      const tinha = resumoDoQueTinha(b);
+      await desligarDeTudo(ctx, c.id, c.nome, tinha, null);
+      arrumados.push(`${c.nome}: ${tinha.join(", ")}`);
+    }
+    return { arrumados };
+  }),
 
   /** Primeiros passos da admissão. */
   admitir: protectedProcedure
