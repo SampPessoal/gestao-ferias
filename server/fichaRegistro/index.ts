@@ -357,22 +357,13 @@ export function calcularLayoutFicha(doc: PDFKit.PDFDocument, modelo: ModeloFicha
   return { paginas, fs: fsUsado, larguraUtil, alturaUtil };
 }
 
-export function desenharFichaPdf(modelo: ModeloFicha, titulo: string): Promise<Buffer> {
+/** Desenha uma ficha no documento (a partir de uma página nova, exceto a primeira do documento). */
+function desenharFichaNoDoc(doc: PDFKit.PDFDocument, modelo: ModeloFicha, novaPagina: boolean) {
   const pg = modelo.page;
-  const doc = new PDFDocument({
-    size: [PT(pg.w), PT(pg.h)],
-    margins: { top: MARGEM_IMPRESSAO, bottom: MARGEM_IMPRESSAO, left: MARGEM_IMPRESSAO, right: MARGEM_IMPRESSAO },
-    autoFirstPage: true,
-    info: { Title: textoWinAnsi(titulo), Author: "Gestão RH", Creator: "Gestão RH" },
-  });
-  const chunks: Buffer[] = [];
-  doc.on("data", (c: Buffer) => chunks.push(c));
-  const fim = new Promise<Buffer>(resolve => doc.on("end", () => resolve(Buffer.concat(chunks))));
-
   const { paginas, larguraUtil } = calcularLayoutFicha(doc, modelo);
 
   paginas.forEach((itens, n) => {
-    if (n > 0) doc.addPage();
+    if (n > 0 || novaPagina) doc.addPage({ size: [PT(pg.w), PT(pg.h)], margins: { top: MARGEM_IMPRESSAO, bottom: MARGEM_IMPRESSAO, left: MARGEM_IMPRESSAO, right: MARGEM_IMPRESSAO } });
     let y = MARGEM_IMPRESSAO;
     for (const it of itens) {
       if (it.tipo === "p") {
@@ -403,6 +394,25 @@ export function desenharFichaPdf(modelo: ModeloFicha, titulo: string): Promise<B
       y += alturaLinha;
     }
   });
+}
+
+/** Várias fichas num PDF só (cada uma começa numa página nova) — para imprimir de uma vez. */
+export function desenharFichasPdf(modelos: ModeloFicha[], titulo: string): Promise<Buffer> {
+  const pg = modelos[0].page;
+  const doc = new PDFDocument({
+    size: [PT(pg.w), PT(pg.h)],
+    margins: { top: MARGEM_IMPRESSAO, bottom: MARGEM_IMPRESSAO, left: MARGEM_IMPRESSAO, right: MARGEM_IMPRESSAO },
+    autoFirstPage: true,
+    info: { Title: textoWinAnsi(titulo), Author: "Gestão RH", Creator: "Gestão RH" },
+  });
+  const chunks: Buffer[] = [];
+  doc.on("data", (c: Buffer) => chunks.push(c));
+  const fim = new Promise<Buffer>(resolve => doc.on("end", () => resolve(Buffer.concat(chunks))));
+  modelos.forEach((m, i) => desenharFichaNoDoc(doc, m, i > 0));
   doc.end();
   return fim;
+}
+
+export function desenharFichaPdf(modelo: ModeloFicha, titulo: string): Promise<Buffer> {
+  return desenharFichasPdf([modelo], titulo);
 }
