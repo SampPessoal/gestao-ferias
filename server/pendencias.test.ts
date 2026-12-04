@@ -17,7 +17,7 @@ describe("Pendências do mês", () => {
   it("desligado ainda com plano, seguro e notebook", () => {
     const s = montarSecoes({ ...vazio, hoje, colabs: [c(1, "ANA LIMA", { status: "inativo", temSeguroVida: true })] as any,
       planos: [{ colaboradorId: null, cpf: "52998224725", tipo: "T", nome: "ANA LIMA", odonto: false }], auxilios: [{ colaboradorId: 1, tipo: "notebook" }] });
-    expect(s.find((x) => x.chave === "desligados")!.itens[0].detalhe).toBe("ainda com plano de saúde, seguro de vida, auxílio notebook");
+    expect(s.find((x) => x.chave === "desligados")!.itens[0].detalhe).toBe("ainda com plano de saúde, seguro de vida");
   });
   it("cadastro incompleto (Kayla dispensada) e atestado com dias diferentes", () => {
     const s = montarSecoes({ ...vazio, hoje, colabs: [c(1, "ANA LIMA", { cpf: null }), c(2, "KAYLA DA HORA", { cpf: null, dataNascimento: null })] as any,

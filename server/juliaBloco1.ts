@@ -323,7 +323,10 @@ export async function executarBloco1(tipo: string, id: number, d: Record<string,
     await updateColaborador(id, { [String(d.campo)]: d.valor } as any);
   } else if (tipo === "status") {
     await toggleStatusColaborador(id, d.status === "inativo" ? "inativo" : "ativo", d.data ? String(d.data) : null);
-    if (d.status === "inativo") { const { inativarPlanoDoColaborador } = await import("./planoSaudeExclusao"); await inativarPlanoDoColaborador(id); }
+    if (d.status === "inativo") {
+      const { inativarPlanoDoColaborador } = await import("./planoSaudeExclusao"); await inativarPlanoDoColaborador(id);
+      const { updateSeguroVida } = await import("./db"); await updateSeguroVida(id, { temSeguroVida: false, valorSeguroVida: null });
+    }
   } else if (tipo === "cancelarFerias") {
     await deleteHistoricoFerias(Number(d.historicoId), ctx.systemUser?.id ?? undefined, ctx.systemUser?.nome ?? undefined, String(d.motivo ?? "Cancelado pela Júlia"));
   } else if (tipo === "atestado") {

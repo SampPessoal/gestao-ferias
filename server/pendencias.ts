@@ -102,10 +102,10 @@ export function montarSecoes(d: {
       if (c && c.status !== "ativo") marcar(c, p.odonto ? "plano odontológico" : "plano de saúde");
     }
     for (const c of inativos) if (c.temSeguroVida) marcar(c, "seguro de vida");
-    for (const a of d.auxilios) { const c = porId.get(a.colaboradorId); if (c && c.status !== "ativo") marcar(c, a.tipo === "notebook" ? "auxílio notebook" : "auxílio creche"); }
+    // Auxílios de quem foi inativado já somem das listas sozinhos (não precisam de aviso)
     for (const [id, o] of Array.from(ja.entries())) itens.push({ id, nome: nomeBonito(porId.get(id)!.nome), detalhe: `ainda com ${o.join(", ")}`, urgente: true });
     itens.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
-    secoes.push({ chave: "desligados", titulo: "Desligados ainda com benefício", descricao: "Inativos que continuam em plano, seguro ou auxílio", link: "/colaboradores", itens });
+    secoes.push({ chave: "desligados", titulo: "Desligados ainda com benefício", descricao: "Inativos que continuam no plano ou no seguro", link: "/colaboradores", itens });
   }
 
   // 6. Cadastros incompletos

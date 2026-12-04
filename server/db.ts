@@ -4536,6 +4536,14 @@ export async function idsOcultos(aba: AbaOculto): Promise<Set<number>> {
  *  agrupando por colaborador e mantendo apenas o mais recente por colaborador.
  *  Se o último registro for "excluir", o colaborador não aparece.
  */
+/** Ids dos colaboradores ativos (quem foi inativado some dos auxílios sem precisar lançar nada). */
+async function idsColaboradoresAtivos(): Promise<Set<number>> {
+  const db = await getDb();
+  if (!db) return new Set();
+  const r = await db.select({ id: colaboradores.id }).from(colaboradores).where(eq(colaboradores.status, "ativo"));
+  return new Set(r.map((x) => x.id));
+}
+
 export async function getAuxilioNotebookAtivos(filters: {
   empresa?: string; busca?: string;
 }) {
@@ -4557,8 +4565,9 @@ export async function getAuxilioNotebookAtivos(filters: {
       porColaborador.set(r.colaboradorId, r);
     }
   }
-  // Filtra apenas os que têm tipo "incluir" (ativos)
-  let ativos = Array.from(porColaborador.values()).filter(r => r.tipo === "incluir");
+  // Filtra apenas os que têm tipo "incluir" (ativos) e de colaboradores ativos (quem é desligado sai sozinho)
+  const colabAtivos = await idsColaboradoresAtivos();
+  let ativos = Array.from(porColaborador.values()).filter(r => r.tipo === "incluir" && colabAtivos.has(r.colaboradorId));
   // Filtro de busca por nome
   if (filters.busca) {
     const lower = filters.busca.toLowerCase();
@@ -4591,7 +4600,8 @@ export async function getAuxilioCrecheAtivos(filters: {
       porChave.set(chave, r);
     }
   }
-  let ativos = Array.from(porChave.values()).filter(r => r.tipo === "incluir");
+  const colabAtivos = await idsColaboradoresAtivos();
+  let ativos = Array.from(porChave.values()).filter(r => r.tipo === "incluir" && colabAtivos.has(r.colaboradorId));
   if (filters.busca) {
     const lower = filters.busca.toLowerCase();
     ativos = ativos.filter(r =>

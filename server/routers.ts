@@ -398,6 +398,7 @@ export const appRouter = router({
         if (input.status === "inativo") {
           const { inativarPlanoDoColaborador } = await import("./planoSaudeExclusao");
           planoSaudeExcluidos = (await inativarPlanoDoColaborador(input.id)).excluidos;
+          await updateSeguroVida(input.id, { temSeguroVida: false, valorSeguroVida: null });
         }
         return { success: true, planoSaudeExcluidos };
       }),
