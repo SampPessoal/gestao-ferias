@@ -15,7 +15,8 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from "@/components/ui/dialog";
-import { Search, ChevronRight, ChevronLeft, Plus, Users, Building2, Layers, SlidersHorizontal, X } from "lucide-react";
+import { Search, ChevronRight, ChevronLeft, Plus, Users, Building2, Layers, SlidersHorizontal, X, ArrowRightLeft, Loader2 } from "lucide-react";
+import { useSystemAuth } from "@/hooks/useSystemAuth";
 import { useTableSort } from "@/hooks/useTableSort";
 import { SortableHeader } from "@/components/SortableHeader";
 import { NomeColaborador } from "@/components/NomeColaborador";
@@ -201,6 +202,48 @@ export default function Colaboradores() {
   const utils = trpc.useUtils();
 
   const [admissaoId, setAdmissaoId] = useState<number | null>(null);
+
+  // ── Seleção e troca de setor (administradores) ──
+  const { isAdmin } = useSystemAuth();
+  type Sel = { nome: string; empresaId: number | null; empresaNome: string | null; setorNome: string | null };
+  const [selecionados, setSelecionados] = useState<Map<number, Sel>>(new Map());
+  const [trocaAberta, setTrocaAberta] = useState(false);
+  const [novoSetorId, setNovoSetorId] = useState("");
+  const linhasPagina = data?.data ?? [];
+  const todosDaPagina = linhasPagina.length > 0 && linhasPagina.every((c: any) => selecionados.has(c.id));
+  const algunsDaPagina = linhasPagina.some((c: any) => selecionados.has(c.id));
+  function alternar(c: any) {
+    setSelecionados(prev => {
+      const m = new Map(prev);
+      if (m.has(c.id)) m.delete(c.id); else m.set(c.id, { nome: c.nome, empresaId: c.empresaId ?? null, empresaNome: c.empresaNome ?? null, setorNome: c.setorNome ?? null });
+      return m;
+    });
+  }
+  function alternarPagina() {
+    setSelecionados(prev => {
+      const m = new Map(prev);
+      if (todosDaPagina) linhasPagina.forEach((c: any) => m.delete(c.id));
+      else linhasPagina.forEach((c: any) => m.set(c.id, { nome: c.nome, empresaId: c.empresaId ?? null, empresaNome: c.empresaNome ?? null, setorNome: c.setorNome ?? null }));
+      return m;
+    });
+  }
+  const setoresOrdenados = useMemo(() => {
+    const nomeEmp = new Map((empresas ?? []).map((e: any) => [e.id, e.nome as string]));
+    return (todosSetores ?? []).map((s: any) => ({ id: s.id as number, nome: s.nome as string, empresaId: s.empresaId as number, empresa: nomeEmp.get(s.empresaId) ?? "" }))
+      .sort((a, b) => a.empresa.localeCompare(b.empresa) || a.nome.localeCompare(b.nome));
+  }, [todosSetores, empresas]);
+  const setorEscolhido = setoresOrdenados.find(s => String(s.id) === novoSetorId);
+  const mudamDeEmpresa = setorEscolhido ? Array.from(selecionados.values()).filter(x => x.empresaId !== setorEscolhido.empresaId) : [];
+  const trocarSetor = trpc.colaboradores.trocarSetor.useMutation({
+    onSuccess: (r) => {
+      toast.success(`${r.atualizados} colaborador(es) agora no setor ${r.setor}.`);
+      setTrocaAberta(false); setNovoSetorId(""); setSelecionados(new Map());
+      utils.colaboradores.list.invalidate();
+      utils.colaboradores.listAtivos.invalidate();
+      utils.dashboard.statusPorSetor.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
   const createMutation = trpc.colaboradores.create.useMutation({
     onSuccess: (novo: any) => {
       if (novo?.id) setAdmissaoId(novo.id);
@@ -456,12 +499,32 @@ export default function Colaboradores() {
         </div>
       </div>
 
+      {/* ── Barra de seleção ── */}
+      {isAdmin && selecionados.size > 0 && (
+        <div className="sticky top-2 z-20 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 shadow-md flex flex-wrap items-center gap-3">
+          <p className="text-sm font-semibold text-blue-900 flex-1 min-w-[200px]">
+            {selecionados.size} selecionado{selecionados.size > 1 ? "s" : ""}
+            <span className="font-normal text-blue-800/80"> · {Array.from(selecionados.values()).slice(0, 3).map(x => x.nome.split(" ")[0]).join(", ")}{selecionados.size > 3 ? "…" : ""}</span>
+          </p>
+          <Button size="sm" className="h-8 gap-1.5 bg-blue-600 hover:bg-blue-500 text-white" onClick={() => setTrocaAberta(true)}>
+            <ArrowRightLeft className="w-3.5 h-3.5" /> Trocar setor
+          </Button>
+          <Button size="sm" variant="ghost" className="h-8" onClick={() => setSelecionados(new Map())}>Limpar seleção</Button>
+        </div>
+      )}
+
       {/* ── Tabela ── */}
       <div className="rounded-xl overflow-hidden" style={{ background: "white", border: "1px solid oklch(0.885 0.006 240)", boxShadow: "0 1px 4px oklch(0.12 0.015 240 / 0.06)" }}>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr style={{ background: "oklch(0.960 0.004 240)", borderBottom: "1px solid oklch(0.885 0.006 240)" }}>
+                {isAdmin && (
+                  <th className="w-10 pl-4">
+                    <input type="checkbox" aria-label="Selecionar todos da página" className="h-4 w-4 accent-blue-600 cursor-pointer" checked={todosDaPagina}
+                      ref={(el) => { if (el) el.indeterminate = !todosDaPagina && algunsDaPagina; }} onChange={alternarPagina} />
+                  </th>
+                )}
                 <SortableHeader col="nome" label="Colaborador" sort={sortColab} onToggle={toggleSortColab} className="px-5 py-3.5" />
                 <SortableHeader col="empresaNome" label="Empresa" sort={sortColab} onToggle={toggleSortColab} />
                 <SortableHeader col="setorNome" label="Setor" sort={sortColab} onToggle={toggleSortColab} />
@@ -473,6 +536,7 @@ export default function Colaboradores() {
               {isLoading
                 ? Array.from({ length: 8 }).map((_, i) => (
                   <tr key={i}>
+                    {isAdmin && <td className="w-10 pl-4" />}
                     <td className="px-5 py-4">
                       <div className="flex items-center gap-3">
                         <Skeleton className="w-9 h-9 rounded-full shrink-0" />
@@ -485,7 +549,12 @@ export default function Colaboradores() {
                 : sortColabData(data?.data ?? []).map((c, idx) => {
                   const palette = avatarPalette(c.nome);
                   return (
-                    <tr key={c.id} className={`hover:bg-muted/30 transition-colors group cursor-pointer ${idx % 2 === 1 ? "bg-muted/15" : ""}`}>
+                    <tr key={c.id} className={`hover:bg-muted/30 transition-colors group cursor-pointer ${selecionados.has(c.id) ? "bg-blue-50/70" : idx % 2 === 1 ? "bg-muted/15" : ""}`}>
+                      {isAdmin && (
+                        <td className="w-10 pl-4" onClick={(e) => e.stopPropagation()}>
+                          <input type="checkbox" aria-label={`Selecionar ${c.nome}`} className="h-4 w-4 accent-blue-600 cursor-pointer" checked={selecionados.has(c.id)} onChange={() => alternar(c)} />
+                        </td>
+                      )}
                       <td className="px-5 py-3.5">
                         <div className="flex items-center gap-3">
                           <div className={`w-9 h-9 rounded-full ${palette.bg} ${palette.text} flex items-center justify-center text-xs font-bold shrink-0 shadow-sm`}>
@@ -1310,6 +1379,48 @@ export default function Colaboradores() {
         </DialogContent>
       </Dialog>
       <DialogAdmissao id={admissaoId} aberto={admissaoId != null} onClose={() => setAdmissaoId(null)} />
+
+      {/* ── Trocar setor dos selecionados ── */}
+      <Dialog open={trocaAberta} onOpenChange={(o) => { if (!trocarSetor.isPending) { setTrocaAberta(o); if (!o) setNovoSetorId(""); } }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2"><ArrowRightLeft className="w-4 h-4 text-blue-600" /> Trocar setor</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="rounded-lg border bg-muted/30 max-h-48 overflow-y-auto divide-y">
+              {Array.from(selecionados.entries()).map(([id, x]) => (
+                <div key={id} className="px-3 py-2 flex items-center justify-between gap-3 text-sm">
+                  <span className="font-medium truncate">{x.nome}</span>
+                  <span className="text-xs text-muted-foreground shrink-0">{x.empresaNome ?? "—"} · {x.setorNome ?? "sem setor"}</span>
+                </div>
+              ))}
+            </div>
+            <div className="space-y-1.5">
+              <Label>Novo setor</Label>
+              <Select value={novoSetorId} onValueChange={setNovoSetorId}>
+                <SelectTrigger><SelectValue placeholder="Escolha o setor" /></SelectTrigger>
+                <SelectContent className="max-h-72">
+                  {setoresOrdenados.map(st => <SelectItem key={st.id} value={String(st.id)}>{st.nome} <span className="text-muted-foreground">· {st.empresa}</span></SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            {setorEscolhido && mudamDeEmpresa.length > 0 && (
+              <p className="text-xs rounded-lg border border-amber-200 bg-amber-50 text-amber-800 px-3 py-2">
+                Atenção: esse setor é da empresa <strong>{setorEscolhido.empresa}</strong>. {mudamDeEmpresa.length === 1 ? `${mudamDeEmpresa[0].nome} também vai mudar de empresa` : `${mudamDeEmpresa.length} colaboradores também vão mudar de empresa`}.
+              </p>
+            )}
+            <p className="text-xs text-muted-foreground">A troca fica no Histórico de alterações e dá para desfazer por lá.</p>
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setTrocaAberta(false)} disabled={trocarSetor.isPending}>Cancelar</Button>
+            <Button className="gap-1.5 bg-blue-600 hover:bg-blue-500 text-white" disabled={!setorEscolhido || trocarSetor.isPending}
+              onClick={() => trocarSetor.mutate({ ids: Array.from(selecionados.keys()), setorId: Number(novoSetorId) })}>
+              {trocarSetor.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowRightLeft className="w-4 h-4" />}
+              Trocar {selecionados.size} para {setorEscolhido?.nome ?? "…"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
