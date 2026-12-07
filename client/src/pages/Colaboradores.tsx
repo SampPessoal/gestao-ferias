@@ -1,3 +1,4 @@
+import { soVRVT, AVISO_SO_VRVT } from "@shared/soVRVT";
 import { useState, useEffect, useMemo } from "react";
 import { avisoCpf } from "@shared/cpf";
 import { DialogAdmissao } from "@/components/CicloColaborador";
@@ -491,6 +492,9 @@ export default function Colaboradores() {
                             {getInitials(c.nome)}
                           </div>
                           <NomeColaborador nome={c.nome} className="font-semibold text-foreground group-hover:text-primary transition-colors leading-tight" maxChars={30} />
+                          {soVRVT(c.id) && (
+                            <span title={AVISO_SO_VRVT} className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800 border border-amber-200 shrink-0">Só VR/VT</span>
+                          )}
                         </div>
                       </td>
                       <td className="px-4 py-3.5">
