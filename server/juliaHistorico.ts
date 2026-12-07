@@ -67,7 +67,7 @@ const NOMES: Record<string, string> = {
   odontoTrocar: "Trocar plano odonto", seguroValor: "Valor do seguro da empresa", movBonus: "Lançar bônus", movBonusPago: "Bônus pago", movNotebook: "Auxílio notebook", movCreche: "Auxílio creche",
   movSeguro: "Movimentação de seguro", movVT: "Movimentação de VT", folgaEditar: "Remarcar folga", folgaExcluir: "Excluir folga", depIncluir: "Cadastrar dependente", depExcluir: "Remover dependente",
   setorCriar: "Criar setor", setorRenomear: "Renomear setor", feriadoCriar: "Cadastrar feriado", feriadoExcluir: "Excluir feriado", usuarioAlterar: "Alterar usuário", ferias: "Lançar férias (documento)",
-  desligamento: "Desligamento", admissao: "Admissão (primeiros passos)", loteBeneficios: "Benefícios em lote", loteAuxilios: "Auxílios em lote",
+  desligamento: "Desligamento", admissao: "Admissão (primeiros passos)", loteBeneficios: "Benefícios em lote", loteAuxilios: "Auxílios em lote", trocarSetor: "Trocar de setor",
 };
 
 export async function registrar(tipo: string, itens: Item[], fotos: Foto[], usuario: string | null, detalhe?: string) {

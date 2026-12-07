@@ -299,6 +299,27 @@ export const appRouter = router({
         return colaborador;
       }),
 
+    /** Troca o setor de vários colaboradores de uma vez (a empresa acompanha a do setor). Fica no Histórico, com desfazer. */
+    trocarSetor: protectedProcedure
+      .input(z.object({ ids: z.array(z.number().int().positive()).min(1).max(500), setorId: z.number().int().positive() }))
+      .mutation(async ({ input, ctx }) => {
+        const c = ctx as { systemUser?: { role?: string; nome?: string } | null; user?: { role?: string } | null };
+        const role = c.systemUser?.role ?? (c.user?.role === "admin" ? "admin" : "usuario");
+        if (role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Só administradores podem trocar o setor." });
+        const { getDb } = await import("./db");
+        const db = (await getDb())!;
+        const S = await import("../drizzle/schema");
+        const { inArray: emLista, eq: igual } = await import("drizzle-orm");
+        const [setor] = await db.select({ id: S.setores.id, nome: S.setores.nome, empresaId: S.setores.empresaId }).from(S.setores).where(igual(S.setores.id, input.setorId));
+        if (!setor) throw new TRPCError({ code: "NOT_FOUND", message: "Setor não encontrado." });
+        const H = await import("./juliaHistorico");
+        const fotos = await H.fotografar([{ nome: "colaboradores", col: "id", ids: input.ids, colunas: ["id", "setorId", "empresaId"] }]).catch(() => null);
+        const r = await db.update(S.colaboradores).set({ setorId: setor.id, empresaId: setor.empresaId } as any)
+          .where(emLista(S.colaboradores.id, input.ids)).returning({ id: S.colaboradores.id, nome: S.colaboradores.nome });
+        if (r.length && fotos) await H.registrar("trocarSetor", r, fotos, c.systemUser?.nome ?? null, `→ ${setor.nome}`);
+        return { atualizados: r.length, setor: setor.nome };
+      }),
+
     update: protectedProcedure
       .input(
         z.object({
