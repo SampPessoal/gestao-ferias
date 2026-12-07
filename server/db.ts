@@ -1,3 +1,4 @@
+import { soVRVT } from "../shared/soVRVT";
 import { and, asc, count, desc, eq, gte, isNotNull, isNull, lte, or, sql, sum, inArray, ne } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { lerPlanejamento } from "../shared/planejamento";
@@ -2146,7 +2147,7 @@ export async function getSeguroVida(filtros: { busca?: string; empresaId?: numbe
     .leftJoin(setores, eq(colaboradores.setorId, setores.id))
     .where(and(...conditions))
     .orderBy(colaboradores.nome);
-  return rows;
+  return rows.filter((r: any) => !soVRVT(r.id));
 }
 
 export async function updateSeguroVida(id: number, data: { temSeguroVida: boolean; valorSeguroVida?: string | null }) {
@@ -3217,7 +3218,7 @@ export async function getExamesPeriodicos(ano: number): Promise<ExamePeriodicoRo
   const hojeISO = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bahia", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
   const referencia = ano === Number(hojeISO.slice(0, 4)) ? hojeISO : `${ano}-12-31`;
 
-  return colabs.map(c => {
+  return colabs.filter(c => !soVRVT(c.colaboradorId)).map(c => {
     const exame = exameMap.get(c.colaboradorId);
 
     // Calcular próximo exame por aniversário de admissão
