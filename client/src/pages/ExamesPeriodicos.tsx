@@ -39,6 +39,8 @@ interface ExameRow {
   proximoExame: string | null;
   diasParaProximoExame: number | null;
   statusExame: "ok" | "vencido" | "a_vencer" | "sem_admissao";
+  primeiroExame: string | null;
+  aguardando: boolean;
 }
 
 function formatarData(d: string | Date | null | undefined) {
@@ -239,6 +241,14 @@ function SheetEditar({
                       <CheckCircle2 className="w-3 h-3" />
                       Exame realizado em {ano}
                       {row.dataExame && ` · ${formatarData(row.dataExame)}`}
+                    </span>
+                  ) : row.aguardando ? (
+                    <span
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold"
+                      style={{ background: "oklch(0.35 0.10 75 / 0.25)", color: "oklch(0.85 0.12 80)", border: "1px solid oklch(0.50 0.10 75 / 0.4)" }}
+                    >
+                      <Clock className="w-3 h-3" />
+                      Menos de 1 ano de empresa · pode fazer a partir de {formatarData(row.primeiroExame)}
                     </span>
                   ) : (
                     <span
@@ -480,8 +490,8 @@ function ColaboradorCard({ row, onEditar }: { row: ExameRow; onEditar: () => voi
     <button
       className="group w-full text-left flex items-center gap-3 px-4 py-3.5 rounded-xl border transition-all duration-150 hover:shadow-md active:scale-[0.98]"
       style={{
-        background: row.realizou ? "oklch(0.972 0.018 145)" : "white",
-        borderColor: row.realizou ? "oklch(0.82 0.08 145)" : "oklch(0.885 0.006 240)",
+        background: row.realizou ? "oklch(0.972 0.018 145)" : row.aguardando ? "oklch(0.985 0.02 85)" : "white",
+        borderColor: row.realizou ? "oklch(0.82 0.08 145)" : row.aguardando ? "oklch(0.88 0.07 85)" : "oklch(0.885 0.006 240)",
         boxShadow: "0 1px 3px oklch(0.12 0.015 240 / 0.06)",
       }}
       onClick={onEditar}
@@ -509,8 +519,12 @@ function ColaboradorCard({ row, onEditar }: { row: ExameRow; onEditar: () => voi
         ) : (
           <p className="text-xs text-muted-foreground/50 mt-0.5">Clique para registrar</p>
         )}
-        {/* Próximo exame por aniversário de admissão */}
-        {row.proximoExame && (
+        {/* Menos de 1 ano de empresa: aviso com a data do 1º exame periódico */}
+        {row.aguardando && row.primeiroExame ? (
+          <p className="text-xs mt-0.5 font-medium" style={{ color: "oklch(0.50 0.12 70)" }}>
+            ⏳ Menos de 1 ano de empresa · pode fazer a partir de {formatarData(row.primeiroExame)}
+          </p>
+        ) : row.proximoExame && (
           <p className="text-xs mt-0.5" style={{
             color: row.statusExame === "vencido" ? "oklch(0.50 0.18 25)" :
                    row.statusExame === "a_vencer" ? "oklch(0.55 0.18 55)" :
@@ -547,6 +561,13 @@ function ColaboradorCard({ row, onEditar }: { row: ExameRow; onEditar: () => voi
         >
           <CheckCircle2 className="w-3 h-3" /> Realizado
         </span>
+      ) : row.aguardando ? (
+        <span
+          className="flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold shrink-0"
+          style={{ background: "oklch(0.95 0.05 85)", color: "oklch(0.45 0.11 70)", border: "1px solid oklch(0.85 0.08 80)" }}
+        >
+          <Clock className="w-3 h-3" /> Aguardando
+        </span>
       ) : (
         <span
           className="flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold shrink-0"
@@ -567,7 +588,7 @@ function SetorBloco({ setorNome, rows, onEditar }: {
   setorNome: string; rows: ExameRow[]; onEditar: (r: ExameRow) => void;
 }) {
   const sim = rows.filter(r => r.realizou).length;
-  const total = rows.length;
+  const total = rows.filter(r => r.realizou || !r.aguardando).length;
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-2 px-1">
@@ -593,7 +614,8 @@ function EmpresaBloco({ empresaNome, setores, onEditar }: {
 }) {
   const totalRows = setores.flatMap(s => s.rows);
   const sim = totalRows.filter(r => r.realizou).length;
-  const total = totalRows.length;
+  const total = totalRows.filter(r => r.realizou || !r.aguardando).length;
+  const aguardando = totalRows.length - total;
   const pct = total > 0 ? Math.round((sim / total) * 100) : 0;
 
   return (
@@ -622,7 +644,7 @@ function EmpresaBloco({ empresaNome, setores, onEditar }: {
         <div className="flex-1 min-w-0">
           <p className="text-sm font-bold text-white leading-tight truncate">{empresaNome}</p>
           <p className="text-xs mt-0.5" style={{ color: "oklch(0.60 0.008 240)" }}>
-            {sim} de {total} colaboradores realizaram o exame
+            {sim} de {total} colaboradores realizaram o exame{aguardando > 0 ? ` · ${aguardando} com menos de 1 ano` : ""}
           </p>
         </div>
         {/* Progress pill */}
@@ -665,7 +687,7 @@ export default function ExamesPeriodicos() {
   const [ano, setAno] = useState(anoAtual);
   const [busca, setBusca] = useState("");
   const [filtroEmpresa, setFiltroEmpresa] = useState("todas");
-  const [filtroStatus, setFiltroStatus] = useState<"todos" | "sim" | "nao">("todos");
+  const [filtroStatus, setFiltroStatus] = useState<"todos" | "sim" | "nao" | "aguardando">("todos");
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editando, setEditando] = useState<ExameRow | null>(null);
 
@@ -684,7 +706,8 @@ export default function ExamesPeriodicos() {
     return data.filter(r => {
       if (filtroEmpresa !== "todas" && String(r.empresaId) !== filtroEmpresa) return false;
       if (filtroStatus === "sim" && !r.realizou) return false;
-      if (filtroStatus === "nao" && r.realizou) return false;
+      if (filtroStatus === "nao" && (r.realizou || r.aguardando)) return false;
+      if (filtroStatus === "aguardando" && !r.aguardando) return false;
       if (busca) {
         const q = busca.toLowerCase();
         if (!contemTexto(r.colaboradorNome, q) &&
@@ -716,8 +739,11 @@ export default function ExamesPeriodicos() {
 
   const totalSim = data?.filter(r => r.realizou).length ?? 0;
   const total = data?.length ?? 0;
-  const totalNao = total - totalSim;
-  const pct = total > 0 ? Math.round((totalSim / total) * 100) : 0;
+  const totalAguardando = data?.filter(r => r.aguardando).length ?? 0;
+  const totalNao = total - totalSim - totalAguardando;
+  // Progresso só sobre quem já tem 1 ano de empresa (ou já fez o exame)
+  const elegiveis = total - totalAguardando;
+  const pct = elegiveis > 0 ? Math.round((totalSim / elegiveis) * 100) : 0;
 
   function abrirEditar(row: ExameRow) {
     setEditando(row);
@@ -730,7 +756,9 @@ export default function ExamesPeriodicos() {
       "Colaborador": r.colaboradorNome,
       "Empresa": r.empresaNome,
       "Setor": r.setorNome ?? "—",
-      "Realizou Exame": r.realizou ? "Sim" : "Não",
+      "Realizou Exame": r.realizou ? "Sim" : r.aguardando ? "Aguardando 1 ano de empresa" : "Não (pendente)",
+      "Admissão": r.admissao ? r.admissao.substring(0, 10).split("-").reverse().join("/") : "—",
+      "Pode fazer a partir de": r.aguardando && r.primeiroExame ? r.primeiroExame.split("-").reverse().join("/") : "—",
       "Data do Exame": r.dataExame ? r.dataExame.substring(0, 10).split("-").reverse().join("/") : "—",
       "Observações": r.observacoes ?? "",
       "Enviado Contabilidade": r.enviadoContabilidade ? "Sim" : "Não",
@@ -817,11 +845,12 @@ export default function ExamesPeriodicos() {
       </div>
 
       {/* Cards de resumo */}
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {[
           { label: "Total", value: total, sub: "colaboradores", style: { bg: "oklch(0.975 0.002 240)", border: "oklch(0.885 0.006 240)", val: "oklch(0.20 0.015 240)" } },
           { label: "Realizaram", value: totalSim, sub: `exame em ${ano}`, style: { bg: "oklch(0.972 0.025 145)", border: "oklch(0.82 0.07 145)", val: "oklch(0.38 0.12 145)" } },
-          { label: "Pendentes", value: totalNao, sub: "sem registro", style: { bg: "oklch(0.975 0.015 25)", border: "oklch(0.87 0.06 25)", val: "oklch(0.50 0.15 25)" } },
+          { label: "Pendentes", value: totalNao, sub: "já têm 1 ano de empresa", style: { bg: "oklch(0.975 0.015 25)", border: "oklch(0.87 0.06 25)", val: "oklch(0.50 0.15 25)" } },
+          { label: "Aguardando", value: totalAguardando, sub: "menos de 1 ano de empresa", style: { bg: "oklch(0.985 0.02 85)", border: "oklch(0.88 0.07 85)", val: "oklch(0.50 0.12 70)" } },
         ].map(item => (
           <div
             key={item.label}
@@ -866,7 +895,7 @@ export default function ExamesPeriodicos() {
         </div>
         <div className="min-w-40 space-y-1">
           <label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Status</label>
-          <Select value={filtroStatus} onValueChange={v => setFiltroStatus(v as "todos" | "sim" | "nao")}>
+          <Select value={filtroStatus} onValueChange={v => setFiltroStatus(v as "todos" | "sim" | "nao" | "aguardando")}>
             <SelectTrigger className="h-9 w-40">
               <Filter className="w-3.5 h-3.5 mr-1.5 text-muted-foreground/50 shrink-0" />
               <SelectValue />
@@ -875,6 +904,7 @@ export default function ExamesPeriodicos() {
               <SelectItem value="todos">Todos</SelectItem>
               <SelectItem value="sim">Realizaram</SelectItem>
               <SelectItem value="nao">Pendentes</SelectItem>
+              <SelectItem value="aguardando">Aguardando 1 ano</SelectItem>
             </SelectContent>
           </Select>
         </div>

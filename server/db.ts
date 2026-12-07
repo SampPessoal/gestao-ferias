@@ -3177,6 +3177,10 @@ export interface ExamePeriodicoRow {
   proximoExame: string | null; // "YYYY-MM-DD" — próximo aniversário de admissão sem exame registrado
   diasParaProximoExame: number | null; // negativo = vencido
   statusExame: "ok" | "vencido" | "a_vencer" | "sem_admissao"; // calculado
+  /** Data em que completa 1 ano de empresa (o 1º exame periódico vem 1 ano depois do admissional) */
+  primeiroExame: string | null; // "YYYY-MM-DD"
+  /** Ainda não tem 1 ano de empresa (na data de referência do ano) e não registrou exame: não conta como pendente */
+  aguardando: boolean;
 }
 
 /** Lista todos os colaboradores ativos com seu status de exame periódico no ano informado */
@@ -3209,6 +3213,9 @@ export async function getExamesPeriodicos(ano: number): Promise<ExamePeriodicoRo
     const exameMap = new Map(exames.map(e => [e.colaboradorId, e]));
   const hoje = new Date();
   hoje.setHours(0, 0, 0, 0);
+  // Referência para "já tem 1 ano de empresa": hoje no ano atual; 31/12 nos outros anos
+  const hojeISO = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bahia", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const referencia = ano === Number(hojeISO.slice(0, 4)) ? hojeISO : `${ano}-12-31`;
 
   return colabs.map(c => {
     const exame = exameMap.get(c.colaboradorId);
@@ -3241,6 +3248,9 @@ export async function getExamesPeriodicos(ano: number): Promise<ExamePeriodicoRo
       }
     }
 
+    const primeiroExame = admissaoStr ? umAnoDepois(admissaoStr) : null;
+    const aguardando = !exame?.realizou && !!primeiroExame && primeiroExame > referencia;
+
     return {
       colaboradorId: c.colaboradorId,
       colaboradorNome: c.colaboradorNome,
@@ -3259,8 +3269,17 @@ export async function getExamesPeriodicos(ano: number): Promise<ExamePeriodicoRo
       proximoExame,
       diasParaProximoExame,
       statusExame,
+      primeiroExame,
+      aguardando,
     };
   });
+}
+
+/** "2025-03-10" → "2026-03-10" (29/02 vira 28/02) */
+export function umAnoDepois(isoData: string): string {
+  const [y, m, d] = isoData.slice(0, 10).split("-").map(Number);
+  const dia = m === 2 && d === 29 ? 28 : d;
+  return `${y + 1}-${String(m).padStart(2, "0")}-${String(dia).padStart(2, "0")}`;
 }
 
 /** Cria ou atualiza o registro de exame periódico de um colaborador */

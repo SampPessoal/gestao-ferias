@@ -260,7 +260,7 @@ async function cmdExame(t: string, cs: Colab[]): Promise<RespostaB1 | null> {
   const a = acharPorNome(pal, cs);
   if (pal.length && a.length === 1) {
     const r = rows.find((x) => x.colaboradorId === a[0].id);
-    return { titulo: `Exame periódico de ${nomeBonito(a[0].nome)} (${ano})`, texto: r?.realizou ? `Realizado em ${br(r.dataExame)}.` : `Ainda não realizou o exame de ${ano}.` };
+    return { titulo: `Exame periódico de ${nomeBonito(a[0].nome)} (${ano})`, texto: r?.realizou ? `Realizado em ${br(r.dataExame)}.` : r?.aguardando ? `Ainda não tem 1 ano de empresa. Pode fazer o exame periódico a partir de ${br(r.primeiroExame)}.` : `Ainda não realizou o exame de ${ano}.` };
   }
   if (/\b(venc\w*|atrasad\w*)\b/.test(t)) {
     // Mesmo critério da página Pendências: vencidos ou vencendo nos próximos 30 dias
@@ -274,11 +274,12 @@ async function cmdExame(t: string, cs: Colab[]): Promise<RespostaB1 | null> {
       sugestoes: ["Exames periódicos pendentes"],
     };
   }
-  const feitos = ativos.filter((r) => r.realizou), pend = ativos.filter((r) => !r.realizou);
+  const feitos = ativos.filter((r) => r.realizou), pend = ativos.filter((r) => !r.realizou && !r.aguardando);
+  const aguard = ativos.filter((r) => r.aguardando);
   return {
-    titulo: `Exames periódicos ${ano}`, texto: `${feitos.length} realizados · ${pend.length} pendentes (ativos).`,
+    titulo: `Exames periódicos ${ano}`, texto: `${feitos.length} realizados · ${pend.length} pendentes${aguard.length ? ` · ${aguard.length} com menos de 1 ano de empresa (ainda não precisam)` : ""} (ativos).`,
     tabela: pend.length ? { colunas: ["Pendente", "Empresa", "Setor"], linhas: pend.map((r) => [nomeBonito(r.colaboradorNome), r.empresaNome, r.setorNome ?? ""]) } : undefined,
-    planilha: /\b(relatorio|baix\w*|excel)\b/.test(t) ? { arquivo: `Exames_periodicos_${ano}_${hoje()}.xlsx`, titulo: `Exames periódicos ${ano}`, colunas: ["Colaborador", "Empresa", "Setor", "Realizou", "Data do exame", "Observações"], linhas: ativos.map((r) => [nomeBonito(r.colaboradorNome), r.empresaNome, r.setorNome ?? "", r.realizou ? "Sim" : "Não", br(r.dataExame), r.observacoes ?? ""]) } : undefined,
+    planilha: /\b(relatorio|baix\w*|excel)\b/.test(t) ? { arquivo: `Exames_periodicos_${ano}_${hoje()}.xlsx`, titulo: `Exames periódicos ${ano}`, colunas: ["Colaborador", "Empresa", "Setor", "Realizou", "Data do exame", "Observações"], linhas: ativos.map((r) => [nomeBonito(r.colaboradorNome), r.empresaNome, r.setorNome ?? "", r.realizou ? "Sim" : r.aguardando ? `Aguardando 1 ano (a partir de ${br(r.primeiroExame)})` : "Não", br(r.dataExame), r.observacoes ?? ""]) } : undefined,
   };
 }
 
