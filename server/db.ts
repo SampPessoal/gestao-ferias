@@ -4556,11 +4556,15 @@ export async function idsOcultos(aba: AbaOculto): Promise<Set<number>> {
  *  Se o último registro for "excluir", o colaborador não aparece.
  */
 /** Ids dos colaboradores ativos (quem foi inativado some dos auxílios sem precisar lançar nada). */
-async function idsColaboradoresAtivos(): Promise<Set<number>> {
+/** Empresa atual (do cadastro) de cada colaborador ativo — o painel de auxílios mostra a empresa do cadastro,
+ *  não a gravada no lançamento (que pode ter sido escolhida errada ou mudado depois). */
+async function empresaAtualDosAtivos(): Promise<Map<number, string>> {
   const db = await getDb();
-  if (!db) return new Set();
-  const r = await db.select({ id: colaboradores.id }).from(colaboradores).where(eq(colaboradores.status, "ativo"));
-  return new Set(r.map((x) => x.id));
+  if (!db) return new Map();
+  const r = await db.select({ id: colaboradores.id, empresa: empresas.nome }).from(colaboradores)
+    .leftJoin(empresas, eq(colaboradores.empresaId, empresas.id))
+    .where(eq(colaboradores.status, "ativo"));
+  return new Map(r.map((x) => [x.id, String(x.empresa ?? "").toUpperCase()]));
 }
 
 export async function getAuxilioNotebookAtivos(filters: {
@@ -4569,10 +4573,7 @@ export async function getAuxilioNotebookAtivos(filters: {
   const db = await getDb();
   if (!db) return [];
   // Busca todos os registros ordenados por data desc
-  const conditions: any[] = [];
-  if (filters.empresa) conditions.push(eq(movimentacaoAuxilioNotebook.empresa, filters.empresa as any));
   const todos = await db.select().from(movimentacaoAuxilioNotebook)
-    .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(desc(movimentacaoAuxilioNotebook.createdAt));
   const ocultos = await idsOcultos("notebook");
 
@@ -4585,8 +4586,11 @@ export async function getAuxilioNotebookAtivos(filters: {
     }
   }
   // Filtra apenas os que têm tipo "incluir" (ativos) e de colaboradores ativos (quem é desligado sai sozinho)
-  const colabAtivos = await idsColaboradoresAtivos();
-  let ativos = Array.from(porColaborador.values()).filter(r => r.tipo === "incluir" && colabAtivos.has(r.colaboradorId));
+  const empresaAtual = await empresaAtualDosAtivos();
+  let ativos = Array.from(porColaborador.values())
+    .filter(r => r.tipo === "incluir" && empresaAtual.has(r.colaboradorId))
+    .map(r => ({ ...r, empresa: (empresaAtual.get(r.colaboradorId) || r.empresa) as typeof r.empresa }));
+  if (filters.empresa) ativos = ativos.filter(r => String(r.empresa).toUpperCase() === String(filters.empresa).toUpperCase());
   // Filtro de busca por nome
   if (filters.busca) {
     const lower = filters.busca.toLowerCase();
@@ -4603,10 +4607,7 @@ export async function getAuxilioCrecheAtivos(filters: {
 }) {
   const db = await getDb();
   if (!db) return [];
-  const conditions: any[] = [];
-  if (filters.empresa) conditions.push(eq(movimentacaoAuxilioCreche.empresa, filters.empresa as any));
   const todos = await db.select().from(movimentacaoAuxilioCreche)
-    .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(desc(movimentacaoAuxilioCreche.createdAt));
 
   // Agrupa por colaboradorId + nomeFilho
@@ -4619,8 +4620,11 @@ export async function getAuxilioCrecheAtivos(filters: {
       porChave.set(chave, r);
     }
   }
-  const colabAtivos = await idsColaboradoresAtivos();
-  let ativos = Array.from(porChave.values()).filter(r => r.tipo === "incluir" && colabAtivos.has(r.colaboradorId));
+  const empresaAtual = await empresaAtualDosAtivos();
+  let ativos = Array.from(porChave.values())
+    .filter(r => r.tipo === "incluir" && empresaAtual.has(r.colaboradorId))
+    .map(r => ({ ...r, empresa: (empresaAtual.get(r.colaboradorId) || r.empresa) as typeof r.empresa }));
+  if (filters.empresa) ativos = ativos.filter(r => String(r.empresa).toUpperCase() === String(filters.empresa).toUpperCase());
   if (filters.busca) {
     const lower = filters.busca.toLowerCase();
     ativos = ativos.filter(r =>
