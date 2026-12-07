@@ -1,3 +1,4 @@
+import { soVRVT } from "@shared/soVRVT";
 import { useState, useEffect, useMemo } from "react";
 import { trpc } from "@/lib/trpc";
 import { Badge } from "@/components/ui/badge";
@@ -50,7 +51,7 @@ export default function Ferias() {
   });
 
   const totalPages = data ? Math.ceil(data.total / 50) : 1;
-  const sortedData = useMemo(() => sortFeriasData(data?.data ?? []), [data?.data, sortFerias]);
+  const sortedData = useMemo(() => sortFeriasData((data?.data ?? []).filter((c: any) => !soVRVT(c.id))), [data?.data, sortFerias]);
   const hasFilters = busca || empresaId || setorId || statusFerias !== "todos";
 
   const stats = useMemo(() => {

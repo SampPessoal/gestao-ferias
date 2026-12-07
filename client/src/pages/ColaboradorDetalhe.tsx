@@ -1,3 +1,4 @@
+import { soVRVT, AVISO_SO_VRVT } from "@shared/soVRVT";
 import React, { useState } from "react";
 import { avisoCpf } from "@shared/cpf";
 import { DialogDesligar, LembreteDesligamento } from "@/components/CicloColaborador";
@@ -542,6 +543,11 @@ export default function ColaboradorDetalhe({ id }: { id: number }) {
                 <span className={`w-1.5 h-1.5 rounded-full ${isInativo ? "bg-zinc-400" : "bg-emerald-400"}`} />
                 {isInativo ? "Inativo" : "Ativo"}
               </span>
+              {soVRVT(colaborador.id) && (
+                <span title={AVISO_SO_VRVT} className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-200 border border-amber-500/30">
+                  Só VR/VT
+                </span>
+              )}
             </div>
             <div className="flex flex-wrap items-center gap-3 mt-1.5">
               {colaborador.empresaNome && (
