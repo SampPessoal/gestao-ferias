@@ -1,6 +1,6 @@
 // Peças de layout das telas de ponto, no mesmo padrão do resto do sistema
 // (cartões de número como em Exames Periódicos e barra de filtros com rótulos em maiúsculas).
-import type { ReactNode } from "react";
+import type { ComponentType, CSSProperties, ReactNode } from "react";
 
 const BORDA = "oklch(0.885 0.006 240)";
 const SOMBRA = "0 1px 4px oklch(0.12 0.015 240 / 0.06)";
@@ -17,23 +17,32 @@ const TONS: Record<Tom, { bg: string; borda: string; valor: string }> = {
   cinza: { bg: "oklch(0.97 0.003 240)", borda: "oklch(0.88 0.005 240)", valor: "oklch(0.45 0.01 240)" },
 };
 
-/** Cartão de número: valor grande, rótulo e explicação curta. Clicável quando recebe onClick (vira filtro). */
-export function Kpi({ rotulo, valor, sub, tom = "neutro", ativo, onClick, carregando }: {
+/** Cartão de número (padrão do sistema, mais enxuto): número, rótulo e explicação à esquerda; ícone em círculo à direita.
+ *  Clicável quando recebe onClick (vira filtro). */
+export function Kpi({ rotulo, valor, sub, tom = "neutro", ativo, onClick, carregando, icone: Icone }: {
   rotulo: string; valor: number | string; sub?: ReactNode; tom?: Tom; ativo?: boolean; onClick?: () => void; carregando?: boolean;
+  icone?: ComponentType<{ className?: string; style?: CSSProperties }>;
 }) {
   const t = TONS[tom];
   const conteudo = (
-    <>
-      <p className="text-3xl font-bold leading-none tabular-nums" style={{ color: t.valor }}>{carregando ? "…" : valor}</p>
-      <p className="text-xs font-semibold mt-1.5 text-muted-foreground">{rotulo}</p>
-      {sub != null && <p className="text-xs text-muted-foreground/70 truncate">{sub}</p>}
-    </>
+    <div className="flex items-start justify-between gap-3">
+      <div className="min-w-0">
+        <p className="text-2xl font-bold leading-none tabular-nums" style={{ color: t.valor }}>{carregando ? "…" : valor}</p>
+        <p className="text-xs font-semibold mt-1.5 text-foreground/80 truncate">{rotulo}</p>
+        {sub != null && <p className="text-[11px] text-muted-foreground truncate">{sub}</p>}
+      </div>
+      {Icone && (
+        <span className="w-9 h-9 rounded-full flex items-center justify-center shrink-0" style={{ background: `color-mix(in oklch, ${t.valor} 14%, white)` }}>
+          <Icone className="w-4 h-4" style={{ color: t.valor }} />
+        </span>
+      )}
+    </div>
   );
-  const estilo = { background: t.bg, border: `1px solid ${t.borda}`, boxShadow: SOMBRA };
-  if (!onClick) return <div className="rounded-xl p-4" style={estilo}>{conteudo}</div>;
+  const estilo = { background: t.bg, border: `1px solid ${ativo ? t.valor : t.borda}`, boxShadow: SOMBRA };
+  if (!onClick) return <div className="rounded-xl px-4 py-3" style={estilo}>{conteudo}</div>;
   return (
     <button type="button" onClick={onClick} style={estilo}
-      className={`rounded-xl p-4 text-left transition hover:-translate-y-0.5 hover:shadow-md ${ativo ? "ring-2 ring-offset-1 ring-blue-500" : ""}`}>
+      className={`rounded-xl px-4 py-3 text-left transition hover:-translate-y-0.5 hover:shadow-md ${ativo ? "ring-2 ring-offset-1" : ""}`}>
       {conteudo}
     </button>
   );
