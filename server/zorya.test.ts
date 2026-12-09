@@ -69,3 +69,22 @@ describe("Zorya — sincronização", () => {
     expect(s.itens[1].urgente).toBe(true);
   });
 });
+
+describe("buscarRegistros com vários empregadores", () => {
+  it("consulta um employerId por vez e junta os resultados", async () => {
+    const { buscarRegistros } = await import("./zorya");
+    const chamadas: string[] = [];
+    const original = globalThis.fetch;
+    globalThis.fetch = (async (url: string) => {
+      chamadas.push(String(url));
+      const id = new URL(String(url)).searchParams.getAll("employerId");
+      return new Response(JSON.stringify([{ idfuncionario: id[0], nome: id[0], registros: [] }]), { status: 200 });
+    }) as unknown as typeof fetch;
+    try {
+      const r = await buscarRegistros("tk", ["a", "b", "a"], "2026-12-09", "2026-12-09");
+      expect(chamadas).toHaveLength(2);
+      for (const u of chamadas) expect(new URL(u).searchParams.getAll("employerId")).toHaveLength(1);
+      expect(r.map((x: any) => x.idfuncionario)).toEqual(["a", "b"]);
+    } finally { globalThis.fetch = original; }
+  });
+});
