@@ -1,17 +1,17 @@
 // Zorya › Ponto de hoje: quem bateu, quem está em intervalo, quem já saiu e quem ainda não bateu.
 // Busca direto no Zorya (cai na cópia guardada se ele não responder), liga ao cadastro do RH SEMPRE PELO NOME
 // e cruza com férias, atestados, folgas e abonos do dia para não cobrar quem está ausente com motivo.
-import { and, eq, gte, lte, or } from "drizzle-orm";
+import { and, eq, gte, lte, or, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod/v4";
 import { abonos, atestados, colaboradores, empresas, folgas, historicoFerias, setores } from "../drizzle/schema";
 import { protectedProcedure, router } from "./_core/trpc";
 import { getDb } from "./db";
 import { buscarRegistros, configZorya, ligarColaboradores, type ZoryaColaborador } from "./zorya";
-import { hojeBahia } from "./juliaDia";
+import { hojeBahia, somarDias } from "./juliaDia";
 import { normalizarNome, separarDataHora } from "../shared/zorya";
 
-export type Situacao = "trabalhando" | "intervalo" | "saiu" | "nao_bateu" | "ausente";
+export type Situacao = "trabalhando" | "intervalo" | "saiu" | "nao_bateu" | "ausente" | "nao_bate_ponto";
 export type Batida = { hora: string; tipo: string; origem: number; dentrodoraio: boolean | null; status: boolean; latitude: string | null; longitude: string | null; protocolo: string; datahora: string };
 
 /** Nomeia as batidas válidas do dia e diz a situação da pessoa agora. */
@@ -25,6 +25,35 @@ export function classificarDia(horas: string[]): { tipos: string[]; situacao: Ex
     : ["Entrada", "Saída p/ intervalo", "Volta do intervalo", "Saída"][i] ?? (i % 2 === 0 ? "Entrada extra" : "Saída extra"));
   const situacao = n % 2 === 1 ? "trabalhando" : semIntervalo || n >= 4 ? "saiu" : "intervalo";
   return { tipos, situacao };
+}
+
+/** Quantos dias para trás contam para dizer que a pessoa "bate ponto". */
+export const JANELA_BATE_PONTO = 45;
+let _batem: { dia: string; quando: number; ids: Set<number> | null } | null = null;
+/**
+ * Quem bate ponto: quem tem ao menos uma batida no Zorya nos últimos 45 dias (pela cópia guardada).
+ * A API do Zorya não informa funcionário ativo/inativo, então o histórico é o critério.
+ * Retorna null se não houver cópia suficiente (aí ninguém é tirado da conta).
+ */
+async function quemBatePonto(dia: string): Promise<Set<number> | null> {
+  if (_batem && _batem.dia === dia && Date.now() - _batem.quando < 10 * 60_000) return _batem.ids;
+  let ids: Set<number> | null = null;
+  try {
+    const { temTabelaMarcacoes } = await import("./zoryaSync");
+    if (await temTabelaMarcacoes()) {
+      const db = (await getDb())!;
+      const desde = somarDias(dia, -JANELA_BATE_PONTO);
+      const [cob] = (await db.execute(sql`SELECT to_char(MIN("data"), 'YYYY-MM-DD') AS min FROM "zoryaMarcacao"`)) as unknown as { min: string | null }[];
+      // só usa o critério se a cópia cobrir pelo menos 3 semanas
+      if (cob?.min && cob.min <= somarDias(dia, -21)) {
+        const r = (await db.execute(sql`SELECT DISTINCT "colaboradorId" AS id FROM "zoryaMarcacao"
+          WHERE "colaboradorId" IS NOT NULL AND "status" = true AND "data" >= ${desde}::date AND "data" <= ${dia}::date`)) as unknown as { id: number }[];
+        ids = new Set(r.map((x) => Number(x.id)));
+      }
+    }
+  } catch (e) { console.error("[zorya] quem bate ponto:", (e as Error).message); }
+  _batem = { dia, quando: Date.now(), ids };
+  return ids;
 }
 
 const isoDe = (d: unknown) => (d instanceof Date ? d.toISOString().slice(0, 10) : String(d ?? "").slice(0, 10));
@@ -73,12 +102,13 @@ export const zoryaHojeRouter = router({
 
     // 2) Cadastro do RH (ativos) e ausências do dia
     const db = (await getDb())!;
-    const [rh, ausencias, mapa] = await Promise.all([
+    const [rh, ausencias, mapa, batem] = await Promise.all([
       db.select({ id: colaboradores.id, nome: colaboradores.nome, empresa: empresas.nome, setor: setores.nome })
         .from(colaboradores).leftJoin(empresas, eq(colaboradores.empresaId, empresas.id)).leftJoin(setores, eq(colaboradores.setorId, setores.id))
         .where(eq(colaboradores.status, "ativo")),
       ausenciasDoDia(dia),
       ligarColaboradores(dados.map((d) => d.nome ?? "")),
+      quemBatePonto(dia),
     ]);
 
     // 3) Uma linha por pessoa (a mesma pessoa pode vir em mais de um empregador)
@@ -122,11 +152,12 @@ export const zoryaHojeRouter = router({
       const chave = `rh:${c.id}`;
       if (pessoas.has(chave)) continue;
       const aus = ausencias.get(c.id) ?? null;
+      const naoBate = !aus && batem != null && !batem.has(c.id);
       pessoas.set(chave, { chave, colaboradorId: c.id, nome: c.nome, empresa: c.empresa, setor: c.setor, noRH: true, empregador: null,
-        batidas: [], situacao: aus ? "ausente" : "nao_bateu", ausencia: aus, ultima: null, alertas: 0 });
+        batidas: [], situacao: aus ? "ausente" : naoBate ? "nao_bate_ponto" : "nao_bateu", ausencia: aus, ultima: null, alertas: 0 });
     }
 
     const lista = Array.from(pessoas.values()).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
-    return { dia, fonte, aviso, atualizadoEm: new Date().toISOString(), pessoas: lista };
+    return { dia, fonte, aviso, atualizadoEm: new Date().toISOString(), pessoas: lista, criterioBatePonto: batem ? JANELA_BATE_PONTO : null };
   }),
 });
