@@ -4,7 +4,7 @@ import { trpc } from "@/lib/trpc";
 import { contemTexto } from "@/lib/busca";
 import { rotuloOrigem } from "@/lib/zorya";
 import { fmtMin, ROTULO_FALTA, type Avaliacao, type Jornada } from "@shared/jornada";
-import { Card, CardContent } from "@/components/ui/card";
+import { BarraFiltros, Campo, Kpi, Quadro } from "@/components/PontoUI";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -107,95 +107,105 @@ export function ZoryaHoje() {
   const setores = useMemo(() => Array.from(new Set((q.data?.pessoas ?? []).filter((p) => empresa === "todas" || p.empresa === empresa).map((p) => p.setor).filter(Boolean) as string[])).sort(), [q.data, empresa]);
   const foraRH = (q.data?.pessoas ?? []).filter((p) => !p.noRH).length;
 
+  const atualizado = q.data ? new Date(q.data.atualizadoEm).toLocaleTimeString("pt-BR", { timeZone: "America/Bahia", hour: "2-digit", minute: "2-digit" }) : null;
+  const alternar = (k: typeof filtro) => setFiltro(filtro === k ? "todos" : k);
+  const tituloLista = filtro === "todos" ? "Todos" : SITUACOES.find((s) => s.k === filtro)?.rotulo ?? "Todos";
+
   return (
     <div className="space-y-4">
       {/* Filtros */}
-      <Card><CardContent className="p-4 flex flex-wrap items-center gap-3">
-        <Input type="date" value={dia} max={hojeBahia()} onChange={(e) => e.target.value && setDia(e.target.value)} className="w-40" />
-        <Select value={empresa} onValueChange={(v) => { setEmpresa(v); setSetor("todos"); }}>
-          <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
-          <SelectContent><SelectItem value="todas">Todas as empresas</SelectItem>{empresas.map((e) => <SelectItem key={e} value={e}>{e}</SelectItem>)}</SelectContent>
-        </Select>
-        <Select value={setor} onValueChange={setSetor}>
-          <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
-          <SelectContent className="max-h-72"><SelectItem value="todos">Todos os setores</SelectItem>{setores.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
-        </Select>
-        <div className="relative flex-1 min-w-48">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <Input placeholder="Buscar por nome..." value={busca} onChange={(e) => setBusca(e.target.value)} className="pl-9" />
-        </div>
-        <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none">
-          <input type="checkbox" className="h-4 w-4 accent-blue-600" checked={foraDoRH} onChange={(e) => setForaDoRH(e.target.checked)} />
-          Mostrar quem não está no RH{foraRH ? ` (${foraRH})` : ""}
-        </label>
-        <div className="flex items-center gap-2 ml-auto text-[11px] text-muted-foreground">
-          {q.data && <span>{ehHoje ? "Atualiza sozinho a cada 2 min · " : ""}atualizado às {new Date(q.data.atualizadoEm).toLocaleTimeString("pt-BR", { timeZone: "America/Bahia", hour: "2-digit", minute: "2-digit" })}</span>}
-          <Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => q.refetch()} disabled={q.isFetching}>
-            <RefreshCw className={`w-3.5 h-3.5 ${q.isFetching ? "animate-spin" : ""}`} />Atualizar
-          </Button>
-        </div>
-      </CardContent></Card>
+      <BarraFiltros>
+        <Campo rotulo="Dia"><Input type="date" value={dia} max={hojeBahia()} onChange={(e) => e.target.value && setDia(e.target.value)} className="w-40" /></Campo>
+        <Campo rotulo="Empresa">
+          <Select value={empresa} onValueChange={(v) => { setEmpresa(v); setSetor("todos"); }}>
+            <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
+            <SelectContent><SelectItem value="todas">Todas as empresas</SelectItem>{empresas.map((e) => <SelectItem key={e} value={e}>{e}</SelectItem>)}</SelectContent>
+          </Select>
+        </Campo>
+        <Campo rotulo="Setor">
+          <Select value={setor} onValueChange={setSetor}>
+            <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
+            <SelectContent className="max-h-72"><SelectItem value="todos">Todos os setores</SelectItem>{setores.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
+          </Select>
+        </Campo>
+        <Campo rotulo="Buscar" className="flex-1 min-w-[200px]">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <Input placeholder="Nome do colaborador..." value={busca} onChange={(e) => setBusca(e.target.value)} className="pl-9" />
+          </div>
+        </Campo>
+        <Button variant="outline" className="gap-1.5" onClick={() => q.refetch()} disabled={q.isFetching}>
+          <RefreshCw className={`w-4 h-4 ${q.isFetching ? "animate-spin" : ""}`} />Atualizar
+        </Button>
+      </BarraFiltros>
 
-      {q.data?.aviso && <p className="text-xs rounded-lg border border-amber-200 bg-amber-50 text-amber-800 px-3 py-2 flex items-center gap-2"><AlertTriangle className="w-4 h-4" />{q.data.aviso}</p>}
+      {q.data?.aviso && <p className="text-sm rounded-lg border border-amber-200 bg-amber-50 text-amber-900 px-3 py-2 flex items-center gap-2"><AlertTriangle className="w-4 h-4 shrink-0" />{q.data.aviso}</p>}
       {q.error && <p className="text-sm rounded-lg border border-red-200 bg-red-50 text-red-700 px-3 py-2">{q.error.message}</p>}
 
-      {/* Quadros (clicáveis = filtro) */}
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-2.5">
-        {SITUACOES.map((s) => {
-          const ativo = filtro === s.k;
-          return (
-            <button key={s.k} type="button" onClick={() => setFiltro(ativo ? "todos" : s.k)}
-              className={`rounded-xl border p-3 text-left transition ${s.fundo} ${ativo ? "ring-2 ring-blue-500" : "hover:shadow-sm"}`}>
-              <div className={`flex items-center gap-1.5 text-xs font-semibold ${s.cor}`}><s.icone className="w-3.5 h-3.5" />{s.rotulo}</div>
-              <p className={`text-2xl font-bold mt-1 ${s.cor}`}>{q.isLoading ? "…" : contagem[s.k]}</p>
-              {s.k === "nao_bateu" && contagem.entra_depois > 0 && <p className="text-[10px] text-muted-foreground">+{contagem.entra_depois} entram mais tarde</p>}
-            </button>
-          );
-        })}
+      {/* Situação agora */}
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
+        <Kpi rotulo="Bateram hoje" valor={contagem.bateram} sub="pelo menos uma batida" tom="azul" carregando={q.isLoading} ativo={filtro === "bateram"} onClick={() => alternar("bateram")} />
+        <Kpi rotulo="Trabalhando agora" valor={contagem.trabalhando} sub="entrada ou volta batida" tom="verde" carregando={q.isLoading} ativo={filtro === "trabalhando"} onClick={() => alternar("trabalhando")} />
+        <Kpi rotulo="Em intervalo" valor={contagem.intervalo} sub="saíram para o intervalo" tom="amarelo" carregando={q.isLoading} ativo={filtro === "intervalo"} onClick={() => alternar("intervalo")} />
+        <Kpi rotulo="Já saíram" valor={contagem.saiu} sub="bateram a saída" tom="neutro" carregando={q.isLoading} ativo={filtro === "saiu"} onClick={() => alternar("saiu")} />
+        <Kpi rotulo="Ainda não bateram" valor={contagem.nao_bateu} tom="vermelho" carregando={q.isLoading} ativo={filtro === "nao_bateu"} onClick={() => alternar("nao_bateu")}
+          sub={contagem.entra_depois ? `+${contagem.entra_depois} entram mais tarde` : "costumam bater ponto"} />
+      </div>
+      {/* Ocorrências */}
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
+        <Kpi rotulo="Chegaram atrasados" valor={contagem.atrasados} sub="tolerância de 5 min" tom="laranja" carregando={q.isLoading} ativo={filtro === "atrasados"} onClick={() => alternar("atrasados")} />
+        <Kpi rotulo="Batida faltando" valor={contagem.faltando} sub="entrada, intervalo ou saída" tom="vermelho" carregando={q.isLoading} ativo={filtro === "faltando"} onClick={() => alternar("faltando")} />
+        <Kpi rotulo="Férias, atestado ou folga" valor={contagem.ausente} sub="não contam como falta" tom="roxo" carregando={q.isLoading} ativo={filtro === "ausente"} onClick={() => alternar("ausente")} />
+        <Kpi rotulo="Não batem ponto" valor={contagem.nao_bate_ponto} sub={q.data?.criterioBatePonto ? `sem batida em ${q.data.criterioBatePonto} dias` : "sem batidas recentes"} tom="cinza" carregando={q.isLoading} ativo={filtro === "nao_bate_ponto"} onClick={() => alternar("nao_bate_ponto")} />
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 items-start">
         {/* Lista de pessoas */}
-        <div className="xl:col-span-2 rounded-xl border bg-card shadow-sm overflow-hidden">
-          <div className="px-4 py-3 border-b flex items-center justify-between gap-2">
-            <p className="text-sm font-semibold">{filtro === "todos" ? "Todos" : SITUACOES.find((s) => s.k === filtro)?.rotulo} ({lista.length})</p>
-            {filtro !== "todos" && <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setFiltro("todos")}>Ver todos</Button>}
-          </div>
-          {q.isLoading ? <div className="p-4 space-y-2">{[...Array(8)].map((_, i) => <Skeleton key={i} className="h-10" />)}</div> : lista.length === 0 ? (
+        <Quadro className="xl:col-span-2"
+          titulo={<>{tituloLista} <span className="text-muted-foreground font-normal">({lista.length})</span>
+            {filtro !== "todos" && <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setFiltro("todos")}>Ver todos</Button>}</>}
+          extra={<>
+            <label className="flex items-center gap-1.5 cursor-pointer select-none">
+              <input type="checkbox" className="h-3.5 w-3.5 accent-blue-600" checked={foraDoRH} onChange={(e) => setForaDoRH(e.target.checked)} />
+              Incluir quem não está no RH{foraRH ? ` (${foraRH})` : ""}
+            </label>
+            {atualizado && <span>· {ehHoje ? "atualiza a cada 2 min · " : ""}atualizado às {atualizado}</span>}
+          </>}>
+          {q.isLoading ? <div className="p-4 space-y-2">{[...Array(8)].map((_, i) => <Skeleton key={i} className="h-12" />)}</div> : lista.length === 0 ? (
             <p className="py-12 text-center text-sm text-muted-foreground">Ninguém nesta lista.</p>
           ) : (
             <div className="divide-y max-h-[70vh] overflow-y-auto">
               {lista.map((p) => (
-                <div key={p.chave} className="px-4 py-2.5 flex items-center gap-3 hover:bg-muted/30">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 flex-wrap">
+                <div key={p.chave} className="px-4 py-3 grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_14rem_8rem] items-center gap-x-4 gap-y-2 hover:bg-muted/30">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 min-w-0">
                       <span className="font-medium text-sm truncate">{bonito(p.nome)}</span>
-                      {!p.noRH && <span className="text-[10px] px-1.5 py-0.5 rounded bg-violet-100 text-violet-800">fora do RH</span>}
-                      {p.alertas > 0 && <span className="text-[10px] px-1.5 py-0.5 rounded bg-red-100 text-red-700 inline-flex items-center gap-1"><AlertTriangle className="w-3 h-3" />{p.alertas}</span>}
+                      {!p.noRH && <span className="text-[10px] px-1.5 py-0.5 rounded bg-violet-100 text-violet-800 shrink-0">fora do RH</span>}
+                      {p.alertas > 0 && <span title="Batidas fora do raio ou lançadas à mão" className="text-[10px] px-1.5 py-0.5 rounded bg-red-100 text-red-700 inline-flex items-center gap-1 shrink-0"><AlertTriangle className="w-3 h-3" />{p.alertas}</span>}
                     </div>
                     <p className="text-[11px] text-muted-foreground truncate">
                       {[p.setor, p.empresa ?? p.empregador].filter(Boolean).join(" · ") || "—"}
                       {p.jornada && <> · <span title={p.jornada.fonte === "estimada" ? "Jornada estimada pelo histórico de batidas (confirme na aba Jornadas)" : "Jornada do cadastro"}>
                         jornada {p.jornada.entrada}–{p.jornada.saida}{p.jornada.fonte === "estimada" ? "*" : ""}</span></>}
                     </p>
-                    {p.avaliacao && <div className="flex flex-wrap gap-1 mt-1"><SelosPontualidade a={p.avaliacao} /></div>}
+                    {p.avaliacao && <div className="flex flex-wrap gap-1 mt-1.5"><SelosPontualidade a={p.avaliacao} /></div>}
                   </div>
-                  <div className="flex flex-wrap gap-1 justify-end max-w-[55%]">
+                  <div className="hidden md:flex flex-wrap gap-1">
+                    {p.batidas.length ? p.batidas.map((b, i) => <ChipBatida key={i} b={b} onClick={() => setDetalhe({ p, b })} />) : <span className="text-xs text-muted-foreground/60">—</span>}
+                  </div>
+                  <div className="flex justify-end"><SeloSituacao p={p} /></div>
+                  <div className="md:hidden col-span-2 flex flex-wrap gap-1">
                     {p.batidas.map((b, i) => <ChipBatida key={i} b={b} onClick={() => setDetalhe({ p, b })} />)}
                   </div>
-                  <div className="w-28 flex justify-end shrink-0"><SeloSituacao p={p} /></div>
                 </div>
               ))}
             </div>
           )}
-        </div>
+        </Quadro>
 
         {/* Últimas batidas */}
-        <div className="rounded-xl border bg-card shadow-sm overflow-hidden">
-          <div className="px-4 py-3 border-b flex items-center gap-2">
-            <span className={`w-2 h-2 rounded-full ${ehHoje ? "bg-emerald-500 animate-pulse" : "bg-slate-400"}`} />
-            <p className="text-sm font-semibold">Últimas batidas</p>
-          </div>
+        <Quadro titulo={<><span className={`w-2 h-2 rounded-full ${ehHoje ? "bg-emerald-500 animate-pulse" : "bg-slate-400"}`} />Últimas batidas</>}
+          extra={feed.length ? <span>{feed.length === 40 ? "40 mais recentes" : `${feed.length} batidas`}</span> : undefined}>
           {q.isLoading ? <div className="p-4 space-y-2">{[...Array(6)].map((_, i) => <Skeleton key={i} className="h-9" />)}</div> : feed.length === 0 ? (
             <p className="py-10 text-center text-sm text-muted-foreground">Nenhuma batida ainda.</p>
           ) : (
@@ -219,16 +229,20 @@ export function ZoryaHoje() {
               })}
             </div>
           )}
-        </div>
+        </Quadro>
       </div>
 
-      <p className="text-[11px] text-muted-foreground flex flex-wrap gap-x-4 gap-y-1">
-        <span className="inline-flex items-center gap-1"><MapPin className="w-3 h-3 text-red-600" />Fora do raio</span>
-        <span className="inline-flex items-center gap-1"><PenLine className="w-3 h-3 text-amber-600" />Lançamento manual</span>
-        <span><span className="line-through">08:00</span> desconsiderada</span>
-        <span>* jornada estimada pelo histórico (sem jornada no cadastro). Tolerância de 5 min por batida (CLT, art. 58).</span>
-        <span>"Ainda não bateram" não inclui quem está de férias, atestado, folga ou abono{q.data?.criterioBatePonto ? `, nem quem não bate ponto (sem nenhuma batida no Zorya nos últimos ${q.data.criterioBatePonto} dias)` : ""}. Clique numa batida para ver os detalhes.</span>
-      </p>
+      {/* Legenda */}
+      <div className="rounded-xl border bg-muted/20 px-4 py-3 text-[11px] text-muted-foreground space-y-1.5">
+        <div className="flex flex-wrap gap-x-5 gap-y-1">
+          <span className="inline-flex items-center gap-1.5"><span className="font-mono rounded border border-slate-200 bg-white px-1 text-slate-800">08:00</span>Batida normal</span>
+          <span className="inline-flex items-center gap-1.5"><span className="font-mono rounded border border-red-300 bg-red-50 px-1 text-red-700 inline-flex items-center gap-0.5">08:00<MapPin className="w-3 h-3" /></span>Fora do raio</span>
+          <span className="inline-flex items-center gap-1.5"><span className="font-mono rounded border border-amber-300 bg-amber-50 px-1 text-amber-800 inline-flex items-center gap-0.5">08:00<PenLine className="w-3 h-3" /></span>Lançamento manual</span>
+          <span className="inline-flex items-center gap-1.5"><span className="font-mono rounded border border-slate-200 bg-slate-50 px-1 text-slate-400 line-through">08:00</span>Desconsiderada</span>
+          <span>* jornada estimada pelo histórico</span>
+        </div>
+        <p>Tolerância de 5 min por batida (CLT, art. 58). "Ainda não bateram" não inclui férias, atestado, folga, abono{q.data?.criterioBatePonto ? " nem quem não bate ponto" : ""}. Clique numa batida para ver os detalhes.</p>
+      </div>
 
       <Dialog open={!!detalhe} onOpenChange={(o) => !o && setDetalhe(null)}>
         <DialogContent className="max-w-md">
