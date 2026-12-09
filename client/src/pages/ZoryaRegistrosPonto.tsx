@@ -18,7 +18,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ZoryaHoje } from "@/components/ZoryaHoje";
 import { ZoryaJornadas } from "@/components/ZoryaJornadas";
-import { BarraFiltros, Campo, Kpi } from "@/components/PontoUI";
+import { BarraFiltros, Campo, FaixaKpi } from "@/components/PontoUI";
 import { AlertTriangle, ChevronDown, ChevronRight, Clock, Download, ExternalLink, Fingerprint, MapPin, RefreshCw, Search, Settings, UserX } from "lucide-react";
 
 type Marcacao = {
@@ -237,14 +237,14 @@ export default function ZoryaRegistrosPonto() {
               <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />{regQ.data.aviso}
             </div>
           )}
-          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
-            <Kpi rotulo="Colaboradores" valor={totais.pessoas} sub="com marcação no período" tom="neutro" />
-            <Kpi rotulo="Marcações" valor={totais.marcacoes.toLocaleString("pt-BR")} sub="batidas no período" tom="azul" />
-            <Kpi rotulo="Fora do raio" valor={totais.fora} sub="clique para filtrar" tom="vermelho" ativo={situacao === "fora"} onClick={() => setSituacao((x) => (x === "fora" ? "todas" : "fora"))} />
-            <Kpi rotulo="Lançamentos manuais" valor={totais.manuais.toLocaleString("pt-BR")} sub="ajustes aprovados" tom="amarelo" ativo={situacao === "manuais"} onClick={() => setSituacao((x) => (x === "manuais" ? "todas" : "manuais"))} />
-            <Kpi rotulo="Desconsideradas" valor={totais.desconsideradas} sub="anuladas no Zorya" tom="cinza" ativo={situacao === "desconsideradas"} onClick={() => setSituacao((x) => (x === "desconsideradas" ? "todas" : "desconsideradas"))} />
-            <Kpi rotulo="Fora do RH" valor={totais.semCadastro} sub={soRH ? "ocultos pelo filtro abaixo" : "sem cadastro ativo"} tom="roxo" />
-          </div>
+          <FaixaKpi colunas="grid-cols-2 sm:grid-cols-3 lg:grid-cols-6" itens={[
+            { chave: "pessoas", rotulo: "Colaboradores", valor: totais.pessoas, tom: "neutro", dica: "Com marcação no período" },
+            { chave: "marcacoes", rotulo: "Marcações", valor: totais.marcacoes.toLocaleString("pt-BR"), tom: "azul", dica: "Batidas no período" },
+            { chave: "fora", rotulo: "Fora do raio", valor: totais.fora, tom: "vermelho", dica: "Clique para filtrar", ativo: situacao === "fora", onClick: () => setSituacao((x) => (x === "fora" ? "todas" : "fora")) },
+            { chave: "manuais", rotulo: "Lançamentos manuais", valor: totais.manuais.toLocaleString("pt-BR"), tom: "amarelo", dica: "Ajustes aprovados — clique para filtrar", ativo: situacao === "manuais", onClick: () => setSituacao((x) => (x === "manuais" ? "todas" : "manuais")) },
+            { chave: "desc", rotulo: "Desconsideradas", valor: totais.desconsideradas, tom: "cinza", dica: "Anuladas no Zorya — clique para filtrar", ativo: situacao === "desconsideradas", onClick: () => setSituacao((x) => (x === "desconsideradas" ? "todas" : "desconsideradas")) },
+            { chave: "forarh", rotulo: "Fora do RH", valor: totais.semCadastro, tom: "roxo", dica: soRH ? "Ocultos pelo filtro 'Só ativos do RH'" : "Sem cadastro ativo no RH" },
+          ]} />
 
           <div className="rounded-xl bg-card overflow-hidden" style={{ border: "1px solid oklch(0.885 0.006 240)", boxShadow: "0 1px 4px oklch(0.12 0.015 240 / 0.06)" }}>
             <div className="flex flex-wrap items-center gap-3 p-4 border-b">
