@@ -78,7 +78,7 @@ export function ZoryaJornadas() {
   const lista = useMemo(() => linhas.filter((l) => (setor === "todos" || l.setor === setor) && (!busca.trim() || contemTexto(l.nome, busca))
     && (filtro === "todos" || (filtro === "atrasos" && l.atrasos > 0) || (filtro === "sem" && !l.jornada) || (filtro === "estimada" && l.jornada?.fonte === "estimada")
       || (filtro === "faltando" && l.incompletos > 0) || (filtro === "fora" && l.foraJornada > 0) || (filtro === "antes" && l.saidasAntes > 0) || (filtro === "depois" && l.saidasDepois > 0)))
-    .sort((a, b) => filtro === "atrasos" ? b.minAtraso - a.minAtraso : filtro === "antes" ? b.minSaidaAntes - a.minSaidaAntes : filtro === "depois" ? b.minSaidaDepois - a.minSaidaDepois : a.nome.localeCompare(b.nome, "pt-BR")),
+    .sort((a, b) => filtro === "atrasos" ? b.minAtraso - a.minAtraso : filtro === "antes" ? b.minSaidaAntes - a.minSaidaAntes : filtro === "depois" ? b.minSaidaDepois - a.minSaidaDepois : (Number(b.dias > 0) - Number(a.dias > 0)) || a.nome.localeCompare(b.nome, "pt-BR")),
   [linhas, setor, busca, filtro]);
   const tot = useMemo(() => ({
     cadastro: linhas.filter((l) => l.jornada?.fonte === "cadastro").length,
