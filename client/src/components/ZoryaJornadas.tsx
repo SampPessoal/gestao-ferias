@@ -1,0 +1,265 @@
+// Zorya › Registros de Ponto › aba "Jornadas e pontualidade": jornada de cada colaborador e o resumo do período
+// (atrasos, chegadas antes, saídas antes/depois, intervalo longo). Jornada editável em lote.
+import { useMemo, useState } from "react";
+import * as XLSX from "xlsx";
+import { toast } from "sonner";
+import { trpc } from "@/lib/trpc";
+import { contemTexto } from "@/lib/busca";
+import { useSystemAuth } from "@/hooks/useSystemAuth";
+import { dataBR, diaSemana } from "@/lib/zorya";
+import { fmtMin, type Jornada } from "@shared/jornada";
+import { SelosPontualidade } from "@/components/ZoryaHoje";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Clock3, Download, Loader2, Search, Wand2 } from "lucide-react";
+
+const hojeBahia = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Bahia" });
+const inicioDoMes = () => `${hojeBahia().slice(0, 8)}01`;
+const bonito = (n: string) => n.trim().toLowerCase().replace(/(^|\s)\S/g, (l) => l.toUpperCase()).replace(/\s(De|Da|Do|Dos|Das|E)\s/g, (x) => x.toLowerCase());
+
+type Linha = {
+  id: number; nome: string; empresa: string | null; setor: string | null; vinculo: string | null; jornada: Jornada | null;
+  dias: number; atrasos: number; minAtraso: number; adiantados: number; saidasAntes: number; minSaidaAntes: number;
+  saidasDepois: number; minSaidaDepois: number; incompletos: number; intervaloLongo: number; minTrabalhado: number; minPrevisto: number;
+};
+
+function Num({ v, sub, cor }: { v: number; sub?: string; cor: string }) {
+  if (!v) return <span className="text-muted-foreground/50">—</span>;
+  return <span className={`font-semibold ${cor}`}>{v}{sub && <span className="block text-[10px] font-normal text-muted-foreground">{sub}</span>}</span>;
+}
+
+export function ZoryaJornadas() {
+  const { isAdmin } = useSystemAuth();
+  const [inicio, setInicio] = useState(inicioDoMes);
+  const [fim, setFim] = useState(hojeBahia);
+  const q = trpc.jornada.listar.useQuery({ inicio, fim }, { enabled: fim >= inicio, staleTime: 60_000 });
+  const utils = trpc.useUtils();
+  const [busca, setBusca] = useState("");
+  const [setor, setSetor] = useState("todos");
+  const [filtro, setFiltro] = useState<"todos" | "atrasos" | "sem" | "estimada" | "antes" | "depois">("todos");
+  const [sel, setSel] = useState<Set<number>>(new Set());
+  const [editar, setEditar] = useState(false);
+  const [form, setForm] = useState({ entrada: "08:00", saida: "17:00", intervalo: "1" });
+  const [detalhe, setDetalhe] = useState<Linha | null>(null);
+
+  const salvar = trpc.jornada.salvar.useMutation({
+    onSuccess: (r) => { toast.success(`Jornada salva para ${r.atualizados} colaborador(es).`); setEditar(false); setSel(new Set()); utils.jornada.listar.invalidate(); utils.zoryaHoje.hoje.invalidate(); },
+    onError: (e) => toast.error(e.message),
+  });
+  const usarEstimada = trpc.jornada.salvar.useMutation({ onError: (e) => toast.error(e.message) });
+
+  const linhas = (q.data?.linhas ?? []) as Linha[];
+  const setores = useMemo(() => Array.from(new Set(linhas.map((l) => l.setor).filter(Boolean) as string[])).sort(), [linhas]);
+  const lista = useMemo(() => linhas.filter((l) => (setor === "todos" || l.setor === setor) && (!busca.trim() || contemTexto(l.nome, busca))
+    && (filtro === "todos" || (filtro === "atrasos" && l.atrasos > 0) || (filtro === "sem" && !l.jornada) || (filtro === "estimada" && l.jornada?.fonte === "estimada")
+      || (filtro === "antes" && l.saidasAntes > 0) || (filtro === "depois" && l.saidasDepois > 0)))
+    .sort((a, b) => filtro === "atrasos" ? b.minAtraso - a.minAtraso : filtro === "antes" ? b.minSaidaAntes - a.minSaidaAntes : filtro === "depois" ? b.minSaidaDepois - a.minSaidaDepois : a.nome.localeCompare(b.nome, "pt-BR")),
+  [linhas, setor, busca, filtro]);
+  const tot = useMemo(() => ({
+    cadastro: linhas.filter((l) => l.jornada?.fonte === "cadastro").length,
+    estimada: linhas.filter((l) => l.jornada?.fonte === "estimada").length,
+    sem: linhas.filter((l) => !l.jornada).length,
+    atrasos: linhas.reduce((t, l) => t + l.atrasos, 0),
+    pessoasAtraso: linhas.filter((l) => l.atrasos > 0).length,
+  }), [linhas]);
+  const todosMarcados = lista.length > 0 && lista.every((l) => sel.has(l.id));
+  const estimadasSel = lista.filter((l) => sel.has(l.id) && l.jornada?.fonte === "estimada");
+
+  async function confirmarEstimadas() {
+    // agrupa pela mesma jornada estimada para salvar em poucas chamadas
+    const grupos = new Map<string, number[]>();
+    for (const l of estimadasSel) { const j = l.jornada!; const k = `${j.entrada}|${j.saida}|${j.intervalo ?? ""}`; grupos.set(k, [...(grupos.get(k) ?? []), l.id]); }
+    let n = 0;
+    for (const [k, ids] of Array.from(grupos.entries())) {
+      const [entrada, saida, iv] = k.split("|");
+      const r = await usarEstimada.mutateAsync({ ids, entrada, saida, intervalo: iv ? `${String(Math.floor(Number(iv) / 60)).padStart(2, "0")}:${String(Number(iv) % 60).padStart(2, "0")}` : null }).catch(() => null);
+      n += r?.atualizados ?? 0;
+    }
+    if (n) toast.success(`Jornada estimada confirmada no cadastro de ${n} colaborador(es).`);
+    setSel(new Set()); utils.jornada.listar.invalidate(); utils.zoryaHoje.hoje.invalidate();
+  }
+
+  function exportar() {
+    const dados = lista.map((l) => ({
+      Colaborador: l.nome, Empresa: l.empresa ?? "", Setor: l.setor ?? "", Vínculo: l.vinculo ?? "",
+      Jornada: l.jornada ? `${l.jornada.entrada}–${l.jornada.saida}` : "", "Origem da jornada": l.jornada ? (l.jornada.fonte === "cadastro" ? "Cadastro" : "Estimada") : "Sem jornada",
+      "Dias com ponto": l.dias, Atrasos: l.atrasos, "Minutos de atraso": l.minAtraso, "Chegou antes": l.adiantados,
+      "Saiu antes": l.saidasAntes, "Minutos saindo antes": l.minSaidaAntes, "Saiu depois": l.saidasDepois, "Minutos saindo depois": l.minSaidaDepois,
+      "Intervalo longo": l.intervaloLongo, "Dias incompletos": l.incompletos,
+    }));
+    const ws = XLSX.utils.json_to_sheet(dados);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Pontualidade");
+    XLSX.writeFile(wb, `pontualidade_${inicio}_a_${q.data?.fim ?? fim}.xlsx`);
+  }
+
+  return (
+    <div className="space-y-4">
+      <Card><CardContent className="p-4 flex flex-wrap items-end gap-3">
+        <div className="flex flex-col gap-1"><Label className="text-xs text-muted-foreground">De</Label><Input type="date" value={inicio} max={fim} onChange={(e) => setInicio(e.target.value)} className="w-40" /></div>
+        <div className="flex flex-col gap-1"><Label className="text-xs text-muted-foreground">Até</Label><Input type="date" value={fim} min={inicio} max={hojeBahia()} onChange={(e) => setFim(e.target.value)} className="w-40" /></div>
+        <Select value={setor} onValueChange={setSetor}>
+          <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
+          <SelectContent className="max-h-72"><SelectItem value="todos">Todos os setores</SelectItem>{setores.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
+        </Select>
+        <Select value={filtro} onValueChange={(v) => setFiltro(v as typeof filtro)}>
+          <SelectTrigger className="w-52"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="todos">Todos</SelectItem>
+            <SelectItem value="atrasos">Com atrasos</SelectItem>
+            <SelectItem value="antes">Saíram antes</SelectItem>
+            <SelectItem value="depois">Saíram depois</SelectItem>
+            <SelectItem value="estimada">Jornada estimada (confirmar)</SelectItem>
+            <SelectItem value="sem">Sem jornada</SelectItem>
+          </SelectContent>
+        </Select>
+        <div className="relative flex-1 min-w-48">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          <Input placeholder="Buscar por nome..." value={busca} onChange={(e) => setBusca(e.target.value)} className="pl-9" />
+        </div>
+        <Button variant="outline" size="sm" className="gap-1.5 h-9" onClick={exportar} disabled={!lista.length}><Download className="w-3.5 h-3.5" />Excel</Button>
+      </CardContent></Card>
+
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5">
+        {[
+          { t: "Jornada no cadastro", v: tot.cadastro, c: "text-emerald-700", f: "todos" as const },
+          { t: "Jornada estimada", v: tot.estimada, c: "text-amber-700", f: "estimada" as const },
+          { t: "Sem jornada", v: tot.sem, c: "text-slate-600", f: "sem" as const },
+          { t: "Pessoas com atraso", v: tot.pessoasAtraso, c: "text-red-700", f: "atrasos" as const },
+          { t: "Atrasos no período", v: tot.atrasos, c: "text-red-700", f: "atrasos" as const },
+        ].map((k) => (
+          <button key={k.t} type="button" onClick={() => setFiltro(filtro === k.f ? "todos" : k.f)}
+            className={`text-left rounded-xl border bg-card p-3 shadow-sm hover:shadow ${filtro === k.f && k.f !== "todos" ? "ring-2 ring-blue-500" : ""}`}>
+            <p className="text-[11px] uppercase tracking-wide text-muted-foreground font-semibold">{k.t}</p>
+            <p className={`text-2xl font-bold tabular-nums ${k.c}`}>{q.isLoading ? "…" : k.v}</p>
+          </button>
+        ))}
+      </div>
+
+      {isAdmin && sel.size > 0 && (
+        <div className="sticky top-2 z-20 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 shadow-md flex flex-wrap items-center gap-3">
+          <p className="text-sm font-semibold text-blue-900 flex-1">{sel.size} selecionado(s)</p>
+          {estimadasSel.length > 0 && (
+            <Button size="sm" variant="outline" className="h-8 gap-1.5 bg-white" disabled={usarEstimada.isPending} onClick={confirmarEstimadas}>
+              {usarEstimada.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wand2 className="w-3.5 h-3.5" />}Confirmar jornada estimada ({estimadasSel.length})
+            </Button>
+          )}
+          <Button size="sm" className="h-8 gap-1.5 bg-blue-600 hover:bg-blue-500 text-white" onClick={() => setEditar(true)}><Clock3 className="w-3.5 h-3.5" />Definir jornada</Button>
+          <Button size="sm" variant="ghost" className="h-8" onClick={() => setSel(new Set())}>Limpar</Button>
+        </div>
+      )}
+
+      <div className="rounded-xl border bg-card shadow-sm overflow-hidden">
+        <div className="px-4 py-3 border-b flex flex-wrap items-center gap-2">
+          <p className="text-sm font-semibold">Colaboradores ({lista.length})</p>
+          <p className="text-[11px] text-muted-foreground">Período: {dataBR(inicio)} a {dataBR(q.data?.fim ?? fim)} (dias já encerrados) · tolerância de {q.data?.tolerancia ?? 5} min por batida · clique numa linha para ver o dia a dia</p>
+        </div>
+        {q.isLoading ? <div className="p-4 space-y-2">{[...Array(8)].map((_, i) => <Skeleton key={i} className="h-10" />)}</div> : (
+          <div className="overflow-x-auto max-h-[70vh]">
+            <table className="w-full text-sm">
+              <thead className="sticky top-0 bg-muted/80 backdrop-blur z-10">
+                <tr className="text-[11px] uppercase tracking-wide text-muted-foreground">
+                  {isAdmin && <th className="w-10 pl-4"><input type="checkbox" className="h-4 w-4 accent-blue-600" checked={todosMarcados}
+                    onChange={() => setSel(todosMarcados ? new Set() : new Set(lista.map((l) => l.id)))} /></th>}
+                  <th className="text-left px-3 py-2.5">Colaborador</th>
+                  <th className="text-left px-3 py-2.5">Jornada</th>
+                  <th className="px-3 py-2.5">Dias</th>
+                  <th className="px-3 py-2.5">Atrasos</th>
+                  <th className="px-3 py-2.5">Chegou antes</th>
+                  <th className="px-3 py-2.5">Saiu antes</th>
+                  <th className="px-3 py-2.5">Saiu depois</th>
+                  <th className="px-3 py-2.5">Intervalo longo</th>
+                  <th className="px-3 py-2.5">Incompletos</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {lista.map((l) => (
+                  <tr key={l.id} className={`hover:bg-muted/30 cursor-pointer ${sel.has(l.id) ? "bg-blue-50/60" : ""}`} onClick={() => setDetalhe(l)}>
+                    {isAdmin && <td className="pl-4" onClick={(e) => e.stopPropagation()}><input type="checkbox" className="h-4 w-4 accent-blue-600" checked={sel.has(l.id)}
+                      onChange={() => setSel((p) => { const n = new Set(p); n.has(l.id) ? n.delete(l.id) : n.add(l.id); return n; })} /></td>}
+                    <td className="px-3 py-2">
+                      <p className="font-medium">{bonito(l.nome)}{l.vinculo === "estagio" && <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-sky-100 text-sky-800">estágio</span>}</p>
+                      <p className="text-[11px] text-muted-foreground">{[l.setor, l.empresa].filter(Boolean).join(" · ")}</p>
+                    </td>
+                    <td className="px-3 py-2 whitespace-nowrap">
+                      {l.jornada ? <>
+                        <span className="font-mono">{l.jornada.entrada}–{l.jornada.saida}</span>
+                        {l.jornada.intervalo ? <span className="text-[11px] text-muted-foreground"> · int. {fmtMin(l.jornada.intervalo)}</span> : null}
+                        {l.jornada.fonte === "estimada" && <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800" title="Estimada pelo histórico de batidas. Confirme ou defina a jornada.">estimada</span>}
+                      </> : <span className="text-[11px] text-muted-foreground">sem jornada</span>}
+                    </td>
+                    <td className="px-3 py-2 text-center tabular-nums">{l.dias || <span className="text-muted-foreground/50">—</span>}</td>
+                    <td className="px-3 py-2 text-center tabular-nums"><Num v={l.atrasos} sub={l.minAtraso ? fmtMin(l.minAtraso) : undefined} cor="text-red-700" /></td>
+                    <td className="px-3 py-2 text-center tabular-nums"><Num v={l.adiantados} cor="text-sky-700" /></td>
+                    <td className="px-3 py-2 text-center tabular-nums"><Num v={l.saidasAntes} sub={l.minSaidaAntes ? fmtMin(l.minSaidaAntes) : undefined} cor="text-orange-700" /></td>
+                    <td className="px-3 py-2 text-center tabular-nums"><Num v={l.saidasDepois} sub={l.minSaidaDepois ? fmtMin(l.minSaidaDepois) : undefined} cor="text-indigo-700" /></td>
+                    <td className="px-3 py-2 text-center tabular-nums"><Num v={l.intervaloLongo} cor="text-amber-700" /></td>
+                    <td className="px-3 py-2 text-center tabular-nums"><Num v={l.incompletos} cor="text-slate-600" /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {!lista.length && <p className="py-12 text-center text-sm text-muted-foreground">Ninguém nesta lista.</p>}
+          </div>
+        )}
+      </div>
+
+      {/* Definir jornada em lote */}
+      <Dialog open={editar} onOpenChange={(o) => !salvar.isPending && setEditar(o)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader><DialogTitle>Definir jornada · {sel.size} colaborador(es)</DialogTitle></DialogHeader>
+          <div className="grid grid-cols-3 gap-3">
+            <div className="space-y-1"><Label className="text-xs">Entrada</Label><Input type="time" value={form.entrada} onChange={(e) => setForm({ ...form, entrada: e.target.value })} /></div>
+            <div className="space-y-1"><Label className="text-xs">Saída</Label><Input type="time" value={form.saida} onChange={(e) => setForm({ ...form, saida: e.target.value })} /></div>
+            <div className="space-y-1"><Label className="text-xs">Intervalo (h)</Label><Input value={form.intervalo} placeholder="1" onChange={(e) => setForm({ ...form, intervalo: e.target.value })} /></div>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {[["08:00", "17:00", "1"], ["08:30", "17:30", "1"], ["08:00", "18:00", "1"], ["08:00", "12:00", ""], ["13:30", "17:30", ""], ["13:00", "19:00", ""]].map(([e, s, i]) => (
+              <button key={e + s} type="button" className="text-xs px-2 py-1 rounded border hover:bg-muted" onClick={() => setForm({ entrada: e, saida: s, intervalo: i })}>{e}–{s}{i ? " (1h)" : ""}</button>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">Grava no cadastro (Registro de Empregado › Jornada). Fica no Histórico de alterações, com desfazer.</p>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setEditar(false)}>Cancelar</Button>
+            <Button className="gap-1.5" disabled={salvar.isPending} onClick={() => salvar.mutate({ ids: Array.from(sel), entrada: form.entrada, saida: form.saida, intervalo: form.intervalo.trim() || null })}>
+              {salvar.isPending && <Loader2 className="w-4 h-4 animate-spin" />}Salvar jornada
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {detalhe && <DetalheDias linha={detalhe} inicio={inicio} fim={q.data?.fim ?? fim} onClose={() => setDetalhe(null)} />}
+    </div>
+  );
+}
+
+function DetalheDias({ linha, inicio, fim, onClose }: { linha: Linha; inicio: string; fim: string; onClose: () => void }) {
+  const q = trpc.jornada.dias.useQuery({ colaboradorId: linha.id, inicio, fim: fim < inicio ? inicio : fim });
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader><DialogTitle>{bonito(linha.nome)}</DialogTitle></DialogHeader>
+        <p className="text-sm text-muted-foreground -mt-2">
+          {linha.jornada ? <>Jornada <strong className="font-mono text-foreground">{linha.jornada.entrada}–{linha.jornada.saida}</strong>{linha.jornada.intervalo ? ` · intervalo ${fmtMin(linha.jornada.intervalo)}` : ""}{linha.jornada.fonte === "estimada" ? " (estimada)" : ""}</> : "Sem jornada definida"}
+          {" · "}{dataBR(inicio)} a {dataBR(fim)}
+        </p>
+        {q.isLoading ? <Skeleton className="h-40" /> : !q.data?.dias.length ? <p className="py-8 text-center text-sm text-muted-foreground">Nenhuma batida no período.</p> : (
+          <div className="max-h-[60vh] overflow-y-auto divide-y border rounded-lg">
+            {q.data.dias.map((d) => (
+              <div key={d.data} className="px-3 py-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="w-24 text-sm font-medium">{dataBR(d.data).slice(0, 5)} <span className="text-xs text-muted-foreground uppercase">{diaSemana(d.data)}</span></span>
+                <span className="font-mono text-xs tabular-nums">{d.horas.join(" · ")}</span>
+                <span className="flex flex-wrap gap-1 ml-auto"><SelosPontualidade a={d.avaliacao} /></span>
+              </div>
+            ))}
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
