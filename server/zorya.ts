@@ -73,7 +73,17 @@ export function urlRegistros(employerIds: string[], inicio: string, fim: string)
   return `${ZORYA_API}/attendance-records?${q.toString()}`;
 }
 
+/** Busca os registros de um ou mais empregadores. O Zorya só aceita UM employerId por chamada
+ *  (com dois ou mais responde "Não foi possível realizar essa ação."), então consulta um de cada vez e junta. */
 export async function buscarRegistros(token: string, employerIds: string[], inicio: string, fim: string, ms = 30_000): Promise<ZoryaColaborador[]> {
+  const ids = Array.from(new Set(employerIds.map((i) => i.trim()).filter(Boolean)));
+  if (ids.length <= 1) return buscarDeUmEmpregador(token, ids, inicio, fim, ms);
+  const todos: ZoryaColaborador[] = [];
+  for (const id of ids) todos.push(...(await buscarDeUmEmpregador(token, [id], inicio, fim, ms)));
+  return todos;
+}
+
+async function buscarDeUmEmpregador(token: string, employerIds: string[], inicio: string, fim: string, ms: number): Promise<ZoryaColaborador[]> {
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), ms);
   try {
