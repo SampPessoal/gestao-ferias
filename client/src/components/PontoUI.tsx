@@ -1,6 +1,10 @@
 // Peças de layout das telas de ponto, no mesmo padrão do resto do sistema
 // (cartões de número como em Exames Periódicos e barra de filtros com rótulos em maiúsculas).
 import type { ComponentType, CSSProperties, ReactNode } from "react";
+import { FileDown, FileSpreadsheet, Printer } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 const BORDA = "oklch(0.885 0.006 240)";
 const SOMBRA = "0 1px 4px oklch(0.12 0.015 240 / 0.06)";
@@ -111,5 +115,26 @@ export function FaixaKpi({ itens, carregando, colunas = "grid-cols-2 sm:grid-col
         );
       })}
     </div>
+  );
+}
+
+/** Botão "Relatório" das telas do Zorya: PDF (abre pronto para imprimir/salvar) e Excel. */
+export function BotaoRelatorio({ onPdf, onExcel, disabled, tamanho = "default", rotulo = "Relatório" }: {
+  onPdf: () => boolean | void; onExcel: () => void; disabled?: boolean; tamanho?: "default" | "sm"; rotulo?: string;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" size={tamanho} className="gap-1.5" disabled={disabled}><FileDown className="w-4 h-4" />{rotulo}</Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-56">
+        <DropdownMenuLabel className="text-xs text-muted-foreground font-normal">Com os filtros aplicados na tela</DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem className="gap-2" onClick={() => { if (onPdf() === false) toast.error("O navegador bloqueou a janela do relatório. Libere pop-ups para este site."); }}>
+          <Printer className="w-4 h-4" />PDF (imprimir ou salvar)
+        </DropdownMenuItem>
+        <DropdownMenuItem className="gap-2" onClick={onExcel}><FileSpreadsheet className="w-4 h-4" />Planilha Excel</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
