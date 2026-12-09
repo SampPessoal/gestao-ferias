@@ -75,13 +75,15 @@ export const jornadaRouter = router({
     const linhas = Array.from(info.values()).map((a) => {
       const j = mapa.get(a.id) ?? null;
       const dias = hist.get(a.id) as Map<string, string[]> | undefined;
-      const r = { dias: 0, foraJornada: 0, atrasos: 0, minAtraso: 0, adiantados: 0, saidasAntes: 0, minSaidaAntes: 0, saidasDepois: 0, minSaidaDepois: 0, incompletos: 0, intervaloLongo: 0, minTrabalhado: 0, minPrevisto: 0 };
+      const r = { dias: 0, foraJornada: 0, atrasos: 0, minAtraso: 0, adiantados: 0, saidasAntes: 0, minSaidaAntes: 0, saidasDepois: 0, minSaidaDepois: 0, incompletos: 0, semEntrada: 0, semIntervalo: 0, semSaida: 0, intervaloLongo: 0, minTrabalhado: 0, minPrevisto: 0 };
       if (dias && j) {
         for (const horas of Array.from(dias.values())) {
           r.dias++;
-          const fechado = horas.length % 2 === 0;
-          if (!fechado) r.incompletos++;
-          const av = avaliarDia(j, horas, fechado);
+          const av = avaliarDia(j, horas, { passado: true });
+          if (av.faltas.length) r.incompletos++;
+          if (av.faltas.includes("entrada")) r.semEntrada++;
+          if (av.faltas.includes("intervalo") || av.faltas.includes("intervalo1")) r.semIntervalo++;
+          if (av.faltas.includes("saida") || av.faltas.includes("saida_ou_extra")) r.semSaida++;
           if (av.entrada?.status === "atrasado") { r.atrasos++; r.minAtraso += av.entrada.min; }
           if (av.entrada?.status === "adiantado") r.adiantados++;
           if (av.entrada?.status === "fora_jornada") r.foraJornada++;
@@ -104,8 +106,8 @@ export const jornadaRouter = router({
     const hist = (await batidasGuardadas(input.inicio, input.fim, [input.colaboradorId])).get(input.colaboradorId) ?? new Map<string, string[]>();
     const hoje = hojeBahia();
     const dias = Array.from(hist.entries()).sort((a, b) => b[0].localeCompare(a[0])).map(([data, horas]) => {
-      const fechado = horas.length % 2 === 0 && (data < hoje || horas.length >= 4);
-      return { data, horas: [...horas].sort(), avaliacao: j ? avaliarDia(j, horas, fechado) : (null as Avaliacao | null) };
+      const agoraMin = paraMin(new Date().toLocaleTimeString("pt-BR", { timeZone: "America/Bahia", hour: "2-digit", minute: "2-digit", hour12: false })) ?? 0;
+      return { data, horas: [...horas].sort(), avaliacao: j ? avaliarDia(j, horas, { passado: data < hoje, agoraMin }) : (null as Avaliacao | null) };
     });
     return { jornada: j, tolerancia: TOLERANCIA_MIN, dias };
   }),

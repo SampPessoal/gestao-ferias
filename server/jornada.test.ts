@@ -22,12 +22,37 @@ describe("Jornada e pontualidade", () => {
     expect(a.previsto).toBe(8 * 60);
     expect(avaliarDia(j, ["08:30", "12:00", "13:20", "18:10"], true).saida?.status).toBe("depois");
     expect(avaliarDia(j, ["08:30", "12:00", "13:20", "18:10"], true).intervalo?.excedeu).toBe(15);
-    expect(avaliarDia(j, ["08:30", "12:00"], false).saida).toBeNull(); // dia ainda aberto
+    expect(avaliarDia(j, ["08:30", "12:00"], { passado: false, agoraMin: 12 * 60 + 30 }).saida).toBeNull(); // hoje, ainda no meio do dia
   });
-  it("3 h ou mais de diferença é outro turno, não atraso", () => {
-    const a = avaliarDia(j, ["19:00", "23:00"], true);
-    expect(a.entrada?.status).toBe("fora_jornada");
-    expect(a.saida).toBeNull();
+  it("turno da noite/madrugada não é comparado com a jornada do dia", () => {
+    expect(avaliarDia(j, ["19:00", "23:00"], true).entrada?.status).toBe("fora_jornada");
+    expect(avaliarDia(j, ["00:40", "03:30"], true).entrada?.status).toBe("fora_jornada");
+  });
+  it("descobre a batida que faltou (jornada 08:30–17:30 com intervalo)", () => {
+    // esqueceu a entrada: 1ª batida já é a volta do intervalo
+    const semEntrada = avaliarDia(j, ["13:27", "17:30"], true);
+    expect(semEntrada.faltas).toEqual(["entrada", "intervalo1"]);
+    expect(semEntrada.rotulos).toEqual(["Volta do intervalo", "Saída"]);
+    expect(semEntrada.entrada).toBeNull(); // não conta como atraso
+    // não bateu o intervalo: só entrada e saída
+    expect(avaliarDia(j, ["08:28", "17:31"], true).faltas).toEqual(["intervalo"]);
+    // bateu só a volta do intervalo (ou só a ida), em qualquer horário
+    expect(avaliarDia(j, ["08:30", "15:00", "17:30"], true).faltas).toEqual(["intervalo1"]);
+    // esqueceu a saída (dia já passou)
+    const semSaida = avaliarDia(j, ["08:30", "12:00", "13:00"], true);
+    expect(semSaida.faltas).toEqual(["saida"]);
+    // hoje às 19h sem saída: esqueceu ou está em hora extra
+    expect(avaliarDia(j, ["08:30", "12:00", "13:00"], { passado: false, agoraMin: 19 * 60 }).faltas).toEqual(["saida_ou_extra"]);
+    // hoje às 12h30 em intervalo: nada faltando ainda
+    const agora = avaliarDia(j, ["08:30", "12:00"], { passado: false, agoraMin: 12 * 60 + 30 });
+    expect(agora.faltas).toEqual([]);
+    expect(agora.situacao).toBe("intervalo");
+    // intervalo às 10h ou às 14h também vale
+    expect(avaliarDia(j, ["08:31", "14:00", "15:00", "17:32"], true)).toMatchObject({ faltas: [], intervalo: { min: 60 } });
+    // dia completo
+    const ok = avaliarDia(j, ["08:30", "12:00", "13:00", "17:30"], true);
+    expect(ok.faltas).toEqual([]);
+    expect(ok.rotulos).toEqual(["Entrada", "Saída p/ intervalo", "Volta do intervalo", "Saída"]);
   });
   it("estagiário da tarde", () => {
     const est = jornadaDoCadastro("13:30", "17:30", null)!;
