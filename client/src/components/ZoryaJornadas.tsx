@@ -9,7 +9,7 @@ import { useSystemAuth } from "@/hooks/useSystemAuth";
 import { dataBR, diaSemana } from "@/lib/zorya";
 import { fmtMin, type Jornada } from "@shared/jornada";
 import { SelosPontualidade } from "@/components/ZoryaHoje";
-import { BarraFiltros, Campo, Kpi, Quadro } from "@/components/PontoUI";
+import { BarraFiltros, Campo, FaixaKpi, Quadro } from "@/components/PontoUI";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -153,13 +153,13 @@ export function ZoryaJornadas() {
         <Button variant="outline" className="gap-1.5" onClick={exportar} disabled={!lista.length}><Download className="w-4 h-4" />Excel</Button>
       </BarraFiltros>
 
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
-        <Kpi rotulo="Jornada no cadastro" valor={tot.cadastro} sub="horário da ficha" tom="verde" carregando={q.isLoading} />
-        <Kpi rotulo="Jornada estimada" valor={tot.estimada} sub="confirmar na ficha" tom="amarelo" carregando={q.isLoading} ativo={filtro === "estimada"} onClick={() => setFiltro(filtro === "estimada" ? "todos" : "estimada")} />
-        <Kpi rotulo="Sem jornada" valor={tot.sem} sub="sem ficha nem histórico" tom="cinza" carregando={q.isLoading} ativo={filtro === "sem"} onClick={() => setFiltro(filtro === "sem" ? "todos" : "sem")} />
-        <Kpi rotulo="Pessoas com atraso" valor={tot.pessoasAtraso} sub="no período" tom="laranja" carregando={q.isLoading} ativo={filtro === "atrasos"} onClick={() => setFiltro(filtro === "atrasos" ? "todos" : "atrasos")} />
-        <Kpi rotulo="Atrasos no período" valor={tot.atrasos} sub="tolerância de 5 min" tom="vermelho" carregando={q.isLoading} ativo={filtro === "atrasos"} onClick={() => setFiltro(filtro === "atrasos" ? "todos" : "atrasos")} />
-      </div>
+      <FaixaKpi carregando={q.isLoading} itens={[
+        { chave: "cad", rotulo: "Jornada no cadastro", valor: tot.cadastro, tom: "verde", dica: "Horário preenchido na ficha" },
+        { chave: "estimada", rotulo: "Jornada estimada", valor: tot.estimada, tom: "amarelo", dica: "Calculada pelo histórico — confirmar na ficha", ativo: filtro === "estimada", onClick: () => setFiltro(filtro === "estimada" ? "todos" : "estimada") },
+        { chave: "sem", rotulo: "Sem jornada", valor: tot.sem, tom: "cinza", dica: "Sem horário na ficha nem histórico de batidas", ativo: filtro === "sem", onClick: () => setFiltro(filtro === "sem" ? "todos" : "sem") },
+        { chave: "pessoas", rotulo: "Pessoas com atraso", valor: tot.pessoasAtraso, tom: "laranja", dica: "Atrasaram ao menos uma vez no período", ativo: filtro === "atrasos", onClick: () => setFiltro(filtro === "atrasos" ? "todos" : "atrasos") },
+        { chave: "atrasos", rotulo: "Atrasos no período", valor: tot.atrasos, tom: "vermelho", dica: "Tolerância de 5 min por batida", ativo: filtro === "atrasos", onClick: () => setFiltro(filtro === "atrasos" ? "todos" : "atrasos") },
+      ]} />
 
       {isAdmin && sel.size > 0 && (
         <div className="sticky top-2 z-20 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 shadow-md flex flex-wrap items-center gap-3">

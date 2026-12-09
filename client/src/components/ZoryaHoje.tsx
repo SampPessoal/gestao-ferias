@@ -4,7 +4,7 @@ import { trpc } from "@/lib/trpc";
 import { contemTexto } from "@/lib/busca";
 import { rotuloOrigem } from "@/lib/zorya";
 import { fmtMin, ROTULO_FALTA, type Avaliacao, type Jornada } from "@shared/jornada";
-import { BarraFiltros, Campo, Kpi, Quadro } from "@/components/PontoUI";
+import { BarraFiltros, Campo, FaixaKpi, Quadro, type ItemFaixa, type Tom } from "@/components/PontoUI";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -142,22 +142,18 @@ export function ZoryaHoje() {
       {q.data?.aviso && <p className="text-sm rounded-lg border border-amber-200 bg-amber-50 text-amber-900 px-3 py-2 flex items-center gap-2"><AlertTriangle className="w-4 h-4 shrink-0" />{q.data.aviso}</p>}
       {q.error && <p className="text-sm rounded-lg border border-red-200 bg-red-50 text-red-700 px-3 py-2">{q.error.message}</p>}
 
-      {/* Situação agora */}
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
-        <Kpi rotulo="Bateram hoje" valor={contagem.bateram} sub="pelo menos uma batida" tom="azul" carregando={q.isLoading} ativo={filtro === "bateram"} onClick={() => alternar("bateram")} />
-        <Kpi rotulo="Trabalhando agora" valor={contagem.trabalhando} sub="entrada ou volta batida" tom="verde" carregando={q.isLoading} ativo={filtro === "trabalhando"} onClick={() => alternar("trabalhando")} />
-        <Kpi rotulo="Em intervalo" valor={contagem.intervalo} sub="saíram para o intervalo" tom="amarelo" carregando={q.isLoading} ativo={filtro === "intervalo"} onClick={() => alternar("intervalo")} />
-        <Kpi rotulo="Já saíram" valor={contagem.saiu} sub="bateram a saída" tom="neutro" carregando={q.isLoading} ativo={filtro === "saiu"} onClick={() => alternar("saiu")} />
-        <Kpi rotulo="Ainda não bateram" valor={contagem.nao_bateu} tom="vermelho" carregando={q.isLoading} ativo={filtro === "nao_bateu"} onClick={() => alternar("nao_bateu")}
-          sub={contagem.entra_depois ? `+${contagem.entra_depois} entram mais tarde` : "costumam bater ponto"} />
-      </div>
-      {/* Ocorrências */}
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-        <Kpi rotulo="Chegaram atrasados" valor={contagem.atrasados} sub="tolerância de 5 min" tom="laranja" carregando={q.isLoading} ativo={filtro === "atrasados"} onClick={() => alternar("atrasados")} />
-        <Kpi rotulo="Batida faltando" valor={contagem.faltando} sub="entrada, intervalo ou saída" tom="vermelho" carregando={q.isLoading} ativo={filtro === "faltando"} onClick={() => alternar("faltando")} />
-        <Kpi rotulo="Férias, atestado ou folga" valor={contagem.ausente} sub="não contam como falta" tom="roxo" carregando={q.isLoading} ativo={filtro === "ausente"} onClick={() => alternar("ausente")} />
-        <Kpi rotulo="Não batem ponto" valor={contagem.nao_bate_ponto} sub={q.data?.criterioBatePonto ? `sem batida em ${q.data.criterioBatePonto} dias` : "sem batidas recentes"} tom="cinza" carregando={q.isLoading} ativo={filtro === "nao_bate_ponto"} onClick={() => alternar("nao_bate_ponto")} />
-      </div>
+      {/* Indicadores (clique para filtrar a lista) */}
+      <FaixaKpi carregando={q.isLoading} colunas="grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 2xl:grid-cols-9" itens={[
+        { chave: "bateram", rotulo: "Bateram hoje", valor: contagem.bateram, tom: "azul", dica: "Pelo menos uma batida hoje" },
+        { chave: "trabalhando", rotulo: "Trabalhando", valor: contagem.trabalhando, tom: "verde", dica: "Bateram a entrada ou a volta do intervalo" },
+        { chave: "intervalo", rotulo: "Em intervalo", valor: contagem.intervalo, tom: "amarelo", dica: "Saíram para o intervalo" },
+        { chave: "saiu", rotulo: "Já saíram", valor: contagem.saiu, tom: "neutro", dica: "Bateram a saída" },
+        { chave: "nao_bateu", rotulo: "Não bateram", valor: contagem.nao_bateu, tom: "vermelho", dica: contagem.entra_depois ? `Costumam bater ponto · +${contagem.entra_depois} entram mais tarde` : "Costumam bater ponto e ainda não bateram" },
+        { chave: "atrasados", rotulo: "Atrasados", valor: contagem.atrasados, tom: "laranja", dica: "Chegaram mais de 5 min depois da entrada" },
+        { chave: "faltando", rotulo: "Batida faltando", valor: contagem.faltando, tom: "vermelho", dica: "Sem batida de entrada, do intervalo ou de saída" },
+        { chave: "ausente", rotulo: "Férias / folga", valor: contagem.ausente, tom: "roxo", dica: "Férias, atestado, folga ou abono — não contam como falta" },
+        { chave: "nao_bate_ponto", rotulo: "Não batem ponto", valor: contagem.nao_bate_ponto, tom: "cinza", dica: q.data?.criterioBatePonto ? `Sem batida no Zorya nos últimos ${q.data.criterioBatePonto} dias` : "Sem batidas recentes" },
+      ].map((it): ItemFaixa => ({ ...it, tom: it.tom as Tom, ativo: filtro === it.chave, onClick: () => alternar(it.chave as typeof filtro) }))} />
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 items-start">
         {/* Lista de pessoas */}
