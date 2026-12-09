@@ -8,6 +8,7 @@ import { z } from "zod/v4";
 import { protectedProcedure, router } from "./_core/trpc";
 import { getDb } from "./db";
 import { apagar, cifrar, decifrar, gravar, ler, temTabela } from "./configIA";
+import { normalizarNome } from "../shared/zorya";
 
 export const ZORYA_API = "https://api.usezorya.ai/v1";
 
@@ -157,7 +158,7 @@ export const zoryaRouter = router({
     return { ok: true };
   }),
 
-  /** Registros de ponto do período, com o colaborador do sistema ligado pela matrícula (= código do colaborador). */
+  /** Registros de ponto do período, com o colaborador do sistema ligado pelo nome. */
   registros: protectedProcedure.input(z.object({
     empregadores: z.array(z.string().trim().min(1)).optional(),
     inicio: dataISO,
@@ -183,23 +184,35 @@ export const zoryaRouter = router({
       aviso = `O Zorya não respondeu agora (${(e as Error).message}). Mostrando a cópia guardada pelo sistema${copia.ultima ? `, sincronizada em ${new Date(copia.ultima).toLocaleString("pt-BR", { timeZone: "America/Bahia" })}` : ""}.`;
     }
 
-    const mapa = await ligarColaboradores(dados.map((d) => d.matricula ?? ""));
+    const mapa = await ligarColaboradores(dados.map((d) => d.nome ?? ""));
     return { fonte, aviso, colaboradores: montarColaboradores(dados, mapa) };
   }),
 });
 
-/** Liga com o cadastro local pela matrícula (campo "codigo" do colaborador). */
-export async function ligarColaboradores(matriculasBrutas: string[]) {
-  const mapa = new Map<string, { id: number; empresa: string | null; setor: string | null }>();
-  const matriculas = Array.from(new Set(matriculasBrutas.map((m) => (m ?? "").trim()).filter(Boolean)));
-  if (!matriculas.length) return mapa;
+export type LigacaoRH = { id: number; nome: string; empresa: string | null; setor: string | null; ativo: boolean };
+
+/**
+ * Liga as pessoas do Zorya ao cadastro do RH SEMPRE PELO NOME (sem acentos/maiúsculas/espaços extras).
+ * A matrícula do Zorya vem quase sempre vazia, então não é usada. Se houver dois cadastros com o mesmo nome,
+ * vale o ativo. Chave do mapa: normalizarNome(nome).
+ */
+export async function ligarColaboradores(nomesBrutos: string[]): Promise<Map<string, LigacaoRH>> {
+  const mapa = new Map<string, LigacaoRH>();
+  const nomes = new Set(nomesBrutos.map((n) => normalizarNome(n)).filter(Boolean));
+  if (!nomes.size) return mapa;
   try {
     const db = await getDb();
     if (db) {
-      const linhas = (await db.execute(sql`SELECT c."id", c."codigo", e."nome" AS empresa, s."nome" AS setor FROM "colaboradores" c
-        LEFT JOIN "empresas" e ON e."id" = c."empresaId" LEFT JOIN "setores" s ON s."id" = c."setorId"
-        WHERE c."codigo" IN (${sql.join(matriculas.map((m) => sql`${m}`), sql`, `)})`)) as unknown as { id: number; codigo: string; empresa: string | null; setor: string | null }[];
-      for (const l of linhas) mapa.set(String(l.codigo).trim(), { id: l.id, empresa: l.empresa, setor: l.setor });
+      const linhas = (await db.execute(sql`SELECT c."id", c."nome", c."status", e."nome" AS empresa, s."nome" AS setor FROM "colaboradores" c
+        LEFT JOIN "empresas" e ON e."id" = c."empresaId" LEFT JOIN "setores" s ON s."id" = c."setorId"`)) as unknown as { id: number; nome: string; status: string; empresa: string | null; setor: string | null }[];
+      for (const l of linhas) {
+        const k = normalizarNome(l.nome);
+        if (!nomes.has(k)) continue;
+        const ativo = l.status === "ativo";
+        const atual = mapa.get(k);
+        if (atual && (atual.ativo || !ativo)) continue; // mantém o ativo
+        mapa.set(k, { id: l.id, nome: l.nome, empresa: l.empresa, setor: l.setor, ativo });
+      }
     }
   } catch (e) { console.error("[zorya] ligação com colaboradores:", (e as Error).message); }
   return mapa;
@@ -207,7 +220,7 @@ export async function ligarColaboradores(matriculasBrutas: string[]) {
 
 function montarColaboradores(dados: ZoryaColaborador[], mapa: Awaited<ReturnType<typeof ligarColaboradores>>) {
     return dados.map((d) => {
-      const local = mapa.get((d.matricula ?? "").trim()) ?? null;
+      const local = mapa.get(normalizarNome(d.nome)) ?? null;
       return {
         idfuncionario: d.idfuncionario,
         matricula: d.matricula ?? "",
@@ -215,6 +228,7 @@ function montarColaboradores(dados: ZoryaColaborador[], mapa: Awaited<ReturnType
         colaboradorId: local?.id ?? null,
         empresa: local?.empresa ?? null,
         setor: local?.setor ?? null,
+        ativo: local ? local.ativo : null,
         registros: (d.registros ?? []).map((r) => ({
           datahora: r.datahora,
           dentrodoraio: typeof r.dentrodoraio === "boolean" ? r.dentrodoraio : null,

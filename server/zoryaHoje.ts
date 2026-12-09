@@ -1,0 +1,132 @@
+// Zorya › Ponto de hoje: quem bateu, quem está em intervalo, quem já saiu e quem ainda não bateu.
+// Busca direto no Zorya (cai na cópia guardada se ele não responder), liga ao cadastro do RH SEMPRE PELO NOME
+// e cruza com férias, atestados, folgas e abonos do dia para não cobrar quem está ausente com motivo.
+import { and, eq, gte, lte, or } from "drizzle-orm";
+import { TRPCError } from "@trpc/server";
+import { z } from "zod/v4";
+import { abonos, atestados, colaboradores, empresas, folgas, historicoFerias, setores } from "../drizzle/schema";
+import { protectedProcedure, router } from "./_core/trpc";
+import { getDb } from "./db";
+import { buscarRegistros, configZorya, ligarColaboradores, type ZoryaColaborador } from "./zorya";
+import { hojeBahia } from "./juliaDia";
+import { normalizarNome, separarDataHora } from "../shared/zorya";
+
+export type Situacao = "trabalhando" | "intervalo" | "saiu" | "nao_bateu" | "ausente";
+export type Batida = { hora: string; tipo: string; origem: number; dentrodoraio: boolean | null; status: boolean; latitude: string | null; longitude: string | null; protocolo: string; datahora: string };
+
+/** Nomeia as batidas válidas do dia e diz a situação da pessoa agora. */
+export function classificarDia(horas: string[]): { tipos: string[]; situacao: Exclude<Situacao, "nao_bateu" | "ausente"> | "nao_bateu" } {
+  const n = horas.length;
+  if (!n) return { tipos: [], situacao: "nao_bateu" };
+  const min = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
+  // Duas batidas com 5h ou mais entre elas: jornada sem intervalo (entrada e saída)
+  const semIntervalo = n === 2 && min(horas[1]) - min(horas[0]) >= 300;
+  const tipos = horas.map((_, i) => semIntervalo ? (i === 0 ? "Entrada" : "Saída")
+    : ["Entrada", "Saída p/ intervalo", "Volta do intervalo", "Saída"][i] ?? (i % 2 === 0 ? "Entrada extra" : "Saída extra"));
+  const situacao = n % 2 === 1 ? "trabalhando" : semIntervalo || n >= 4 ? "saiu" : "intervalo";
+  return { tipos, situacao };
+}
+
+const isoDe = (d: unknown) => (d instanceof Date ? d.toISOString().slice(0, 10) : String(d ?? "").slice(0, 10));
+
+async function ausenciasDoDia(dia: string): Promise<Map<number, string>> {
+  const db = (await getDb())!;
+  const mapa = new Map<number, string>();
+  const [fer, ate, fol, abo] = await Promise.all([
+    db.select({ id: historicoFerias.colaboradorId, s: historicoFerias.dataSaida, r: historicoFerias.dataRetorno }).from(historicoFerias)
+      .where(and(lte(historicoFerias.dataSaida, dia as any), gte(historicoFerias.dataRetorno, dia as any))),
+    db.select({ id: atestados.colaboradorId }).from(atestados).where(and(lte(atestados.dataInicio, dia as any), gte(atestados.dataFim, dia as any))),
+    db.select({ id: folgas.colaboradorId, tipo: folgas.tipo }).from(folgas).where(and(lte(folgas.dataInicio, dia), gte(folgas.dataFim, dia))),
+    db.select({ id: abonos.colaboradorId }).from(abonos).where(or(eq(abonos.dataAbono, dia as any), eq(abonos.dataAbono2, dia as any))),
+  ]);
+  for (const f of fer) if (isoDe(f.r) > dia) mapa.set(f.id, "Férias"); // no dia do retorno já trabalha
+  for (const a of ate) mapa.set(a.id, "Atestado");
+  for (const f of fol) if (!mapa.has(f.id)) mapa.set(f.id, f.tipo === "compensatoria" ? "Folga compensatória" : "Folga");
+  for (const a of abo) if (!mapa.has(a.id)) mapa.set(a.id, "Abono");
+  return mapa;
+}
+
+export const zoryaHojeRouter = router({
+  hoje: protectedProcedure.input(z.object({ dia: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).optional()).query(async ({ input }) => {
+    const dia = input?.dia ?? hojeBahia();
+    const cfg = await configZorya();
+    if (!cfg.token || !cfg.empregadores.length) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "A integração com o Zorya não está configurada." });
+    const nomeEmpregador = new Map(cfg.empregadores.map((e) => [e.id, e.nome]));
+
+    // 1) Marcações do dia (ao vivo; se o Zorya falhar, a cópia guardada)
+    let fonte: "zorya" | "copia" = "zorya";
+    let aviso: string | null = null;
+    let dados: (ZoryaColaborador & { empregador?: string })[] = [];
+    try {
+      for (const e of cfg.empregadores) {
+        const r = await buscarRegistros(cfg.token, [e.id], dia, dia, 25_000);
+        dados.push(...r.map((p) => ({ ...p, empregador: e.id })));
+      }
+    } catch (e) {
+      const { lerCopia } = await import("./zoryaSync");
+      const copia = await lerCopia(dia, dia, null).catch(() => null);
+      if (!copia) throw new TRPCError({ code: "BAD_REQUEST", message: (e as Error).message });
+      dados = copia.dados;
+      fonte = "copia";
+      aviso = `O Zorya não respondeu agora. Mostrando a cópia guardada${copia.ultima ? ` às ${new Date(copia.ultima).toLocaleTimeString("pt-BR", { timeZone: "America/Bahia", hour: "2-digit", minute: "2-digit" })}` : ""}.`;
+    }
+
+    // 2) Cadastro do RH (ativos) e ausências do dia
+    const db = (await getDb())!;
+    const [rh, ausencias, mapa] = await Promise.all([
+      db.select({ id: colaboradores.id, nome: colaboradores.nome, empresa: empresas.nome, setor: setores.nome })
+        .from(colaboradores).leftJoin(empresas, eq(colaboradores.empresaId, empresas.id)).leftJoin(setores, eq(colaboradores.setorId, setores.id))
+        .where(eq(colaboradores.status, "ativo")),
+      ausenciasDoDia(dia),
+      ligarColaboradores(dados.map((d) => d.nome ?? "")),
+    ]);
+
+    // 3) Uma linha por pessoa (a mesma pessoa pode vir em mais de um empregador)
+    type Pessoa = { chave: string; colaboradorId: number | null; nome: string; empresa: string | null; setor: string | null; noRH: boolean;
+      empregador: string | null; batidas: Batida[]; situacao: Situacao; ausencia: string | null; ultima: string | null; alertas: number };
+    const pessoas = new Map<string, Pessoa>();
+    for (const d of dados) {
+      const k = normalizarNome(d.nome);
+      if (!k) continue;
+      const lig = mapa.get(k);
+      const chave = lig?.ativo ? `rh:${lig.id}` : `z:${k}`;
+      const p = pessoas.get(chave) ?? {
+        chave, colaboradorId: lig?.ativo ? lig.id : null, nome: lig?.ativo ? lig.nome : (d.nome ?? "").trim(), empresa: lig?.ativo ? lig.empresa : null,
+        setor: lig?.ativo ? lig.setor : null, noRH: !!lig?.ativo, empregador: d.empregador ? nomeEmpregador.get(d.empregador) ?? null : null,
+        batidas: [], situacao: "nao_bateu" as Situacao, ausencia: null, ultima: null, alertas: 0,
+      };
+      for (const r of d.registros ?? []) {
+        const { data, hora } = separarDataHora(r.datahora);
+        if (data !== dia) continue;
+        p.batidas.push({ hora, tipo: "", origem: Number(r.origem), dentrodoraio: typeof r.dentrodoraio === "boolean" ? r.dentrodoraio : null, status: r.status !== false,
+          latitude: r.latitude || null, longitude: r.longitude || null, protocolo: r.protocolo ?? "", datahora: r.datahora });
+      }
+      pessoas.set(chave, p);
+    }
+    const vistos = new Set<string>();
+    for (const p of Array.from(pessoas.values())) {
+      p.batidas = p.batidas.filter((b) => { const k = `${b.datahora}|${b.protocolo}`; return vistos.has(k) ? false : (vistos.add(k), true); })
+        .sort((a, b) => a.hora.localeCompare(b.hora));
+      const validas = p.batidas.filter((b) => b.status);
+      const { tipos, situacao } = classificarDia(validas.map((b) => b.hora));
+      validas.forEach((b, i) => { b.tipo = tipos[i]; });
+      p.batidas.filter((b) => !b.status).forEach((b) => { b.tipo = "Desconsiderada"; });
+      p.situacao = situacao;
+      p.ultima = validas.length ? validas[validas.length - 1].hora : null;
+      p.alertas = p.batidas.filter((b) => b.status && (b.dentrodoraio === false || b.origem === 4)).length;
+      if (p.colaboradorId) p.ausencia = ausencias.get(p.colaboradorId) ?? null;
+      if (!p.batidas.length) pessoas.delete(p.chave); // no Zorya mas sem batida hoje: entra pelo cadastro abaixo
+    }
+    // 4) Ativos do RH sem batida hoje: ausentes (com motivo) ou ainda não bateram
+    for (const c of rh) {
+      const chave = `rh:${c.id}`;
+      if (pessoas.has(chave)) continue;
+      const aus = ausencias.get(c.id) ?? null;
+      pessoas.set(chave, { chave, colaboradorId: c.id, nome: c.nome, empresa: c.empresa, setor: c.setor, noRH: true, empregador: null,
+        batidas: [], situacao: aus ? "ausente" : "nao_bateu", ausencia: aus, ultima: null, alertas: 0 });
+    }
+
+    const lista = Array.from(pessoas.values()).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+    return { dia, fonte, aviso, atualizadoEm: new Date().toISOString(), pessoas: lista };
+  }),
+});
