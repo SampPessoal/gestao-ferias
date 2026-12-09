@@ -1,7 +1,6 @@
 // Zorya › Registros de ponto: consulta as marcações do Zorya (GET /attendance-records) por período e empregador.
 import { useMemo, useState } from "react";
 import { useLocation } from "wouter";
-import * as XLSX from "xlsx";
 import { trpc } from "@/lib/trpc";
 import { contemTexto } from "@/lib/busca";
 import { useSystemAuth } from "@/hooks/useSystemAuth";
@@ -18,8 +17,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ZoryaHoje } from "@/components/ZoryaHoje";
 import { ZoryaJornadas } from "@/components/ZoryaJornadas";
-import { BarraFiltros, Campo, Kpi } from "@/components/PontoUI";
-import { AlertTriangle, Ban, ChevronDown, ChevronRight, Clock, Download, ExternalLink, Fingerprint, MapPin, PenLine, RefreshCw, Search, Settings, Users, UserX } from "lucide-react";
+import { BarraFiltros, BotaoRelatorio, Campo, Kpi } from "@/components/PontoUI";
+import { abrirRelatorioPDF, baixarExcel, nomeBonito } from "@/lib/relatorioPonto";
+import { AlertTriangle, Ban, ChevronDown, ChevronRight, Clock, ExternalLink, Fingerprint, MapPin, PenLine, RefreshCw, Search, Settings, Users, UserX } from "lucide-react";
 
 type Marcacao = {
   datahora: string; dentrodoraio: boolean | null; latitude: string | null; longitude: string | null;
@@ -124,8 +124,41 @@ export default function ZoryaRegistrosPonto() {
   const alternar = (id: string) => setAbertos((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const todosAbertos = lista.length > 0 && lista.every((p) => abertos.has(p.idfuncionario));
 
-  const exportar = () => {
-    const linhas = lista.flatMap((p) => p.registros.map((r) => {
+  // ---- Relatório (o que está na tela, com os filtros) ----
+  const ROT_SIT = { todas: "Todas as marcações", fora: "Só fora do raio", manuais: "Só lançamentos manuais", desconsideradas: "Só desconsideradas" } as const;
+  const resumoPessoa = (p: Linha) => {
+    const dias = agruparPorDia(p.registros);
+    const min = dias.reduce((t, d) => t + (minutosTrabalhados(d.lista.filter((r) => r.status).map((r) => r.hora)) ?? 0), 0);
+    const incompletos = dias.filter((d) => d.lista.filter((r) => r.status).length % 2 === 1).length;
+    return { dias: dias.length, marcacoes: p.registros.length, min, incompletos,
+      fora: p.registros.filter((r) => r.dentrodoraio === false && r.status).length,
+      manuais: p.registros.filter((r) => r.origem === 4).length, desconsideradas: p.registros.filter((r) => !r.status).length };
+  };
+  const periodoTxt = `${dataBR(filtro?.inicio ?? inicio)} a ${dataBR(filtro?.fim ?? fim)}`;
+  const empregadorTxt = filtro?.empregadores?.length ? empregadores.find((e) => e.id === filtro.empregadores![0])?.nome ?? "1 empregador" : "Todos os empregadores";
+  const relatorioPdf = () => {
+    const rs = lista.map((p) => ({ p, r: resumoPessoa(p) }));
+    return abrirRelatorioPDF({
+      titulo: `Registros de ponto — ${periodoTxt}`,
+      subtitulo: [empregadorTxt, ROT_SIT[situacao], soRH ? "só ativos do RH" : "inclui quem não está no RH", busca.trim() ? `busca "${busca.trim()}"` : ""].filter(Boolean).join(" · "),
+      resumo: [{ rotulo: "Colaboradores", valor: lista.length }, { rotulo: "Marcações", valor: rs.reduce((t, x) => t + x.r.marcacoes, 0).toLocaleString("pt-BR") },
+        { rotulo: "Fora do raio", valor: rs.reduce((t, x) => t + x.r.fora, 0) }, { rotulo: "Lançamentos manuais", valor: rs.reduce((t, x) => t + x.r.manuais, 0) },
+        { rotulo: "Desconsideradas", valor: rs.reduce((t, x) => t + x.r.desconsideradas, 0) }],
+      colunas: [{ titulo: "Colaborador", largura: "24%" }, { titulo: "Setor / empresa", largura: "20%" }, { titulo: "Dias", alinhar: "centro" },
+        { titulo: "Marcações", alinhar: "centro" }, { titulo: "Horas (pares completos)", alinhar: "centro" }, { titulo: "Dias com nº ímpar", alinhar: "centro" },
+        { titulo: "Fora do raio", alinhar: "centro" }, { titulo: "Manuais", alinhar: "centro" }, { titulo: "Desconsid.", alinhar: "centro" }],
+      linhas: rs.map(({ p, r }) => [nomeBonito(p.nome) + (!p.colaboradorId ? " (sem cadastro no RH)" : ""), [p.setor, p.empresa].filter(Boolean).join(" · "),
+        r.dias, r.marcacoes, r.min ? formatarMinutos(r.min) : "", r.incompletos || "", r.fora || "", r.manuais || "", r.desconsideradas || ""]),
+      observacoes: ["Horas: soma dos dias com número par de batidas consideradas (entrada/saída fechando). Dias com nº ímpar de batidas não entram na soma.",
+        "Para atrasos e saídas antes do horário, use o relatório da aba Jornadas e pontualidade."],
+    });
+  };
+  const relatorioExcel = () => baixarExcel(`ponto_zorya_${filtro?.inicio ?? inicio}_a_${filtro?.fim ?? fim}.xlsx`, [
+    { nome: "Resumo por colaborador", linhas: lista.map((p) => { const r = resumoPessoa(p); return {
+      Colaborador: nomeBonito(p.nome), Empresa: p.empresa ?? "", Setor: p.setor ?? "", "No RH": p.colaboradorId ? "Sim" : "Não",
+      Dias: r.dias, Marcações: r.marcacoes, Horas: r.min ? formatarMinutos(r.min) : "", "Dias com nº ímpar": r.incompletos,
+      "Fora do raio": r.fora, "Lançamentos manuais": r.manuais, Desconsideradas: r.desconsideradas }; }) },
+    { nome: "Marcações", linhas: lista.flatMap((p) => p.registros.map((r) => {
       const { data, hora } = separarDataHora(r.datahora);
       return {
         Matrícula: p.matricula, Nome: p.nome, Empresa: p.empresa ?? "", Setor: p.setor ?? "",
@@ -133,11 +166,8 @@ export default function ZoryaRegistrosPonto() {
         "Dentro do raio": r.dentrodoraio === null ? "N/A" : r.dentrodoraio ? "Sim" : "Não",
         Considerada: r.status ? "Sim" : "Não", Latitude: r.latitude ?? "", Longitude: r.longitude ?? "", Protocolo: r.protocolo,
       };
-    }));
-    const ws = XLSX.utils.json_to_sheet(linhas); const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Registros de ponto");
-    XLSX.writeFile(wb, `ponto_zorya_${filtro?.inicio ?? inicio}_a_${filtro?.fim ?? fim}.xlsx`);
-  };
+    })) },
+  ]);
 
   const Cab = ({ children, className = "" }: { children?: React.ReactNode; className?: string }) =>
     <TableHead className={`text-xs font-bold uppercase tracking-wide ${className}`}>{children}</TableHead>;
@@ -268,9 +298,7 @@ export default function ZoryaRegistrosPonto() {
               <Button variant="outline" size="sm" onClick={() => setAbertos(todosAbertos ? new Set() : new Set(lista.map((p) => p.idfuncionario)))} disabled={!lista.length}>
                 {todosAbertos ? "Recolher todos" : "Expandir todos"}
               </Button>
-              <Button variant="outline" size="sm" className="gap-1.5" onClick={exportar} disabled={!lista.length}>
-                <Download className="w-3.5 h-3.5" />Excel
-              </Button>
+              <BotaoRelatorio tamanho="sm" disabled={!lista.length} onPdf={relatorioPdf} onExcel={relatorioExcel} />
             </div>
 
             <div className="flex flex-wrap gap-3 px-4 py-2 text-[11px] text-muted-foreground border-b bg-muted/20">
