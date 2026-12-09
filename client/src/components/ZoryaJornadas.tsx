@@ -25,7 +25,7 @@ const bonito = (n: string) => n.trim().toLowerCase().replace(/(^|\s)\S/g, (l) =>
 type Linha = {
   id: number; nome: string; empresa: string | null; setor: string | null; vinculo: string | null; jornada: Jornada | null;
   dias: number; foraJornada: number; atrasos: number; minAtraso: number; adiantados: number; saidasAntes: number; minSaidaAntes: number;
-  saidasDepois: number; minSaidaDepois: number; incompletos: number; intervaloLongo: number; minTrabalhado: number; minPrevisto: number;
+  saidasDepois: number; minSaidaDepois: number; incompletos: number; semEntrada: number; semIntervalo: number; semSaida: number; intervaloLongo: number; minTrabalhado: number; minPrevisto: number;
 };
 
 function Num({ v, sub, cor }: { v: number; sub?: string; cor: string }) {
@@ -41,7 +41,7 @@ export function ZoryaJornadas() {
   const utils = trpc.useUtils();
   const [busca, setBusca] = useState("");
   const [setor, setSetor] = useState("todos");
-  const [filtro, setFiltro] = useState<"todos" | "atrasos" | "sem" | "estimada" | "antes" | "depois" | "fora">("todos");
+  const [filtro, setFiltro] = useState<"todos" | "atrasos" | "sem" | "estimada" | "antes" | "depois" | "fora" | "faltando">("todos");
   const [sel, setSel] = useState<Set<number>>(new Set());
   const [editar, setEditar] = useState(false);
   const [form, setForm] = useState({ entrada: "08:00", saida: "17:00", intervalo: "1" });
@@ -57,7 +57,7 @@ export function ZoryaJornadas() {
   const setores = useMemo(() => Array.from(new Set(linhas.map((l) => l.setor).filter(Boolean) as string[])).sort(), [linhas]);
   const lista = useMemo(() => linhas.filter((l) => (setor === "todos" || l.setor === setor) && (!busca.trim() || contemTexto(l.nome, busca))
     && (filtro === "todos" || (filtro === "atrasos" && l.atrasos > 0) || (filtro === "sem" && !l.jornada) || (filtro === "estimada" && l.jornada?.fonte === "estimada")
-      || (filtro === "fora" && l.foraJornada > 0) || (filtro === "antes" && l.saidasAntes > 0) || (filtro === "depois" && l.saidasDepois > 0)))
+      || (filtro === "faltando" && l.incompletos > 0) || (filtro === "fora" && l.foraJornada > 0) || (filtro === "antes" && l.saidasAntes > 0) || (filtro === "depois" && l.saidasDepois > 0)))
     .sort((a, b) => filtro === "atrasos" ? b.minAtraso - a.minAtraso : filtro === "antes" ? b.minSaidaAntes - a.minSaidaAntes : filtro === "depois" ? b.minSaidaDepois - a.minSaidaDepois : a.nome.localeCompare(b.nome, "pt-BR")),
   [linhas, setor, busca, filtro]);
   const tot = useMemo(() => ({
@@ -90,7 +90,7 @@ export function ZoryaJornadas() {
       Jornada: l.jornada ? `${l.jornada.entrada}–${l.jornada.saida}` : "", "Origem da jornada": l.jornada ? (l.jornada.fonte === "cadastro" ? "Cadastro" : "Estimada") : "Sem jornada",
       "Dias com ponto": l.dias, Atrasos: l.atrasos, "Minutos de atraso": l.minAtraso, "Chegou antes": l.adiantados,
       "Saiu antes": l.saidasAntes, "Minutos saindo antes": l.minSaidaAntes, "Saiu depois": l.saidasDepois, "Minutos saindo depois": l.minSaidaDepois,
-      "Intervalo longo": l.intervaloLongo, "Dias incompletos": l.incompletos, "Dias fora da jornada": l.foraJornada,
+      "Intervalo longo": l.intervaloLongo, "Dias sem entrada": l.semEntrada, "Dias sem intervalo": l.semIntervalo, "Dias sem saída": l.semSaida, "Dias fora da jornada": l.foraJornada,
     }));
     const ws = XLSX.utils.json_to_sheet(dados);
     const wb = XLSX.utils.book_new();
@@ -115,6 +115,7 @@ export function ZoryaJornadas() {
             <SelectItem value="antes">Saíram antes</SelectItem>
             <SelectItem value="depois">Saíram depois</SelectItem>
             <SelectItem value="estimada">Jornada estimada (confirmar)</SelectItem>
+            <SelectItem value="faltando">Com batida faltando</SelectItem>
             <SelectItem value="sem">Sem jornada</SelectItem>
             <SelectItem value="fora">Fora da jornada (conferir cadastro)</SelectItem>
           </SelectContent>
@@ -175,7 +176,9 @@ export function ZoryaJornadas() {
                   <th className="px-3 py-2.5">Saiu antes</th>
                   <th className="px-3 py-2.5">Saiu depois</th>
                   <th className="px-3 py-2.5">Intervalo longo</th>
-                  <th className="px-3 py-2.5">Incompletos</th>
+                  <th className="px-3 py-2.5" title="Dias sem a batida de entrada">Sem entrada</th>
+                  <th className="px-3 py-2.5" title="Dias sem as batidas do intervalo (ou só uma delas)">Sem intervalo</th>
+                  <th className="px-3 py-2.5" title="Dias sem a batida de saída">Sem saída</th>
                   <th className="px-3 py-2.5" title="Dias em que bateu 3 h ou mais fora da jornada: provavelmente trabalha noutro turno — confira a jornada do cadastro">Fora da jornada</th>
                 </tr>
               </thead>
@@ -201,7 +204,9 @@ export function ZoryaJornadas() {
                     <td className="px-3 py-2 text-center tabular-nums"><Num v={l.saidasAntes} sub={l.minSaidaAntes ? fmtMin(l.minSaidaAntes) : undefined} cor="text-orange-700" /></td>
                     <td className="px-3 py-2 text-center tabular-nums"><Num v={l.saidasDepois} sub={l.minSaidaDepois ? fmtMin(l.minSaidaDepois) : undefined} cor="text-indigo-700" /></td>
                     <td className="px-3 py-2 text-center tabular-nums"><Num v={l.intervaloLongo} cor="text-amber-700" /></td>
-                    <td className="px-3 py-2 text-center tabular-nums"><Num v={l.incompletos} cor="text-slate-600" /></td>
+                    <td className="px-3 py-2 text-center tabular-nums"><Num v={l.semEntrada} cor="text-rose-700" /></td>
+                    <td className="px-3 py-2 text-center tabular-nums"><Num v={l.semIntervalo} cor="text-rose-700" /></td>
+                    <td className="px-3 py-2 text-center tabular-nums"><Num v={l.semSaida} cor="text-rose-700" /></td>
                     <td className="px-3 py-2 text-center tabular-nums"><Num v={l.foraJornada} cor="text-zinc-700" /></td>
                   </tr>
                 ))}

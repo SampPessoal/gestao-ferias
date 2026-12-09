@@ -161,12 +161,18 @@ export const zoryaHojeRouter = router({
         batidas: [], situacao: aus ? "ausente" : naoBate ? "nao_bate_ponto" : "nao_bateu", ausencia: aus, ultima: null, alertas: 0 });
     }
 
-    // Jornada e pontualidade (só quem está ligado ao cadastro)
+    // Jornada e pontualidade (só quem está ligado ao cadastro): entende cada batida pela jornada
+    const ehHoje = dia === hojeBahia();
+    const agoraMin = paraMin(new Date().toLocaleTimeString("pt-BR", { timeZone: "America/Bahia", hour: "2-digit", minute: "2-digit", hour12: false })) ?? 0;
     for (const p of Array.from(pessoas.values())) {
       const j = p.colaboradorId ? jornadas?.mapa.get(p.colaboradorId) ?? null : null;
       p.jornada = j;
-      const horas = p.batidas.filter((b) => b.status).map((b) => b.hora);
-      p.avaliacao = j && horas.length ? avaliarDia(j, horas, p.situacao === "saiu") : null;
+      const validas = p.batidas.filter((b) => b.status);
+      p.avaliacao = j && validas.length ? avaliarDia(j, validas.map((b) => b.hora), { passado: !ehHoje, agoraMin }) : null;
+      if (p.avaliacao && p.avaliacao.entrada?.status !== "fora_jornada") {
+        validas.forEach((b, i) => { b.tipo = p.avaliacao!.rotulos[i] ?? b.tipo; });
+        if (["trabalhando", "intervalo", "saiu"].includes(p.situacao)) p.situacao = p.avaliacao.situacao;
+      }
       // Ainda não chegou a hora de entrar (ex.: estagiário da tarde): não conta como "não bateu"
       if (p.situacao === "nao_bateu" && j && dia === hojeBahia()) {
         const agora = paraMin(new Date().toLocaleTimeString("pt-BR", { timeZone: "America/Bahia", hour: "2-digit", minute: "2-digit", hour12: false })) ?? 0;

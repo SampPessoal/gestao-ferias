@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { contemTexto } from "@/lib/busca";
 import { rotuloOrigem } from "@/lib/zorya";
-import { fmtMin, type Avaliacao, type Jornada } from "@shared/jornada";
+import { fmtMin, ROTULO_FALTA, type Avaliacao, type Jornada } from "@shared/jornada";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,12 +21,13 @@ type Pessoa = { chave: string; colaboradorId: number | null; nome: string; empre
 const hojeBahia = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Bahia" });
 const bonito = (n: string) => n.trim().toLowerCase().replace(/(^|\s)\S/g, (l) => l.toUpperCase()).replace(/\s(De|Da|Do|Dos|Das|E)\s/g, (x) => x.toLowerCase());
 
-const SITUACOES: { k: Situacao | "bateram" | "atrasados"; rotulo: string; icone: typeof LogIn; cor: string; fundo: string }[] = [
+const SITUACOES: { k: Situacao | "bateram" | "atrasados" | "faltando"; rotulo: string; icone: typeof LogIn; cor: string; fundo: string }[] = [
   { k: "bateram", rotulo: "Bateram hoje", icone: Clock, cor: "text-blue-700", fundo: "bg-blue-50 border-blue-200" },
   { k: "trabalhando", rotulo: "Trabalhando agora", icone: UserCheck, cor: "text-emerald-700", fundo: "bg-emerald-50 border-emerald-200" },
   { k: "intervalo", rotulo: "Em intervalo", icone: Coffee, cor: "text-amber-700", fundo: "bg-amber-50 border-amber-200" },
   { k: "saiu", rotulo: "Já saíram", icone: LogOut, cor: "text-slate-700", fundo: "bg-slate-50 border-slate-200" },
   { k: "atrasados", rotulo: "Chegaram atrasados", icone: AlertTriangle, cor: "text-orange-700", fundo: "bg-orange-50 border-orange-200" },
+  { k: "faltando", rotulo: "Batida faltando", icone: AlertTriangle, cor: "text-rose-700", fundo: "bg-rose-50 border-rose-200" },
   { k: "nao_bateu", rotulo: "Ainda não bateram", icone: UserX, cor: "text-red-700", fundo: "bg-red-50 border-red-200" },
   { k: "ausente", rotulo: "Férias / atestado / folga", icone: UserMinus, cor: "text-violet-700", fundo: "bg-violet-50 border-violet-200" },
   { k: "nao_bate_ponto", rotulo: "Não batem ponto", icone: CircleSlash, cor: "text-zinc-600", fundo: "bg-zinc-50 border-zinc-200" },
@@ -56,6 +57,7 @@ export function SelosPontualidade({ a }: { a?: Avaliacao | null }) {
   if (a.intervalo && a.intervalo.excedeu > 0) selos.push([`Intervalo +${fmtMin(a.intervalo.excedeu)}`, "bg-amber-100 text-amber-800"]);
   if (a.saida) selos.push(a.saida.status === "antes" ? [`Saiu ${fmtMin(a.saida.min)} antes`, "bg-orange-100 text-orange-800"]
     : a.saida.status === "depois" ? [`Saiu ${fmtMin(a.saida.min)} depois`, "bg-indigo-100 text-indigo-800"] : ["Saiu no horário", "bg-emerald-100 text-emerald-800"]);
+  for (const f of a.faltas ?? []) selos.push([ROTULO_FALTA[f], "bg-white text-red-700 border border-red-300"]);
   return <>{selos.map(([t, c]) => <span key={t} className={`text-[10px] font-semibold px-1.5 py-0.5 rounded whitespace-nowrap ${c}`}>{t}</span>)}</>;
 }
 
@@ -76,7 +78,7 @@ export function ZoryaHoje() {
   const [dia, setDia] = useState(hojeBahia);
   const ehHoje = dia === hojeBahia();
   const q = trpc.zoryaHoje.hoje.useQuery({ dia }, { refetchInterval: ehHoje ? 120_000 : false, refetchOnWindowFocus: ehHoje, retry: false, staleTime: 30_000 });
-  const [filtro, setFiltro] = useState<Situacao | "bateram" | "atrasados" | "todos">("todos");
+  const [filtro, setFiltro] = useState<Situacao | "bateram" | "atrasados" | "faltando" | "todos">("todos");
   const [empresa, setEmpresa] = useState("todas");
   const [setor, setSetor] = useState("todos");
   const [busca, setBusca] = useState("");
@@ -88,13 +90,13 @@ export function ZoryaHoje() {
     && (setor === "todos" || p.setor === setor)
     && (!busca.trim() || contemTexto(p.nome, busca))), [q.data, foraDoRH, empresa, setor, busca]);
   const contagem = useMemo(() => {
-    const c: Record<string, number> = { bateram: 0, atrasados: 0, trabalhando: 0, intervalo: 0, saiu: 0, nao_bateu: 0, ausente: 0, nao_bate_ponto: 0, entra_depois: 0 };
-    for (const p of base) { c[p.situacao]++; if (p.batidas.length) c.bateram++; if (p.avaliacao?.entrada?.status === "atrasado") c.atrasados++; }
+    const c: Record<string, number> = { bateram: 0, atrasados: 0, faltando: 0, trabalhando: 0, intervalo: 0, saiu: 0, nao_bateu: 0, ausente: 0, nao_bate_ponto: 0, entra_depois: 0 };
+    for (const p of base) { c[p.situacao]++; if (p.batidas.length) c.bateram++; if (p.avaliacao?.entrada?.status === "atrasado") c.atrasados++; if (p.avaliacao?.faltas?.length) c.faltando++; }
     return c;
   }, [base]);
   const lista = useMemo(() => {
     const l = base.filter((p) => filtro === "todos" ? p.situacao !== "nao_bate_ponto" : filtro === "bateram" ? p.batidas.length > 0
-      : filtro === "atrasados" ? p.avaliacao?.entrada?.status === "atrasado" : p.situacao === filtro);
+      : filtro === "atrasados" ? p.avaliacao?.entrada?.status === "atrasado" : filtro === "faltando" ? !!p.avaliacao?.faltas?.length : p.situacao === filtro);
     if (filtro === "atrasados") return l.sort((a, b) => (b.avaliacao?.entrada?.min ?? 0) - (a.avaliacao?.entrada?.min ?? 0));
     // quem bateu por último primeiro; depois quem não bateu, por nome
     return l.sort((a, b) => (b.ultima ?? "").localeCompare(a.ultima ?? "") || a.nome.localeCompare(b.nome, "pt-BR"));
@@ -138,7 +140,7 @@ export function ZoryaHoje() {
       {q.error && <p className="text-sm rounded-lg border border-red-200 bg-red-50 text-red-700 px-3 py-2">{q.error.message}</p>}
 
       {/* Quadros (clicáveis = filtro) */}
-      <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-2.5">
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-2.5">
         {SITUACOES.map((s) => {
           const ativo = filtro === s.k;
           return (

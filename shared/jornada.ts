@@ -49,37 +49,106 @@ export function estimarJornada(dias: { horas: string[] }[]): Jornada | null {
 
 export type StatusEntrada = "adiantado" | "no_horario" | "atrasado" | "fora_jornada";
 export type StatusSaida = "antes" | "no_horario" | "depois";
+/** Batidas que faltaram no dia (deduzidas pela jornada). */
+export type Falta = "entrada" | "intervalo" | "intervalo1" | "saida" | "saida_ou_extra";
+export const ROTULO_FALTA: Record<Falta, string> = {
+  entrada: "Sem batida de entrada",
+  intervalo: "Não bateu o intervalo",
+  intervalo1: "Faltou 1 batida do intervalo",
+  saida: "Sem batida de saída",
+  saida_ou_extra: "Sem saída: esqueceu ou hora extra",
+};
 export type Avaliacao = {
   entrada: { status: StatusEntrada; min: number; hora: string } | null;
-  saida: { status: StatusSaida; min: number; hora: string } | null; // só quando o dia está fechado (nº par de batidas)
+  saida: { status: StatusSaida; min: number; hora: string } | null;
   intervalo: { min: number; previsto: number | null; excedeu: number } | null;
   trabalhado: number | null; previsto: number;
+  /** Nome de cada batida, na ordem: Entrada, Saída p/ intervalo, Volta do intervalo, Saída, Extra… */
+  rotulos: string[];
+  faltas: Falta[];
+  /** Situação agora (só faz sentido no dia de hoje). */
+  situacao: "trabalhando" | "intervalo" | "saiu";
 };
 
-/** Compara as batidas válidas do dia (HH:MM, em ordem) com a jornada. */
-export function avaliarDia(j: Jornada, horas: string[], fechado: boolean): Avaliacao {
-  const hs = horas.map(paraMin).filter((x): x is number => x != null).sort((a, b) => a - b);
-  const je = paraMin(j.entrada)!, js = paraMin(j.saida)!;
-  const previsto = js - je - (j.intervalo ?? 0);
+/** Contexto do dia: dia já encerrado (passado) ou hoje, com a hora atual em minutos. */
+export type ContextoDia = { passado: boolean; agoraMin?: number };
+
+// Janelas usadas para entender cada batida (o intervalo pode ser a qualquer hora entre entrada e saída)
+const JANELA_ENTRADA_MIN = 120;  // 1ª batida até 2 h depois da entrada prevista ainda é a entrada (atrasada)
+const JANELA_SAIDA_MIN = 90;     // última batida a partir de 1h30 antes da saída prevista é a saída
+
+/**
+ * Entende as batidas válidas do dia (HH:MM) pela jornada:
+ * - 1ª batida perto da entrada prevista = Entrada; se a 1ª já é bem mais tarde (ex.: 13h numa jornada das 8h30), esqueceu a entrada.
+ * - Última batida perto/depois da saída prevista = Saída; senão, esqueceu a saída (ou está em hora extra).
+ * - As do meio são o intervalo (ida e volta), em qualquer horário. Nenhuma = não bateu o intervalo; uma só = faltou ida ou volta.
+ */
+export function avaliarDia(j: Jornada, horas: string[], ctx: ContextoDia | boolean): Avaliacao {
+  const c: ContextoDia = typeof ctx === "boolean" ? { passado: ctx } : ctx;
+  const hs = Array.from(new Set(horas.map(paraMin).filter((x): x is number => x != null))).sort((a, b) => a - b);
+  const E = paraMin(j.entrada)!, S = paraMin(j.saida)!;
+  const comIntervalo = (j.intervalo ?? 0) > 0 || S - E > 6 * 60;
+  const previsto = S - E - (j.intervalo ?? (comIntervalo ? 60 : 0));
+  const vazio: Avaliacao = { entrada: null, saida: null, intervalo: null, trabalhado: null, previsto, rotulos: [], faltas: [], situacao: "trabalhando" };
+  if (!hs.length) return vazio;
+
+  // Outro turno (madrugada / noite): não dá para comparar com esta jornada
+  if (hs[0] < E - LIMITE_FORA_JORNADA_MIN || hs[0] > S + 60) {
+    return { ...vazio, entrada: { status: "fora_jornada", min: Math.abs(hs[0] - E), hora: paraHora(hs[0]) }, rotulos: hs.map(() => "Fora da jornada") };
+  }
+
+  const n = hs.length;
+  const idxEntrada = hs[0] <= E + JANELA_ENTRADA_MIN ? 0 : null;
+  const idxSaida = n - 1 !== idxEntrada && hs[n - 1] >= S - JANELA_SAIDA_MIN ? n - 1 : null;
+  const meio = hs.map((_, i) => i).filter((i) => i !== idxEntrada && i !== idxSaida);
+  const agora = c.agoraMin ?? 24 * 60;
+  const encerrado = c.passado || agora > S + 30;   // o expediente já deveria ter acabado
+  const meioPassou = c.passado || agora > S - JANELA_SAIDA_MIN;
+
+  const rotulos: string[] = new Array(n).fill("Extra");
+  const faltas: Falta[] = [];
+  if (idxEntrada != null) rotulos[idxEntrada] = "Entrada"; else faltas.push("entrada");
+  if (idxSaida != null) rotulos[idxSaida] = "Saída";
+
+  let ida: number | null = null, volta: number | null = null;
+  if (comIntervalo) {
+    if (meio.length >= 2) {
+      ida = hs[meio[0]]; volta = hs[meio[1]];
+      rotulos[meio[0]] = "Saída p/ intervalo"; rotulos[meio[1]] = "Volta do intervalo";
+      for (let k = 2; k < meio.length; k++) rotulos[meio[k]] = k % 2 === 0 ? "Saída extra" : "Volta extra";
+    } else if (meio.length === 1) {
+      // sem entrada, a batida do meio é a volta; com entrada e sem saída (hoje), é a ida
+      rotulos[meio[0]] = idxEntrada == null ? "Volta do intervalo" : idxSaida == null && !encerrado ? "Saída p/ intervalo" : "Intervalo (só 1 batida)";
+      if (idxSaida != null || encerrado) faltas.push("intervalo1");
+    } else if (idxSaida != null || (meioPassou && idxEntrada != null && encerrado)) {
+      faltas.push("intervalo");
+    }
+  }
+  if (idxSaida == null && encerrado) faltas.push(c.passado ? "saida" : "saida_ou_extra");
+
+  // Situação agora (hoje)
+  let situacao: Avaliacao["situacao"] = "trabalhando";
+  if (idxSaida != null) situacao = "saiu";
+  else if (comIntervalo && idxEntrada != null && meio.length % 2 === 1) situacao = "intervalo";
+
   let entrada: Avaliacao["entrada"] = null, saida: Avaliacao["saida"] = null, intervalo: Avaliacao["intervalo"] = null, trabalhado: number | null = null;
-  if (hs.length) {
-    const d = hs[0] - je;
-    entrada = { min: Math.abs(d), hora: paraHora(hs[0]),
-      status: Math.abs(d) > LIMITE_FORA_JORNADA_MIN ? "fora_jornada" : d > TOLERANCIA_MIN ? "atrasado" : d < -TOLERANCIA_MIN ? "adiantado" : "no_horario" };
+  if (idxEntrada != null) {
+    const d = hs[0] - E;
+    entrada = { min: Math.abs(d), hora: paraHora(hs[0]), status: d > TOLERANCIA_MIN ? "atrasado" : d < -TOLERANCIA_MIN ? "adiantado" : "no_horario" };
   }
-  const outroTurno = entrada?.status === "fora_jornada";
-  if (fechado && !outroTurno && hs.length >= 2 && hs.length % 2 === 0) {
-    const ult = hs[hs.length - 1];
-    const d = ult - js;
-    saida = { min: Math.abs(d), hora: paraHora(ult), status: d < -TOLERANCIA_MIN ? "antes" : d > TOLERANCIA_MIN ? "depois" : "no_horario" };
-    trabalhado = 0;
-    for (let i = 0; i < hs.length; i += 2) trabalhado += hs[i + 1] - hs[i];
+  if (idxSaida != null) {
+    const d = hs[idxSaida] - S;
+    saida = { min: Math.abs(d), hora: paraHora(hs[idxSaida]), status: d < -TOLERANCIA_MIN ? "antes" : d > TOLERANCIA_MIN ? "depois" : "no_horario" };
   }
-  if (!outroTurno && hs.length >= 3) {
-    const m = hs[2] - hs[1];
+  if (ida != null && volta != null) {
+    const m = volta - ida;
     intervalo = { min: m, previsto: j.intervalo, excedeu: j.intervalo != null ? Math.max(0, m - j.intervalo - TOLERANCIA_MIN) : 0 };
   }
-  return { entrada, saida, intervalo, trabalhado, previsto };
+  if (!faltas.length && idxEntrada != null && idxSaida != null && n % 2 === 0) {
+    trabalhado = 0;
+    for (let i = 0; i < n; i += 2) trabalhado += hs[i + 1] - hs[i];
+  }
+  return { entrada, saida, intervalo, trabalhado, previsto, rotulos, faltas, situacao };
 }
 
 export const fmtMin = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}` : `${m} min`);
