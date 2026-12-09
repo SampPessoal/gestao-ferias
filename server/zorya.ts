@@ -8,7 +8,7 @@ import { z } from "zod/v4";
 import { protectedProcedure, router } from "./_core/trpc";
 import { getDb } from "./db";
 import { apagar, cifrar, decifrar, gravar, ler, temTabela } from "./configIA";
-import { normalizarNome } from "../shared/zorya";
+import { acharPorNome, normalizarNome } from "../shared/zorya";
 
 export const ZORYA_API = "https://api.usezorya.ai/v1";
 
@@ -198,20 +198,19 @@ export type LigacaoRH = { id: number; nome: string; empresa: string | null; seto
  */
 export async function ligarColaboradores(nomesBrutos: string[]): Promise<Map<string, LigacaoRH>> {
   const mapa = new Map<string, LigacaoRH>();
-  const nomes = new Set(nomesBrutos.map((n) => normalizarNome(n)).filter(Boolean));
-  if (!nomes.size) return mapa;
+  const nomes = Array.from(new Set(nomesBrutos.map((n) => (n ?? "").trim()).filter(Boolean)));
+  if (!nomes.length) return mapa;
   try {
     const db = await getDb();
     if (db) {
       const linhas = (await db.execute(sql`SELECT c."id", c."nome", c."status", e."nome" AS empresa, s."nome" AS setor FROM "colaboradores" c
         LEFT JOIN "empresas" e ON e."id" = c."empresaId" LEFT JOIN "setores" s ON s."id" = c."setorId"`)) as unknown as { id: number; nome: string; status: string; empresa: string | null; setor: string | null }[];
-      for (const l of linhas) {
-        const k = normalizarNome(l.nome);
-        if (!nomes.has(k)) continue;
-        const ativo = l.status === "ativo";
-        const atual = mapa.get(k);
-        if (atual && (atual.ativo || !ativo)) continue; // mantém o ativo
-        mapa.set(k, { id: l.id, nome: l.nome, empresa: l.empresa, setor: l.setor, ativo });
+      // Procura primeiro entre os ativos; só cai nos inativos se não achar
+      const ativos = linhas.filter((l) => l.status === "ativo");
+      const inativos = linhas.filter((l) => l.status !== "ativo");
+      for (const n of nomes) {
+        const l = acharPorNome(n, ativos) ?? acharPorNome(n, inativos);
+        if (l) mapa.set(normalizarNome(n), { id: l.id, nome: l.nome, empresa: l.empresa, setor: l.setor, ativo: l.status === "ativo" });
       }
     }
   } catch (e) { console.error("[zorya] ligação com colaboradores:", (e as Error).message); }
