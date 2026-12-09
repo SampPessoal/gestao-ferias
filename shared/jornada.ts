@@ -152,3 +152,96 @@ export function avaliarDia(j: Jornada, horas: string[], ctx: ContextoDia | boole
 }
 
 export const fmtMin = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}` : `${m} min`);
+
+// ── Pontos a corrigir (relatório para o colaborador ajustar no Zorya) ──
+// Regra: primeiro conta as batidas. 4 batidas (ou 2 num dia curto, até 6 h) = dia completo, mesmo com atraso.
+// Faltando alguma, compara com os horários de costume da pessoa naquele mês para dizer qual ficou faltando.
+export type ItemCorrecao = { tipo: "entrada" | "almoco" | "almoco1" | "saida" | "impar"; texto: string; previsto: string | null };
+/** Horários de costume: entrada, saída p/ almoço, volta, saída (em minutos). */
+export type Costume = { E: number; L1: number; L2: number; S: number; fonte: "batidas" | "jornada" };
+
+const medianaB = (xs: number[]) => { const o = [...xs].sort((a, b) => a - b); return o[Math.floor((o.length - 1) / 2)]; };
+const minutosDoDia = (horas: string[]) => Array.from(new Set(horas.map(paraMin).filter((x): x is number => x != null))).sort((a, b) => a - b);
+
+/** Costume do período: pelos dias com exatamente 4 batidas (pelo menos 3); senão, pela jornada (almoço no meio do expediente). */
+export function costumeDoPeriodo(dias: string[][], j: Jornada | null): Costume | null {
+  const completos = dias.map(minutosDoDia).filter((h) => h.length === 4);
+  if (completos.length >= 3) return { E: medianaB(completos.map((h) => h[0])), L1: medianaB(completos.map((h) => h[1])), L2: medianaB(completos.map((h) => h[2])), S: medianaB(completos.map((h) => h[3])), fonte: "batidas" };
+  if (!j) return null;
+  const E = paraMin(j.entrada)!, S = paraMin(j.saida)!, iv = j.intervalo ?? 60;
+  const L1 = E + Math.round((S - E - iv) / 2 / 30) * 30;
+  return { E, L1, L2: L1 + iv, S, fonte: "jornada" };
+}
+
+/** Escolhe a qual horário de costume cada batida corresponde (na ordem), com a menor diferença total. */
+function encaixar(hs: number[], alvo: number[]): { usados: number[]; custo: number }[] {
+  const out: { usados: number[]; custo: number }[] = [];
+  const rec = (i: number, ini: number, usados: number[], custo: number) => {
+    if (i === hs.length) { out.push({ usados, custo }); return; }
+    for (let k = ini; k <= alvo.length - (hs.length - i); k++) rec(i + 1, k + 1, [...usados, k], custo + Math.abs(hs[i] - alvo[k]));
+  };
+  rec(0, 0, [], 0);
+  return out.sort((a, b) => a.custo - b.custo);
+}
+
+/** O que falta bater num dia já encerrado (vazio = dia completo). */
+export function faltandoNoDia(c: Costume | null, horas: string[]): ItemCorrecao[] {
+  const hs = minutosDoDia(horas);
+  const n = hs.length;
+  if (n === 0 || n === 4) return [];
+  if (n > 4 && n % 2 === 0) return [];
+  if (n === 5 && c) {
+    // 4 batidas normais + 1 sem par: acha qual sobra (a que, tirada, deixa as outras 4 mais perto do costume)
+    const alvo4 = [c.E, c.L1, c.L2, c.S];
+    let sobra = 0, menor = Infinity;
+    for (let k = 0; k < 5; k++) { const r = hs.filter((_, i) => i !== k); const custo = r.reduce((t, h, i) => t + Math.abs(h - alvo4[i]), 0); if (custo < menor) { menor = custo; sobra = k; } }
+    return [{ tipo: "impar", texto: `Par da batida das ${paraHora(hs[sobra])} (saiu e não voltou, ou voltou sem bater a saída)`, previsto: null }];
+  }
+  if (n > 4 || !c) return n % 2 ? [{ tipo: "impar", texto: `${n} batida(s), número ímpar: falta uma`, previsto: null }] : [];
+  const alvo = [c.E, c.L1, c.L2, c.S];
+  const ops = encaixar(hs, alvo);
+  const melhor = ops[0];
+  // 2 batidas começando no horário de entrada, num dia curto (até 6 h): meio expediente, não precisa de almoço
+  if (n === 2 && melhor.usados[0] === 0 && hs[1] - hs[0] <= 360) return [];
+  // Duas batidas seguidas com ~1 h entre elas (30 min a 2h30), longe da entrada = o almoço (mesmo fora do horário de costume)
+  const iv = c.L2 - c.L1;
+  const pares = [0, 1].filter((k) => k + 1 < n && hs[k + 1] - hs[k] >= 30 && hs[k + 1] - hs[k] <= 150 && hs[k] >= c.E + 120)
+    .sort((a, b) => Math.abs(hs[a + 1] - hs[a] - iv) - Math.abs(hs[b + 1] - hs[b] - iv));
+  let falta: number[];
+  let pelaDupla = false;
+  if (pares.length && (n === 2 || n === 3)) {
+    pelaDupla = true;
+    falta = n === 2 ? [0, 3] : pares[0] === 0 ? [0] : [3];
+  } else falta = [0, 1, 2, 3].filter((k) => !melhor.usados.includes(k));
+  const itens: ItemCorrecao[] = [];
+  if (falta.includes(0)) itens.push({ tipo: "entrada", texto: "Entrada", previsto: paraHora(c.E) });
+  const f1 = falta.includes(1), f2 = falta.includes(2);
+  if (f1 && f2) itens.push({ tipo: "almoco", texto: "Saída para o almoço e volta do almoço", previsto: `${paraHora(c.L1)} e ${paraHora(c.L2)}` });
+  else if (f1 || f2) {
+    // Dúvida real entre saída e volta: a outra opção fica quase tão boa (menos de 30 min de diferença)
+    const outra = pelaDupla ? undefined : ops.find((o) => { const fa = [0, 1, 2, 3].filter((k) => !o.usados.includes(k)); return fa.length === falta.length && fa.includes(f1 ? 2 : 1) && !fa.includes(f1 ? 1 : 2) && fa.every((k) => k === 1 || k === 2 || falta.includes(k)); });
+    if (outra && outra.custo - melhor.custo < 30) itens.push({ tipo: "almoco1", texto: "Saída ou volta do almoço (só uma foi batida)", previsto: `${paraHora(c.L1)} ou ${paraHora(c.L2)}` });
+    else itens.push(f1 ? { tipo: "almoco1", texto: "Saída para o almoço", previsto: paraHora(c.L1) } : { tipo: "almoco1", texto: "Volta do almoço", previsto: paraHora(c.L2) });
+  }
+  if (falta.includes(3)) itens.push({ tipo: "saida", texto: "Saída da empresa", previsto: paraHora(c.S) });
+  return itens;
+}
+
+/**
+ * Batidas da madrugada (antes das 5h) de um dia em que a pessoa não bateu mais nada até o costume de entrada
+ * são a saída do dia anterior, quando o anterior ficou com número ímpar. Devolve as horas já juntadas
+ * ("25:19" = 01:19 do dia seguinte, para a conta) por data.
+ */
+export function juntarMadrugada(porDia: Map<string, string[]>, diaAnterior: (d: string) => string): Map<string, string[]> {
+  const out = new Map(Array.from(porDia.entries()).map(([d, h]) => [d, [...h].sort()]));
+  for (const d of Array.from(out.keys()).sort()) {
+    const h = out.get(d)!;
+    const cedo = h.filter((x) => (paraMin(x) ?? 9999) < 5 * 60);
+    const ant = out.get(diaAnterior(d));
+    if (!cedo.length || !ant || ant.length % 2 === 0) continue;
+    out.set(diaAnterior(d), [...ant, ...cedo.map((x) => paraHora(paraMin(x)!).replace(/^(\d{2})/, (m) => String(Number(m) + 24)))]);
+    const resto = h.filter((x) => !cedo.includes(x));
+    if (resto.length) out.set(d, resto); else out.delete(d);
+  }
+  return out;
+}
