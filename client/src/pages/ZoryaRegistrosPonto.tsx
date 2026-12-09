@@ -97,6 +97,7 @@ export default function ZoryaRegistrosPonto() {
   const lista = useMemo(() => {
     const dados = (regQ.data?.colaboradores ?? []) as Linha[];
     return dados
+      .filter((p) => p.registros.length > 0) // só quem bateu ponto no período
       .filter((p) => !soRH || (p.colaboradorId != null && p.ativo !== false))
       .filter((p) => !busca.trim() || contemTexto(p.nome, busca) || p.matricula.includes(busca.trim()))
       .map((p) => ({ ...p, registros: p.registros.filter(filtrar) }))
@@ -105,7 +106,10 @@ export default function ZoryaRegistrosPonto() {
   }, [regQ.data, busca, situacao, soRH]);
 
   const totais = useMemo(() => {
-    const todos = ((regQ.data?.colaboradores ?? []) as Linha[]);
+    // Mesma base da lista: só quem bateu ponto no período e, com o filtro ligado, só ativos do RH
+    const comBatida = ((regQ.data?.colaboradores ?? []) as Linha[]).filter((p) => p.registros.length > 0);
+    const noRH = (p: Linha) => p.colaboradorId != null && p.ativo !== false;
+    const todos = soRH ? comBatida.filter(noRH) : comBatida;
     const regs = todos.flatMap((p) => p.registros);
     return {
       pessoas: todos.length,
@@ -113,9 +117,9 @@ export default function ZoryaRegistrosPonto() {
       fora: regs.filter((r) => r.dentrodoraio === false).length,
       desconsideradas: regs.filter((r) => !r.status).length,
       manuais: regs.filter((r) => r.origem === 4).length,
-      semCadastro: todos.filter((p) => !p.colaboradorId).length,
+      semCadastro: comBatida.filter((p) => !noRH(p)).length,
     };
-  }, [regQ.data]);
+  }, [regQ.data, soRH]);
 
   const alternar = (id: string) => setAbertos((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const todosAbertos = lista.length > 0 && lista.every((p) => abertos.has(p.idfuncionario));
@@ -239,7 +243,7 @@ export default function ZoryaRegistrosPonto() {
             <Kpi rotulo="Fora do raio" valor={totais.fora} sub="clique para filtrar" tom="vermelho" ativo={situacao === "fora"} onClick={() => setSituacao((x) => (x === "fora" ? "todas" : "fora"))} />
             <Kpi rotulo="Lançamentos manuais" valor={totais.manuais.toLocaleString("pt-BR")} sub="ajustes aprovados" tom="amarelo" ativo={situacao === "manuais"} onClick={() => setSituacao((x) => (x === "manuais" ? "todas" : "manuais"))} />
             <Kpi rotulo="Desconsideradas" valor={totais.desconsideradas} sub="anuladas no Zorya" tom="cinza" ativo={situacao === "desconsideradas"} onClick={() => setSituacao((x) => (x === "desconsideradas" ? "todas" : "desconsideradas"))} />
-            <Kpi rotulo="Sem cadastro no RH" valor={totais.semCadastro} sub="nome não encontrado" tom="roxo" />
+            <Kpi rotulo="Fora do RH" valor={totais.semCadastro} sub={soRH ? "ocultos pelo filtro abaixo" : "sem cadastro ativo"} tom="roxo" />
           </div>
 
           <div className="rounded-xl bg-card overflow-hidden" style={{ border: "1px solid oklch(0.885 0.006 240)", boxShadow: "0 1px 4px oklch(0.12 0.015 240 / 0.06)" }}>
