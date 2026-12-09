@@ -49,7 +49,7 @@ export function abrirRelatorioPDF(r: RelatorioPDF): boolean {
   tr.grupo td { background: #e2e8f0 !important; font-weight: 700; font-size: 10px; text-transform: uppercase; letter-spacing: .04em; }
   .vazio { color: #cbd5e1; }
   .obs { margin-top: 10px; color: #475569; font-size: 10px; }
-  .obs p { margin: 2px 0; }
+  .obs p { margin: 2px 0; white-space: pre-wrap; }
   .rodape { margin-top: 14px; font-size: 9.5px; color: #94a3b8; text-align: right; }
   thead { display: table-header-group; }
   tr { page-break-inside: avoid; }
