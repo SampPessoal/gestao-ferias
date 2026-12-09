@@ -1,0 +1,73 @@
+// Peças de layout das telas de ponto, no mesmo padrão do resto do sistema
+// (cartões de número como em Exames Periódicos e barra de filtros com rótulos em maiúsculas).
+import type { ReactNode } from "react";
+
+const BORDA = "oklch(0.885 0.006 240)";
+const SOMBRA = "0 1px 4px oklch(0.12 0.015 240 / 0.06)";
+
+export type Tom = "neutro" | "azul" | "verde" | "amarelo" | "laranja" | "vermelho" | "roxo" | "cinza";
+const TONS: Record<Tom, { bg: string; borda: string; valor: string }> = {
+  neutro: { bg: "oklch(0.975 0.002 240)", borda: "oklch(0.885 0.006 240)", valor: "oklch(0.20 0.015 240)" },
+  azul: { bg: "oklch(0.975 0.015 250)", borda: "oklch(0.85 0.06 250)", valor: "oklch(0.45 0.15 255)" },
+  verde: { bg: "oklch(0.972 0.025 145)", borda: "oklch(0.82 0.07 145)", valor: "oklch(0.38 0.12 145)" },
+  amarelo: { bg: "oklch(0.985 0.02 85)", borda: "oklch(0.88 0.07 85)", valor: "oklch(0.50 0.12 70)" },
+  laranja: { bg: "oklch(0.98 0.02 55)", borda: "oklch(0.87 0.07 55)", valor: "oklch(0.55 0.15 50)" },
+  vermelho: { bg: "oklch(0.975 0.015 25)", borda: "oklch(0.87 0.06 25)", valor: "oklch(0.50 0.15 25)" },
+  roxo: { bg: "oklch(0.975 0.02 300)", borda: "oklch(0.86 0.06 300)", valor: "oklch(0.48 0.15 300)" },
+  cinza: { bg: "oklch(0.97 0.003 240)", borda: "oklch(0.88 0.005 240)", valor: "oklch(0.45 0.01 240)" },
+};
+
+/** Cartão de número: valor grande, rótulo e explicação curta. Clicável quando recebe onClick (vira filtro). */
+export function Kpi({ rotulo, valor, sub, tom = "neutro", ativo, onClick, carregando }: {
+  rotulo: string; valor: number | string; sub?: ReactNode; tom?: Tom; ativo?: boolean; onClick?: () => void; carregando?: boolean;
+}) {
+  const t = TONS[tom];
+  const conteudo = (
+    <>
+      <p className="text-3xl font-bold leading-none tabular-nums" style={{ color: t.valor }}>{carregando ? "…" : valor}</p>
+      <p className="text-xs font-semibold mt-1.5 text-muted-foreground">{rotulo}</p>
+      {sub != null && <p className="text-xs text-muted-foreground/70 truncate">{sub}</p>}
+    </>
+  );
+  const estilo = { background: t.bg, border: `1px solid ${t.borda}`, boxShadow: SOMBRA };
+  if (!onClick) return <div className="rounded-xl p-4" style={estilo}>{conteudo}</div>;
+  return (
+    <button type="button" onClick={onClick} style={estilo}
+      className={`rounded-xl p-4 text-left transition hover:-translate-y-0.5 hover:shadow-md ${ativo ? "ring-2 ring-offset-1 ring-blue-500" : ""}`}>
+      {conteudo}
+    </button>
+  );
+}
+
+/** Barra de filtros branca com borda, igual às outras telas. */
+export function BarraFiltros({ children, rodape }: { children: ReactNode; rodape?: ReactNode }) {
+  return (
+    <div className="rounded-xl p-4 bg-card" style={{ border: `1px solid ${BORDA}`, boxShadow: SOMBRA }}>
+      <div className="flex flex-wrap gap-3 items-end">{children}</div>
+      {rodape && <div className="mt-3 text-[11px] text-muted-foreground">{rodape}</div>}
+    </div>
+  );
+}
+
+/** Campo da barra de filtros: rótulo em maiúsculas em cima do controle. */
+export function Campo({ rotulo, children, className = "" }: { rotulo: string; children: ReactNode; className?: string }) {
+  return (
+    <div className={`flex flex-col gap-1.5 ${className}`}>
+      <label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{rotulo}</label>
+      {children}
+    </div>
+  );
+}
+
+/** Quadro com cabeçalho (título + extras à direita) e conteúdo. */
+export function Quadro({ titulo, extra, children, className = "" }: { titulo: ReactNode; extra?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <div className={`rounded-xl bg-card overflow-hidden ${className}`} style={{ border: `1px solid ${BORDA}`, boxShadow: SOMBRA }}>
+      <div className="px-4 py-3 border-b flex flex-wrap items-center gap-x-3 gap-y-1 min-h-[52px]">
+        <div className="text-sm font-semibold flex items-center gap-2">{titulo}</div>
+        {extra && <div className="ml-auto flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">{extra}</div>}
+      </div>
+      {children}
+    </div>
+  );
+}

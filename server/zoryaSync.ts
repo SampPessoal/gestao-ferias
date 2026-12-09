@@ -136,7 +136,7 @@ export async function sincronizarZorya(inicio: string, fim: string, origem: "aut
 }
 
 // ── Leitura da cópia guardada (usada quando o Zorya não responde) ──
-export async function lerCopia(inicio: string, fim: string, empregadores: string[] | null): Promise<{ dados: ZoryaColaborador[]; ultima: string | null } | null> {
+export async function lerCopia(inicio: string, fim: string, empregadores: string[] | null): Promise<{ dados: ZoryaColaborador[]; ultima: string | null; desde: string | null } | null> {
   if (!(await temTabelaMarcacoes())) return null;
   const db = (await getDb())!;
   const filtro = empregadores?.length ? sql` AND "empregador" IN (${sql.join(empregadores.map((e) => sql`${e}`), sql`, `)})` : sql``;
@@ -150,7 +150,8 @@ export async function lerCopia(inicio: string, fim: string, empregadores: string
     pessoas.set(l.idfuncionario, p);
   }
   const ultima = await ultimaSincronizacao();
-  return { dados: Array.from(pessoas.values()), ultima: ultima?.ok ? ultima.quando : null };
+  const [cob] = (await (await getDb())!.execute(sql`SELECT to_char(MIN("data"), 'YYYY-MM-DD') AS min FROM "zoryaMarcacao"`).catch(() => [])) as unknown as { min: string | null }[];
+  return { dados: Array.from(pessoas.values()), ultima: ultima?.ok ? ultima.quando : null, desde: cob?.min ?? null };
 }
 
 // ── Pendências: marcações ímpares e fora do raio nos últimos 7 dias (sem contar hoje) ──

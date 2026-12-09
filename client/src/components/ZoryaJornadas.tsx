@@ -1,6 +1,6 @@
 // Zorya › Registros de Ponto › aba "Jornadas e pontualidade": jornada de cada colaborador e o resumo do período
 // (atrasos, chegadas antes, saídas antes/depois, intervalo longo). Jornada editável em lote.
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import * as XLSX from "xlsx";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
@@ -9,7 +9,7 @@ import { useSystemAuth } from "@/hooks/useSystemAuth";
 import { dataBR, diaSemana } from "@/lib/zorya";
 import { fmtMin, type Jornada } from "@shared/jornada";
 import { SelosPontualidade } from "@/components/ZoryaHoje";
-import { Card, CardContent } from "@/components/ui/card";
+import { BarraFiltros, Campo, Kpi, Quadro } from "@/components/PontoUI";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -28,8 +28,28 @@ type Linha = {
   saidasDepois: number; minSaidaDepois: number; incompletos: number; ajustesManuais: number; semEntrada: number; semIntervalo: number; semSaida: number; intervaloLongo: number; minTrabalhado: number; minPrevisto: number;
 };
 
+/** Colunas numéricas da tabela: [linha 1, linha 2, explicação]. */
+const COLUNAS: [string, string, string][] = [
+  ["Dias", "", "Dias com batida no período"],
+  ["Atrasos", "", "Chegou mais de 5 min depois da entrada (vezes e total)"],
+  ["Chegou", "antes", "Chegou mais de 5 min antes da entrada"],
+  ["Saiu", "antes", "Saiu mais de 5 min antes do horário (vezes e total)"],
+  ["Saiu", "depois", "Saiu mais de 5 min depois do horário (vezes e total)"],
+  ["Intervalo", "longo", "Intervalo maior que o previsto"],
+  ["Batidas", "faltando", "Dias sem a batida de entrada, do intervalo ou de saída"],
+  ["Ajustes", "manuais", "Batidas lançadas por solicitação aprovada no Zorya"],
+  ["Outro", "turno", "Dias em que bateu 3 h ou mais fora da jornada — confira a jornada da ficha"],
+];
+
+function Td({ children }: { children: ReactNode }) {
+  return <td className="px-2 py-2.5 text-center tabular-nums align-middle">{children ?? <span className="text-muted-foreground/40">—</span>}</td>;
+}
+function Falta({ t, n }: { t: string; n: number }) {
+  return <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 whitespace-nowrap">{t} {n}</span>;
+}
+
 function Num({ v, sub, cor }: { v: number; sub?: string; cor: string }) {
-  if (!v) return <span className="text-muted-foreground/50">—</span>;
+  if (!v) return <span className="text-muted-foreground/40">—</span>;
   return <span className={`font-semibold ${cor}`}>{v}{sub && <span className="block text-[10px] font-normal text-muted-foreground">{sub}</span>}</span>;
 }
 
@@ -100,47 +120,45 @@ export function ZoryaJornadas() {
 
   return (
     <div className="space-y-4">
-      <Card><CardContent className="p-4 flex flex-wrap items-end gap-3">
-        <div className="flex flex-col gap-1"><Label className="text-xs text-muted-foreground">De</Label><Input type="date" value={inicio} max={fim} onChange={(e) => setInicio(e.target.value)} className="w-40" /></div>
-        <div className="flex flex-col gap-1"><Label className="text-xs text-muted-foreground">Até</Label><Input type="date" value={fim} min={inicio} max={hojeBahia()} onChange={(e) => setFim(e.target.value)} className="w-40" /></div>
-        <Select value={setor} onValueChange={setSetor}>
-          <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
-          <SelectContent className="max-h-72"><SelectItem value="todos">Todos os setores</SelectItem>{setores.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
-        </Select>
-        <Select value={filtro} onValueChange={(v) => setFiltro(v as typeof filtro)}>
-          <SelectTrigger className="w-52"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="todos">Todos</SelectItem>
-            <SelectItem value="atrasos">Com atrasos</SelectItem>
-            <SelectItem value="antes">Saíram antes</SelectItem>
-            <SelectItem value="depois">Saíram depois</SelectItem>
-            <SelectItem value="estimada">Jornada estimada (confirmar)</SelectItem>
-            <SelectItem value="faltando">Com batida faltando</SelectItem>
-            <SelectItem value="sem">Sem jornada</SelectItem>
-            <SelectItem value="fora">Fora da jornada (conferir cadastro)</SelectItem>
-          </SelectContent>
-        </Select>
-        <div className="relative flex-1 min-w-48">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <Input placeholder="Buscar por nome..." value={busca} onChange={(e) => setBusca(e.target.value)} className="pl-9" />
-        </div>
-        <Button variant="outline" size="sm" className="gap-1.5 h-9" onClick={exportar} disabled={!lista.length}><Download className="w-3.5 h-3.5" />Excel</Button>
-      </CardContent></Card>
+      <BarraFiltros>
+        <Campo rotulo="De"><Input type="date" value={inicio} max={fim} onChange={(e) => setInicio(e.target.value)} className="w-40" /></Campo>
+        <Campo rotulo="Até"><Input type="date" value={fim} min={inicio} max={hojeBahia()} onChange={(e) => setFim(e.target.value)} className="w-40" /></Campo>
+        <Campo rotulo="Setor">
+          <Select value={setor} onValueChange={setSetor}>
+            <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
+            <SelectContent className="max-h-72"><SelectItem value="todos">Todos os setores</SelectItem>{setores.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
+          </Select>
+        </Campo>
+        <Campo rotulo="Mostrar">
+          <Select value={filtro} onValueChange={(v) => setFiltro(v as typeof filtro)}>
+            <SelectTrigger className="w-56"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="todos">Todos</SelectItem>
+              <SelectItem value="atrasos">Com atrasos</SelectItem>
+              <SelectItem value="faltando">Com batida faltando</SelectItem>
+              <SelectItem value="antes">Saíram antes</SelectItem>
+              <SelectItem value="depois">Saíram depois</SelectItem>
+              <SelectItem value="estimada">Jornada estimada (confirmar)</SelectItem>
+              <SelectItem value="sem">Sem jornada</SelectItem>
+              <SelectItem value="fora">Outro turno (conferir cadastro)</SelectItem>
+            </SelectContent>
+          </Select>
+        </Campo>
+        <Campo rotulo="Buscar" className="flex-1 min-w-[200px]">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <Input placeholder="Nome do colaborador..." value={busca} onChange={(e) => setBusca(e.target.value)} className="pl-9" />
+          </div>
+        </Campo>
+        <Button variant="outline" className="gap-1.5" onClick={exportar} disabled={!lista.length}><Download className="w-4 h-4" />Excel</Button>
+      </BarraFiltros>
 
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5">
-        {[
-          { t: "Jornada no cadastro", v: tot.cadastro, c: "text-emerald-700", f: "todos" as const },
-          { t: "Jornada estimada", v: tot.estimada, c: "text-amber-700", f: "estimada" as const },
-          { t: "Sem jornada", v: tot.sem, c: "text-slate-600", f: "sem" as const },
-          { t: "Pessoas com atraso", v: tot.pessoasAtraso, c: "text-red-700", f: "atrasos" as const },
-          { t: "Atrasos no período", v: tot.atrasos, c: "text-red-700", f: "atrasos" as const },
-        ].map((k) => (
-          <button key={k.t} type="button" onClick={() => setFiltro(filtro === k.f ? "todos" : k.f)}
-            className={`text-left rounded-xl border bg-card p-3 shadow-sm hover:shadow ${filtro === k.f && k.f !== "todos" ? "ring-2 ring-blue-500" : ""}`}>
-            <p className="text-[11px] uppercase tracking-wide text-muted-foreground font-semibold">{k.t}</p>
-            <p className={`text-2xl font-bold tabular-nums ${k.c}`}>{q.isLoading ? "…" : k.v}</p>
-          </button>
-        ))}
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
+        <Kpi rotulo="Jornada no cadastro" valor={tot.cadastro} sub="horário da ficha" tom="verde" carregando={q.isLoading} />
+        <Kpi rotulo="Jornada estimada" valor={tot.estimada} sub="confirmar na ficha" tom="amarelo" carregando={q.isLoading} ativo={filtro === "estimada"} onClick={() => setFiltro(filtro === "estimada" ? "todos" : "estimada")} />
+        <Kpi rotulo="Sem jornada" valor={tot.sem} sub="sem ficha nem histórico" tom="cinza" carregando={q.isLoading} ativo={filtro === "sem"} onClick={() => setFiltro(filtro === "sem" ? "todos" : "sem")} />
+        <Kpi rotulo="Pessoas com atraso" valor={tot.pessoasAtraso} sub="no período" tom="laranja" carregando={q.isLoading} ativo={filtro === "atrasos"} onClick={() => setFiltro(filtro === "atrasos" ? "todos" : "atrasos")} />
+        <Kpi rotulo="Atrasos no período" valor={tot.atrasos} sub="tolerância de 5 min" tom="vermelho" carregando={q.isLoading} ativo={filtro === "atrasos"} onClick={() => setFiltro(filtro === "atrasos" ? "todos" : "atrasos")} />
       </div>
 
       {isAdmin && sel.size > 0 && (
@@ -156,31 +174,20 @@ export function ZoryaJornadas() {
         </div>
       )}
 
-      <div className="rounded-xl border bg-card shadow-sm overflow-hidden">
-        <div className="px-4 py-3 border-b flex flex-wrap items-center gap-2">
-          <p className="text-sm font-semibold">Colaboradores ({lista.length})</p>
-          <p className="text-[11px] text-muted-foreground">Período: {dataBR(inicio)} a {dataBR(q.data?.fim ?? fim)} (dias já encerrados) · tolerância de {q.data?.tolerancia ?? 5} min por batida · clique numa linha para ver o dia a dia</p>
-        </div>
-        {q.isLoading ? <div className="p-4 space-y-2">{[...Array(8)].map((_, i) => <Skeleton key={i} className="h-10" />)}</div> : (
+      <Quadro titulo={<>Colaboradores <span className="text-muted-foreground font-normal">({lista.length})</span></>}
+        extra={<span>{dataBR(inicio)} a {dataBR(q.data?.fim ?? fim)} · dias já encerrados · clique numa linha para ver o dia a dia</span>}>
+        {q.isLoading ? <div className="p-4 space-y-2">{[...Array(8)].map((_, i) => <Skeleton key={i} className="h-12" />)}</div> : (
           <div className="overflow-x-auto max-h-[70vh]">
             <table className="w-full text-sm">
-              <thead className="sticky top-0 bg-muted/80 backdrop-blur z-10">
-                <tr className="text-[11px] uppercase tracking-wide text-muted-foreground">
+              <thead className="sticky top-0 bg-muted z-10">
+                <tr className="text-[10px] uppercase tracking-wide text-muted-foreground font-semibold">
                   {isAdmin && <th className="w-10 pl-4"><input type="checkbox" className="h-4 w-4 accent-blue-600" checked={todosMarcados}
                     onChange={() => setSel(todosMarcados ? new Set() : new Set(lista.map((l) => l.id)))} /></th>}
-                  <th className="text-left px-3 py-2.5">Colaborador</th>
-                  <th className="text-left px-3 py-2.5">Jornada</th>
-                  <th className="px-3 py-2.5">Dias</th>
-                  <th className="px-3 py-2.5">Atrasos</th>
-                  <th className="px-3 py-2.5">Chegou antes</th>
-                  <th className="px-3 py-2.5">Saiu antes</th>
-                  <th className="px-3 py-2.5">Saiu depois</th>
-                  <th className="px-3 py-2.5">Intervalo longo</th>
-                  <th className="px-3 py-2.5" title="Dias sem a batida de entrada">Sem entrada</th>
-                  <th className="px-3 py-2.5" title="Dias sem as batidas do intervalo (ou só uma delas)">Sem intervalo</th>
-                  <th className="px-3 py-2.5" title="Dias sem a batida de saída">Sem saída</th>
-                  <th className="px-3 py-2.5" title="Batidas lançadas por solicitação de ajuste aprovada no Zorya">Ajustes manuais</th>
-                  <th className="px-3 py-2.5" title="Dias em que bateu 3 h ou mais fora da jornada: provavelmente trabalha noutro turno — confira a jornada do cadastro">Fora da jornada</th>
+                  <th className="text-left px-3 py-2.5 min-w-[230px]">Colaborador</th>
+                  <th className="text-left px-3 py-2.5 whitespace-nowrap">Jornada</th>
+                  {COLUNAS.map(([a, b, dica]) => (
+                    <th key={a + b} title={dica} className="px-2 py-2.5 text-center leading-tight whitespace-nowrap">{a}{b && <><br />{b}</>}</th>
+                  ))}
                 </tr>
               </thead>
               <tbody className="divide-y">
@@ -188,28 +195,36 @@ export function ZoryaJornadas() {
                   <tr key={l.id} className={`hover:bg-muted/30 cursor-pointer ${sel.has(l.id) ? "bg-blue-50/60" : ""}`} onClick={() => setDetalhe(l)}>
                     {isAdmin && <td className="pl-4" onClick={(e) => e.stopPropagation()}><input type="checkbox" className="h-4 w-4 accent-blue-600" checked={sel.has(l.id)}
                       onChange={() => setSel((p) => { const n = new Set(p); n.has(l.id) ? n.delete(l.id) : n.add(l.id); return n; })} /></td>}
-                    <td className="px-3 py-2">
-                      <p className="font-medium">{bonito(l.nome)}{l.vinculo === "estagio" && <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-sky-100 text-sky-800">estágio</span>}</p>
-                      <p className="text-[11px] text-muted-foreground">{[l.setor, l.empresa].filter(Boolean).join(" · ")}</p>
+                    <td className="px-3 py-2.5 max-w-[280px]">
+                      <p className="font-medium truncate">{bonito(l.nome)}{l.vinculo === "estagio" && <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 align-middle">estágio</span>}</p>
+                      <p className="text-[11px] text-muted-foreground truncate">{[l.setor, l.empresa].filter(Boolean).join(" · ")}</p>
                     </td>
-                    <td className="px-3 py-2 whitespace-nowrap">
+                    <td className="px-3 py-2.5 whitespace-nowrap">
                       {l.jornada ? <>
-                        <span className="font-mono">{l.jornada.entrada}–{l.jornada.saida}</span>
-                        {l.jornada.intervalo ? <span className="text-[11px] text-muted-foreground"> · int. {fmtMin(l.jornada.intervalo)}</span> : null}
-                        {l.jornada.fonte === "estimada" && <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800" title="Estimada pelo histórico de batidas. Confirme ou defina a jornada.">estimada</span>}
+                        <p className="font-mono text-[13px]">{l.jornada.entrada}–{l.jornada.saida}</p>
+                        <p className="text-[11px] text-muted-foreground">
+                          {l.jornada.intervalo ? `intervalo ${fmtMin(l.jornada.intervalo)}` : "sem intervalo"}
+                          {l.jornada.fonte === "estimada" && <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800" title="Estimada pelo histórico de batidas. Confirme ou defina a jornada.">estimada</span>}
+                        </p>
                       </> : <span className="text-[11px] text-muted-foreground">sem jornada</span>}
                     </td>
-                    <td className="px-3 py-2 text-center tabular-nums">{l.dias || <span className="text-muted-foreground/50">—</span>}</td>
-                    <td className="px-3 py-2 text-center tabular-nums"><Num v={l.atrasos} sub={l.minAtraso ? fmtMin(l.minAtraso) : undefined} cor="text-red-700" /></td>
-                    <td className="px-3 py-2 text-center tabular-nums"><Num v={l.adiantados} cor="text-sky-700" /></td>
-                    <td className="px-3 py-2 text-center tabular-nums"><Num v={l.saidasAntes} sub={l.minSaidaAntes ? fmtMin(l.minSaidaAntes) : undefined} cor="text-orange-700" /></td>
-                    <td className="px-3 py-2 text-center tabular-nums"><Num v={l.saidasDepois} sub={l.minSaidaDepois ? fmtMin(l.minSaidaDepois) : undefined} cor="text-indigo-700" /></td>
-                    <td className="px-3 py-2 text-center tabular-nums"><Num v={l.intervaloLongo} cor="text-amber-700" /></td>
-                    <td className="px-3 py-2 text-center tabular-nums"><Num v={l.semEntrada} cor="text-rose-700" /></td>
-                    <td className="px-3 py-2 text-center tabular-nums"><Num v={l.semIntervalo} cor="text-rose-700" /></td>
-                    <td className="px-3 py-2 text-center tabular-nums"><Num v={l.semSaida} cor="text-rose-700" /></td>
-                    <td className="px-3 py-2 text-center tabular-nums"><Num v={l.ajustesManuais} cor="text-amber-700" /></td>
-                    <td className="px-3 py-2 text-center tabular-nums"><Num v={l.foraJornada} cor="text-zinc-700" /></td>
+                    <Td>{l.dias || null}</Td>
+                    <Td><Num v={l.atrasos} sub={l.minAtraso ? fmtMin(l.minAtraso) : undefined} cor="text-red-700" /></Td>
+                    <Td><Num v={l.adiantados} cor="text-sky-700" /></Td>
+                    <Td><Num v={l.saidasAntes} sub={l.minSaidaAntes ? fmtMin(l.minSaidaAntes) : undefined} cor="text-orange-700" /></Td>
+                    <Td><Num v={l.saidasDepois} sub={l.minSaidaDepois ? fmtMin(l.minSaidaDepois) : undefined} cor="text-indigo-700" /></Td>
+                    <Td><Num v={l.intervaloLongo} cor="text-amber-700" /></Td>
+                    <Td>
+                      {l.semEntrada || l.semIntervalo || l.semSaida ? (
+                        <div className="flex flex-col items-center gap-0.5">
+                          {l.semEntrada > 0 && <Falta t="Entrada" n={l.semEntrada} />}
+                          {l.semIntervalo > 0 && <Falta t="Intervalo" n={l.semIntervalo} />}
+                          {l.semSaida > 0 && <Falta t="Saída" n={l.semSaida} />}
+                        </div>
+                      ) : null}
+                    </Td>
+                    <Td><Num v={l.ajustesManuais} cor="text-amber-700" /></Td>
+                    <Td><Num v={l.foraJornada} cor="text-zinc-700" /></Td>
                   </tr>
                 ))}
               </tbody>
@@ -217,7 +232,7 @@ export function ZoryaJornadas() {
             {!lista.length && <p className="py-12 text-center text-sm text-muted-foreground">Ninguém nesta lista.</p>}
           </div>
         )}
-      </div>
+      </Quadro>
 
       {/* Definir jornada em lote */}
       <Dialog open={editar} onOpenChange={(o) => !salvar.isPending && setEditar(o)}>
