@@ -13,6 +13,8 @@ import { acharPorNome, normalizarNome } from "../shared/zorya";
 export const ZORYA_API = "https://api.usezorya.ai/v1";
 
 type Ctx = { systemUser?: { nome?: string; role?: string } | null; user?: { role?: string } | null };
+const dataBRServ = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+
 function soAdmin(ctx: unknown) {
   const c = ctx as Ctx;
   const role = c.systemUser?.role ?? (c.user?.role === "admin" ? "admin" : "usuario");
@@ -170,18 +172,30 @@ export const zoryaRouter = router({
     const ids = input.empregadores?.length ? input.empregadores : cfg.empregadores.map((e) => e.id);
     if (!ids.length) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Nenhum empregador do Zorya cadastrado." });
 
-    let dados: ZoryaColaborador[];
+    let dados: ZoryaColaborador[] = [];
     let fonte: "zorya" | "copia" = "zorya";
     let aviso: string | null = null;
-    try { dados = await buscarRegistros(cfg.token, ids, input.inicio, input.fim); }
-    catch (e) {
-      // Zorya fora do ar ou com erro: usa a cópia guardada pela sincronização automática, se houver
-      const { lerCopia } = await import("./zoryaSync");
-      const copia = await lerCopia(input.inicio, input.fim, input.empregadores?.length ? input.empregadores : null).catch(() => null);
-      if (!copia) throw new TRPCError({ code: "BAD_REQUEST", message: (e as Error).message });
-      dados = copia.dados;
+    const quando = (u: string | null) => (u ? `, sincronizada em ${new Date(u).toLocaleString("pt-BR", { timeZone: "America/Bahia", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}` : "");
+    const { lerCopia } = await import("./zoryaSync");
+    const empregadoresCopia = input.empregadores?.length ? input.empregadores : null;
+    // Período longo (mais de 62 dias): o Zorya não aguenta; usa direto a cópia guardada no sistema
+    const dias = Math.round((Date.parse(`${input.fim}T12:00:00Z`) - Date.parse(`${input.inicio}T12:00:00Z`)) / 86_400_000) + 1;
+    const copiaLonga = dias > 62 ? await lerCopia(input.inicio, input.fim, empregadoresCopia).catch(() => null) : null;
+    if (copiaLonga) {
+      dados = copiaLonga.dados;
       fonte = "copia";
-      aviso = `O Zorya não respondeu agora (${(e as Error).message}). Mostrando a cópia guardada pelo sistema${copia.ultima ? `, sincronizada em ${new Date(copia.ultima).toLocaleString("pt-BR", { timeZone: "America/Bahia" })}` : ""}.`;
+      aviso = `Período longo (${dias} dias): mostrando a cópia guardada no sistema${copiaLonga.desde ? `, que tem marcações desde ${dataBRServ(copiaLonga.desde)}` : ""}${quando(copiaLonga.ultima)}.`;
+    } else {
+      try { dados = await buscarRegistros(cfg.token, ids, input.inicio, input.fim); }
+      catch (e) {
+        // Zorya fora do ar ou com erro: usa a cópia guardada pela sincronização automática, se houver
+        const copia = await lerCopia(input.inicio, input.fim, empregadoresCopia).catch(() => null);
+        if (!copia) throw new TRPCError({ code: "BAD_REQUEST", message: (e as Error).message });
+        dados = copia.dados;
+        fonte = "copia";
+        const motivo = (e as Error).message.replace(/^O Zorya respondeu com erro (\d+)\.?$/, "erro $1").replace(/\.$/, "");
+        aviso = `O Zorya não respondeu agora (${motivo}). Mostrando a cópia guardada no sistema${quando(copia.ultima)}.`;
+      }
     }
 
     const mapa = await ligarColaboradores(dados.map((d) => d.nome ?? ""));
