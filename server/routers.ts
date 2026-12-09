@@ -168,6 +168,7 @@ import { iaRouter } from "./configIA";
 import { zoryaRouter } from "./zorya";
 import { zoryaSyncRouter } from "./zoryaSync";
 import { zoryaHojeRouter } from "./zoryaHoje";
+import { jornadaRouter } from "./jornada";
 import { movimentacaoAuxilioNotebook, movimentacaoAuxilioCreche } from "../drizzle/schema";
 
 export const appRouter = router({
@@ -1961,6 +1962,7 @@ export const appRouter = router({
   zorya: zoryaRouter,
   zoryaSync: zoryaSyncRouter,
   zoryaHoje: zoryaHojeRouter,
+  jornada: jornadaRouter,
   auxiliosBonus: router({
     lote: auxiliosLoteRouter,
     notebookAtivos: protectedProcedure
