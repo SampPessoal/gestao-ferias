@@ -10,6 +10,8 @@ import { getDb } from "./db";
 import { buscarRegistros, configZorya, ligarColaboradores, type ZoryaColaborador } from "./zorya";
 import { hojeBahia, somarDias } from "./juliaDia";
 import { normalizarNome, separarDataHora } from "../shared/zorya";
+import { avaliarDia, type Avaliacao, type Jornada } from "../shared/jornada";
+import { jornadasDosAtivos } from "./jornada";
 
 export type Situacao = "trabalhando" | "intervalo" | "saiu" | "nao_bateu" | "ausente" | "nao_bate_ponto";
 export type Batida = { hora: string; tipo: string; origem: number; dentrodoraio: boolean | null; status: boolean; latitude: string | null; longitude: string | null; protocolo: string; datahora: string };
@@ -102,18 +104,20 @@ export const zoryaHojeRouter = router({
 
     // 2) Cadastro do RH (ativos) e ausências do dia
     const db = (await getDb())!;
-    const [rh, ausencias, mapa, batem] = await Promise.all([
+    const [rh, ausencias, mapa, batem, jornadas] = await Promise.all([
       db.select({ id: colaboradores.id, nome: colaboradores.nome, empresa: empresas.nome, setor: setores.nome })
         .from(colaboradores).leftJoin(empresas, eq(colaboradores.empresaId, empresas.id)).leftJoin(setores, eq(colaboradores.setorId, setores.id))
         .where(eq(colaboradores.status, "ativo")),
       ausenciasDoDia(dia),
       ligarColaboradores(dados.map((d) => d.nome ?? "")),
       quemBatePonto(dia),
+      jornadasDosAtivos().catch(() => null),
     ]);
 
     // 3) Uma linha por pessoa (a mesma pessoa pode vir em mais de um empregador)
     type Pessoa = { chave: string; colaboradorId: number | null; nome: string; empresa: string | null; setor: string | null; noRH: boolean;
-      empregador: string | null; batidas: Batida[]; situacao: Situacao; ausencia: string | null; ultima: string | null; alertas: number };
+      empregador: string | null; batidas: Batida[]; situacao: Situacao; ausencia: string | null; ultima: string | null; alertas: number;
+      jornada?: Jornada | null; avaliacao?: Avaliacao | null };
     const pessoas = new Map<string, Pessoa>();
     for (const d of dados) {
       const k = normalizarNome(d.nome);
@@ -157,6 +161,13 @@ export const zoryaHojeRouter = router({
         batidas: [], situacao: aus ? "ausente" : naoBate ? "nao_bate_ponto" : "nao_bateu", ausencia: aus, ultima: null, alertas: 0 });
     }
 
+    // Jornada e pontualidade (só quem está ligado ao cadastro)
+    for (const p of Array.from(pessoas.values())) {
+      const j = p.colaboradorId ? jornadas?.mapa.get(p.colaboradorId) ?? null : null;
+      p.jornada = j;
+      const horas = p.batidas.filter((b) => b.status).map((b) => b.hora);
+      p.avaliacao = j && horas.length ? avaliarDia(j, horas, p.situacao === "saiu") : null;
+    }
     const lista = Array.from(pessoas.values()).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
     return { dia, fonte, aviso, atualizadoEm: new Date().toISOString(), pessoas: lista, criterioBatePonto: batem ? JANELA_BATE_PONTO : null };
   }),
