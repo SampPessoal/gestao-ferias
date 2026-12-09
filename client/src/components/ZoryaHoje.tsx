@@ -4,7 +4,8 @@ import { trpc } from "@/lib/trpc";
 import { contemTexto } from "@/lib/busca";
 import { rotuloOrigem } from "@/lib/zorya";
 import { fmtMin, ROTULO_FALTA, type Avaliacao, type Jornada } from "@shared/jornada";
-import { BarraFiltros, Campo, Kpi, Quadro } from "@/components/PontoUI";
+import { BarraFiltros, BotaoRelatorio, Campo, Kpi, Quadro } from "@/components/PontoUI";
+import { abrirRelatorioPDF, baixarExcel, dataBRr, textoPontualidade } from "@/lib/relatorioPonto";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -111,6 +112,37 @@ export function ZoryaHoje() {
   const alternar = (k: typeof filtro) => setFiltro(filtro === k ? "todos" : k);
   const tituloLista = filtro === "todos" ? "Todos" : SITUACOES.find((s) => s.k === filtro)?.rotulo ?? "Todos";
 
+  // ---- Relatório (o que está na tela, com os filtros) ----
+  const TXT_SIT: Record<Situacao, string> = { trabalhando: "Trabalhando", intervalo: "Em intervalo", saiu: "Saiu", nao_bateu: "Não bateu",
+    ausente: "Ausente", nao_bate_ponto: "Não bate ponto", entra_depois: "Entra mais tarde" };
+  const sitTexto = (p: Pessoa) => p.situacao === "ausente" ? (p.ausencia ?? "Ausente") : p.situacao === "entra_depois" && p.jornada ? `Entra às ${p.jornada.entrada}` : TXT_SIT[p.situacao];
+  const batidasTexto = (p: Pessoa) => p.batidas.map((b) => `${b.hora}${!b.status ? " (desc.)" : b.origem === 4 ? " (manual)" : b.dentrodoraio === false ? " (fora do raio)" : ""}`).join("  ");
+  const filtrosTexto = [empresa !== "todas" ? empresa : "Todas as empresas", setor !== "todos" ? setor : "todos os setores", busca.trim() ? `busca "${busca.trim()}"` : ""].filter(Boolean).join(" · ");
+  const resumoRel = [
+    { rotulo: "Bateram", valor: contagem.bateram }, { rotulo: "Trabalhando", valor: contagem.trabalhando }, { rotulo: "Em intervalo", valor: contagem.intervalo },
+    { rotulo: "Já saíram", valor: contagem.saiu }, { rotulo: "Não bateram", valor: contagem.nao_bateu }, { rotulo: "Atrasados", valor: contagem.atrasados },
+    { rotulo: "Batida faltando", valor: contagem.faltando }, { rotulo: "Férias/atestado/folga", valor: contagem.ausente },
+  ];
+  const relatorioPdf = () => abrirRelatorioPDF({
+    titulo: `Ponto do dia ${dataBRr(dia)} — ${tituloLista}`,
+    subtitulo: `${filtrosTexto}${atualizado ? ` · dados do Zorya às ${atualizado}` : ""}`,
+    resumo: resumoRel,
+    colunas: [{ titulo: "Colaborador", largura: "20%" }, { titulo: "Setor / empresa", largura: "15%" }, { titulo: "Jornada", alinhar: "centro" },
+      { titulo: "Batidas" }, { titulo: "Entrada" }, { titulo: "Saída" }, { titulo: "Intervalo" }, { titulo: "Faltando" }, { titulo: "Situação" }],
+    linhas: lista.map((p) => { const t = textoPontualidade(p.avaliacao); return [bonito(p.nome), [p.setor, p.empresa ?? p.empregador].filter(Boolean).join(" · "),
+      p.jornada ? `${p.jornada.entrada}–${p.jornada.saida}${p.jornada.fonte === "estimada" ? "*" : ""}` : "", batidasTexto(p), t.entrada, t.saida, t.intervalo, t.faltas, sitTexto(p)]; }),
+    observacoes: ["Tolerância de 5 min por batida (CLT, art. 58). * jornada estimada pelo histórico de batidas.", "(manual) = lançamento manual · (fora do raio) = batida fora do local · (desc.) = desconsiderada"],
+  });
+  const relatorioExcel = () => baixarExcel(`ponto_${dia}${filtro !== "todos" ? `_${filtro}` : ""}.xlsx`, [
+    { nome: "Resumo do dia", linhas: lista.map((p) => { const t = textoPontualidade(p.avaliacao); return {
+      Colaborador: bonito(p.nome), Empresa: p.empresa ?? p.empregador ?? "", Setor: p.setor ?? "", "No RH": p.noRH ? "Sim" : "Não",
+      Jornada: p.jornada ? `${p.jornada.entrada}–${p.jornada.saida}` : "", "Jornada estimada": p.jornada?.fonte === "estimada" ? "Sim" : "",
+      Batidas: batidasTexto(p), Entrada: t.entrada, Saída: t.saida, Intervalo: t.intervalo, "Batida faltando": t.faltas, Situação: sitTexto(p) }; }) },
+    { nome: "Batidas", linhas: lista.flatMap((p) => p.batidas.map((b) => ({ Data: dataBRr(dia), Hora: b.hora, Colaborador: bonito(p.nome), Setor: p.setor ?? "",
+      Empresa: p.empresa ?? p.empregador ?? "", Tipo: b.tipo, Origem: rotuloOrigem(b.origem), "Dentro do raio": b.dentrodoraio === null ? "" : b.dentrodoraio ? "Sim" : "Não",
+      Considerada: b.status ? "Sim" : "Não", Latitude: b.latitude ?? "", Longitude: b.longitude ?? "", Protocolo: b.protocolo }))) },
+  ]);
+
   return (
     <div className="space-y-4">
       {/* Filtros */}
@@ -137,6 +169,7 @@ export function ZoryaHoje() {
         <Button variant="outline" className="gap-1.5" onClick={() => q.refetch()} disabled={q.isFetching}>
           <RefreshCw className={`w-4 h-4 ${q.isFetching ? "animate-spin" : ""}`} />Atualizar
         </Button>
+        <BotaoRelatorio disabled={!q.data} onPdf={relatorioPdf} onExcel={relatorioExcel} />
       </BarraFiltros>
 
       {q.data?.aviso && <p className="text-sm rounded-lg border border-amber-200 bg-amber-50 text-amber-900 px-3 py-2 flex items-center gap-2"><AlertTriangle className="w-4 h-4 shrink-0" />{q.data.aviso}</p>}

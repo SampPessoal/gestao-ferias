@@ -1,7 +1,6 @@
 // Zorya › Registros de Ponto › aba "Jornadas e pontualidade": jornada de cada colaborador e o resumo do período
 // (atrasos, chegadas antes, saídas antes/depois, intervalo longo). Jornada editável em lote.
 import { useMemo, useState, type ReactNode } from "react";
-import * as XLSX from "xlsx";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { contemTexto } from "@/lib/busca";
@@ -9,14 +8,15 @@ import { useSystemAuth } from "@/hooks/useSystemAuth";
 import { dataBR, diaSemana } from "@/lib/zorya";
 import { fmtMin, type Jornada } from "@shared/jornada";
 import { SelosPontualidade } from "@/components/ZoryaHoje";
-import { BarraFiltros, Campo, Kpi, Quadro } from "@/components/PontoUI";
+import { BarraFiltros, BotaoRelatorio, Campo, Kpi, Quadro } from "@/components/PontoUI";
+import { abrirRelatorioPDF, baixarExcel, textoPontualidade } from "@/lib/relatorioPonto";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { CheckCircle2, CircleSlash, Clock3, Download, Loader2, Search, Users, Wand2 } from "lucide-react";
+import { CheckCircle2, CircleSlash, Clock3, Loader2, Search, Users, Wand2 } from "lucide-react";
 
 const hojeBahia = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Bahia" });
 const inicioDoMes = () => `${hojeBahia().slice(0, 8)}01`;
@@ -104,18 +104,47 @@ export function ZoryaJornadas() {
     setSel(new Set()); utils.jornada.listar.invalidate(); utils.zoryaHoje.hoje.invalidate();
   }
 
-  function exportar() {
-    const dados = lista.map((l) => ({
-      Colaborador: l.nome, Empresa: l.empresa ?? "", Setor: l.setor ?? "", Vínculo: l.vinculo ?? "",
-      Jornada: l.jornada ? `${l.jornada.entrada}–${l.jornada.saida}` : "", "Origem da jornada": l.jornada ? (l.jornada.fonte === "cadastro" ? "Cadastro" : "Estimada") : "Sem jornada",
+  const ROTULO_FILTRO: Record<typeof filtro, string> = { todos: "Todos", atrasos: "Com atrasos", faltando: "Batida faltando", antes: "Saíram antes",
+    depois: "Saíram depois", estimada: "Jornada estimada", sem: "Sem jornada", fora: "Outro turno" };
+  const fimReal = q.data?.fim ?? fim;
+  const jornadaTxt = (l: Linha) => l.jornada ? `${l.jornada.entrada}–${l.jornada.saida}${l.jornada.intervalo ? ` (int. ${fmtMin(l.jornada.intervalo)})` : ""}${l.jornada.fonte === "estimada" ? "*" : ""}` : "sem jornada";
+  const vezMin = (n: number, m: number) => (n ? `${n}${m ? ` (${fmtMin(m)})` : ""}` : "");
+  const faltasTxt = (l: Linha) => [l.semEntrada ? `Entrada ${l.semEntrada}` : "", l.semIntervalo ? `Intervalo ${l.semIntervalo}` : "", l.semSaida ? `Saída ${l.semSaida}` : ""].filter(Boolean).join(", ");
+
+  function relatorioPdf() {
+    return abrirRelatorioPDF({
+      titulo: `Jornadas e pontualidade — ${ROTULO_FILTRO[filtro]}`,
+      subtitulo: `${dataBR(inicio)} a ${dataBR(fimReal)} · ${setor !== "todos" ? setor : "todos os setores"}${busca.trim() ? ` · busca "${busca.trim()}"` : ""}`,
+      resumo: [
+        { rotulo: "Colaboradores", valor: lista.length },
+        { rotulo: "Com atraso", valor: lista.filter((l) => l.atrasos > 0).length },
+        { rotulo: "Atrasos", valor: lista.reduce((t, l) => t + l.atrasos, 0) },
+        { rotulo: "Tempo de atraso", valor: fmtMin(lista.reduce((t, l) => t + l.minAtraso, 0)) || "0" },
+        { rotulo: "Saídas antes", valor: lista.reduce((t, l) => t + l.saidasAntes, 0) },
+        { rotulo: "Dias c/ batida faltando", valor: lista.reduce((t, l) => t + l.incompletos, 0) },
+        { rotulo: "Ajustes manuais", valor: lista.reduce((t, l) => t + l.ajustesManuais, 0) },
+      ],
+      colunas: [{ titulo: "Colaborador", largura: "19%" }, { titulo: "Setor", largura: "13%" }, { titulo: "Jornada" }, { titulo: "Dias", alinhar: "centro" },
+        { titulo: "Atrasos", alinhar: "centro" }, { titulo: "Chegou antes", alinhar: "centro" }, { titulo: "Saiu antes", alinhar: "centro" }, { titulo: "Saiu depois", alinhar: "centro" },
+        { titulo: "Interv. longo", alinhar: "centro" }, { titulo: "Batidas faltando" }, { titulo: "Ajustes manuais", alinhar: "centro" }, { titulo: "Outro turno", alinhar: "centro" }],
+      linhas: lista.map((l) => [bonito(l.nome) + (l.vinculo === "estagio" ? " (estágio)" : ""), l.setor ?? "", jornadaTxt(l), l.dias || "",
+        vezMin(l.atrasos, l.minAtraso), l.adiantados || "", vezMin(l.saidasAntes, l.minSaidaAntes), vezMin(l.saidasDepois, l.minSaidaDepois),
+        l.intervaloLongo || "", faltasTxt(l), l.ajustesManuais || "", l.foraJornada || ""]),
+      observacoes: ["Tolerância de 5 min por batida (CLT, art. 58). Entre parênteses, o tempo somado no período. * jornada estimada pelo histórico de batidas.",
+        "Considera só dias já encerrados. Ajustes manuais = batidas lançadas por solicitação aprovada no Zorya."],
+    });
+  }
+  function relatorioExcel() {
+    baixarExcel(`pontualidade_${inicio}_a_${fimReal}.xlsx`, [{ nome: "Pontualidade", linhas: lista.map((l) => ({
+      Colaborador: bonito(l.nome), Empresa: l.empresa ?? "", Setor: l.setor ?? "", Vínculo: l.vinculo ?? "",
+      Jornada: l.jornada ? `${l.jornada.entrada}–${l.jornada.saida}` : "", "Intervalo previsto": l.jornada?.intervalo ? fmtMin(l.jornada.intervalo) : "",
+      "Origem da jornada": l.jornada ? (l.jornada.fonte === "cadastro" ? "Cadastro" : "Estimada") : "Sem jornada",
       "Dias com ponto": l.dias, Atrasos: l.atrasos, "Minutos de atraso": l.minAtraso, "Chegou antes": l.adiantados,
       "Saiu antes": l.saidasAntes, "Minutos saindo antes": l.minSaidaAntes, "Saiu depois": l.saidasDepois, "Minutos saindo depois": l.minSaidaDepois,
-      "Intervalo longo": l.intervaloLongo, "Dias sem entrada": l.semEntrada, "Dias sem intervalo": l.semIntervalo, "Dias sem saída": l.semSaida, "Ajustes manuais": l.ajustesManuais, "Dias fora da jornada": l.foraJornada,
-    }));
-    const ws = XLSX.utils.json_to_sheet(dados);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Pontualidade");
-    XLSX.writeFile(wb, `pontualidade_${inicio}_a_${q.data?.fim ?? fim}.xlsx`);
+      "Intervalo longo": l.intervaloLongo, "Dias sem entrada": l.semEntrada, "Dias sem intervalo": l.semIntervalo, "Dias sem saída": l.semSaida,
+      "Ajustes manuais": l.ajustesManuais, "Dias fora da jornada": l.foraJornada,
+      "Horas trabalhadas": l.minTrabalhado ? fmtMin(l.minTrabalhado) : "", "Horas previstas": l.minPrevisto ? fmtMin(l.minPrevisto) : "",
+    })) }]);
   }
 
   return (
@@ -150,7 +179,7 @@ export function ZoryaJornadas() {
             <Input placeholder="Nome do colaborador..." value={busca} onChange={(e) => setBusca(e.target.value)} className="pl-9" />
           </div>
         </Campo>
-        <Button variant="outline" className="gap-1.5" onClick={exportar} disabled={!lista.length}><Download className="w-4 h-4" />Excel</Button>
+        <BotaoRelatorio disabled={!lista.length} onPdf={relatorioPdf} onExcel={relatorioExcel} />
       </BarraFiltros>
 
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
@@ -265,10 +294,42 @@ export function ZoryaJornadas() {
 
 function DetalheDias({ linha, inicio, fim, onClose }: { linha: Linha; inicio: string; fim: string; onClose: () => void }) {
   const q = trpc.jornada.dias.useQuery({ colaboradorId: linha.id, inicio, fim: fim < inicio ? inicio : fim });
+  type Dia = NonNullable<typeof q.data>["dias"][number];
+  const batidasTxt = (d: Dia) => d.horas.map((h) => ((d as { manuais?: string[] }).manuais?.includes(h) ? `${h}✎` : h)).join("  ");
+  const nomeArq = bonito(linha.nome).split(" ").slice(0, 2).join("_");
+  function espelhoPdf() {
+    const dias = q.data?.dias ?? [];
+    const soma = dias.reduce((t, d) => t + (d.avaliacao?.trabalhado ?? 0), 0);
+    return abrirRelatorioPDF({
+      titulo: `Espelho de ponto — ${bonito(linha.nome)}`,
+      subtitulo: `${[linha.setor, linha.empresa].filter(Boolean).join(" · ")} · ${dataBR(inicio)} a ${dataBR(fim)} · ${linha.jornada ? `jornada ${linha.jornada.entrada}–${linha.jornada.saida}${linha.jornada.intervalo ? `, intervalo ${fmtMin(linha.jornada.intervalo)}` : ""}${linha.jornada.fonte === "estimada" ? " (estimada)" : ""}` : "sem jornada definida"}`,
+      resumo: [{ rotulo: "Dias com ponto", valor: dias.length }, { rotulo: "Horas trabalhadas", valor: fmtMin(soma) || "0" },
+        { rotulo: "Atrasos", valor: linha.atrasos }, { rotulo: "Tempo de atraso", valor: fmtMin(linha.minAtraso) || "0" },
+        { rotulo: "Saídas antes", valor: linha.saidasAntes }, { rotulo: "Batida faltando (dias)", valor: linha.incompletos }, { rotulo: "Ajustes manuais", valor: linha.ajustesManuais }],
+      colunas: [{ titulo: "Data" }, { titulo: "Dia" }, { titulo: "Batidas", largura: "26%" }, { titulo: "Entrada" }, { titulo: "Intervalo" }, { titulo: "Saída" },
+        { titulo: "Batida faltando" }, { titulo: "Trabalhado", alinhar: "centro" }],
+      linhas: dias.map((d) => { const t = textoPontualidade(d.avaliacao); return [dataBR(d.data), diaSemana(d.data), batidasTxt(d), t.entrada, t.intervalo, t.saida, t.faltas,
+        d.avaliacao?.trabalhado ? fmtMin(d.avaliacao.trabalhado) : ""]; }),
+      observacoes: ["✎ = batida lançada manualmente (solicitação aprovada no Zorya). Tolerância de 5 min por batida (CLT, art. 58).",
+        "", "Assinatura do colaborador: ____________________________________        Assinatura do RH: ____________________________________"],
+      paisagem: false,
+    });
+  }
+  function espelhoExcel() {
+    baixarExcel(`espelho_ponto_${nomeArq}_${inicio}_a_${fim}.xlsx`, [{ nome: "Espelho de ponto", linhas: (q.data?.dias ?? []).map((d) => {
+      const t = textoPontualidade(d.avaliacao);
+      return { Colaborador: bonito(linha.nome), Data: dataBR(d.data), Dia: diaSemana(d.data), Batidas: batidasTxt(d), Entrada: t.entrada, Intervalo: t.intervalo,
+        Saída: t.saida, "Batida faltando": t.faltas, Trabalhado: d.avaliacao?.trabalhado ? fmtMin(d.avaliacao.trabalhado) : "",
+        "Ajustes manuais": ((d as { manuais?: string[] }).manuais ?? []).join(" ") };
+    }) }]);
+  }
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-2xl">
-        <DialogHeader><DialogTitle>{bonito(linha.nome)}</DialogTitle></DialogHeader>
+        <DialogHeader className="flex-row items-center justify-between gap-3 space-y-0 pr-8">
+          <DialogTitle>{bonito(linha.nome)}</DialogTitle>
+          <BotaoRelatorio tamanho="sm" rotulo="Espelho de ponto" disabled={!q.data?.dias.length} onPdf={espelhoPdf} onExcel={espelhoExcel} />
+        </DialogHeader>
         <p className="text-sm text-muted-foreground -mt-2">
           {linha.jornada ? <>Jornada <strong className="font-mono text-foreground">{linha.jornada.entrada}–{linha.jornada.saida}</strong>{linha.jornada.intervalo ? ` · intervalo ${fmtMin(linha.jornada.intervalo)}` : ""}{linha.jornada.fonte === "estimada" ? " (estimada)" : ""}</> : "Sem jornada definida"}
           {" · "}{dataBR(inicio)} a {dataBR(fim)}
