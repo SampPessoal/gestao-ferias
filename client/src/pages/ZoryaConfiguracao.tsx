@@ -155,7 +155,7 @@ function ZoryaSincronizacao() {
         <div className="w-9 h-9 rounded-lg flex items-center justify-center bg-emerald-100 dark:bg-emerald-950"><RefreshCw className="w-4 h-4 text-emerald-600" /></div>
         <div className="flex-1">
           <p className="text-sm font-semibold">Sincronização automática</p>
-          <p className="text-xs text-muted-foreground">A cada 30 minutos o sistema copia as marcações de ontem e de hoje; uma vez por dia refaz os últimos 7 dias. A cópia alimenta as Pendências e é usada se o Zorya ficar fora do ar.</p>
+          <p className="text-xs text-muted-foreground">A cada 30 minutos o sistema copia as marcações dos últimos 3 dias; uma vez por dia refaz os últimos 40 dias (pega as solicitações de ajuste aprovadas depois). A cópia alimenta as Pendências e é usada se o Zorya ficar fora do ar.</p>
         </div>
         {st && (st.tabela
           ? <span className={`text-xs font-semibold px-2 py-1 rounded-full ${u && !u.ok ? "bg-red-100 text-red-700" : "bg-emerald-100 text-emerald-700"}`}>{u && !u.ok ? "Com erro" : "Ativa"}</span>
