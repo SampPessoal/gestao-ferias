@@ -25,7 +25,7 @@ const bonito = (n: string) => n.trim().toLowerCase().replace(/(^|\s)\S/g, (l) =>
 type Linha = {
   id: number; nome: string; empresa: string | null; setor: string | null; vinculo: string | null; jornada: Jornada | null;
   dias: number; foraJornada: number; atrasos: number; minAtraso: number; adiantados: number; saidasAntes: number; minSaidaAntes: number;
-  saidasDepois: number; minSaidaDepois: number; incompletos: number; semEntrada: number; semIntervalo: number; semSaida: number; intervaloLongo: number; minTrabalhado: number; minPrevisto: number;
+  saidasDepois: number; minSaidaDepois: number; incompletos: number; ajustesManuais: number; semEntrada: number; semIntervalo: number; semSaida: number; intervaloLongo: number; minTrabalhado: number; minPrevisto: number;
 };
 
 function Num({ v, sub, cor }: { v: number; sub?: string; cor: string }) {
@@ -90,7 +90,7 @@ export function ZoryaJornadas() {
       Jornada: l.jornada ? `${l.jornada.entrada}–${l.jornada.saida}` : "", "Origem da jornada": l.jornada ? (l.jornada.fonte === "cadastro" ? "Cadastro" : "Estimada") : "Sem jornada",
       "Dias com ponto": l.dias, Atrasos: l.atrasos, "Minutos de atraso": l.minAtraso, "Chegou antes": l.adiantados,
       "Saiu antes": l.saidasAntes, "Minutos saindo antes": l.minSaidaAntes, "Saiu depois": l.saidasDepois, "Minutos saindo depois": l.minSaidaDepois,
-      "Intervalo longo": l.intervaloLongo, "Dias sem entrada": l.semEntrada, "Dias sem intervalo": l.semIntervalo, "Dias sem saída": l.semSaida, "Dias fora da jornada": l.foraJornada,
+      "Intervalo longo": l.intervaloLongo, "Dias sem entrada": l.semEntrada, "Dias sem intervalo": l.semIntervalo, "Dias sem saída": l.semSaida, "Ajustes manuais": l.ajustesManuais, "Dias fora da jornada": l.foraJornada,
     }));
     const ws = XLSX.utils.json_to_sheet(dados);
     const wb = XLSX.utils.book_new();
@@ -179,6 +179,7 @@ export function ZoryaJornadas() {
                   <th className="px-3 py-2.5" title="Dias sem a batida de entrada">Sem entrada</th>
                   <th className="px-3 py-2.5" title="Dias sem as batidas do intervalo (ou só uma delas)">Sem intervalo</th>
                   <th className="px-3 py-2.5" title="Dias sem a batida de saída">Sem saída</th>
+                  <th className="px-3 py-2.5" title="Batidas lançadas por solicitação de ajuste aprovada no Zorya">Ajustes manuais</th>
                   <th className="px-3 py-2.5" title="Dias em que bateu 3 h ou mais fora da jornada: provavelmente trabalha noutro turno — confira a jornada do cadastro">Fora da jornada</th>
                 </tr>
               </thead>
@@ -207,6 +208,7 @@ export function ZoryaJornadas() {
                     <td className="px-3 py-2 text-center tabular-nums"><Num v={l.semEntrada} cor="text-rose-700" /></td>
                     <td className="px-3 py-2 text-center tabular-nums"><Num v={l.semIntervalo} cor="text-rose-700" /></td>
                     <td className="px-3 py-2 text-center tabular-nums"><Num v={l.semSaida} cor="text-rose-700" /></td>
+                    <td className="px-3 py-2 text-center tabular-nums"><Num v={l.ajustesManuais} cor="text-amber-700" /></td>
                     <td className="px-3 py-2 text-center tabular-nums"><Num v={l.foraJornada} cor="text-zinc-700" /></td>
                   </tr>
                 ))}
@@ -261,7 +263,10 @@ function DetalheDias({ linha, inicio, fim, onClose }: { linha: Linha; inicio: st
             {q.data.dias.map((d) => (
               <div key={d.data} className="px-3 py-2 flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span className="w-24 text-sm font-medium">{dataBR(d.data).slice(0, 5)} <span className="text-xs text-muted-foreground uppercase">{diaSemana(d.data)}</span></span>
-                <span className="font-mono text-xs tabular-nums">{d.horas.join(" · ")}</span>
+                <span className="font-mono text-xs tabular-nums">
+                  {d.horas.map((h, i) => <span key={h}>{i > 0 && " · "}{(d as { manuais?: string[] }).manuais?.includes(h)
+                    ? <span className="text-amber-700 font-semibold" title="Lançamento manual (solicitação aprovada)">{h}✎</span> : h}</span>)}
+                </span>
                 <span className="flex flex-wrap gap-1 ml-auto"><SelosPontualidade a={d.avaliacao} /></span>
               </div>
             ))}
