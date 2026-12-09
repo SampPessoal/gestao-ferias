@@ -9,9 +9,9 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { AlertTriangle, Clock, Coffee, ExternalLink, LogIn, LogOut, MapPin, PenLine, RefreshCw, Search, UserCheck, UserMinus, UserX } from "lucide-react";
+import { AlertTriangle, Clock, Coffee, ExternalLink, LogIn, LogOut, MapPin, PenLine, RefreshCw, Search, UserCheck, UserMinus, UserX, CircleSlash } from "lucide-react";
 
-type Situacao = "trabalhando" | "intervalo" | "saiu" | "nao_bateu" | "ausente";
+type Situacao = "trabalhando" | "intervalo" | "saiu" | "nao_bateu" | "ausente" | "nao_bate_ponto";
 type Batida = { hora: string; tipo: string; origem: number; dentrodoraio: boolean | null; status: boolean; latitude: string | null; longitude: string | null; protocolo: string; datahora: string };
 type Pessoa = { chave: string; colaboradorId: number | null; nome: string; empresa: string | null; setor: string | null; noRH: boolean;
   empregador: string | null; batidas: Batida[]; situacao: Situacao; ausencia: string | null; ultima: string | null; alertas: number };
@@ -26,6 +26,7 @@ const SITUACOES: { k: Situacao | "bateram"; rotulo: string; icone: typeof LogIn;
   { k: "saiu", rotulo: "Já saíram", icone: LogOut, cor: "text-slate-700", fundo: "bg-slate-50 border-slate-200" },
   { k: "nao_bateu", rotulo: "Ainda não bateram", icone: UserX, cor: "text-red-700", fundo: "bg-red-50 border-red-200" },
   { k: "ausente", rotulo: "Férias / atestado / folga", icone: UserMinus, cor: "text-violet-700", fundo: "bg-violet-50 border-violet-200" },
+  { k: "nao_bate_ponto", rotulo: "Não batem ponto", icone: CircleSlash, cor: "text-zinc-600", fundo: "bg-zinc-50 border-zinc-200" },
 ];
 
 function SeloSituacao({ p }: { p: Pessoa }) {
@@ -35,6 +36,7 @@ function SeloSituacao({ p }: { p: Pessoa }) {
     saiu: ["Saiu", "bg-slate-100 text-slate-700"],
     nao_bateu: ["Não bateu", "bg-red-100 text-red-700"],
     ausente: [p.ausencia ?? "Ausente", "bg-violet-100 text-violet-800"],
+    nao_bate_ponto: ["Não bate ponto", "bg-zinc-100 text-zinc-600"],
   };
   const [t, c] = m[p.situacao];
   return <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap ${c}`}>{t}</span>;
@@ -69,12 +71,12 @@ export function ZoryaHoje() {
     && (setor === "todos" || p.setor === setor)
     && (!busca.trim() || contemTexto(p.nome, busca))), [q.data, foraDoRH, empresa, setor, busca]);
   const contagem = useMemo(() => {
-    const c: Record<string, number> = { bateram: 0, trabalhando: 0, intervalo: 0, saiu: 0, nao_bateu: 0, ausente: 0 };
+    const c: Record<string, number> = { bateram: 0, trabalhando: 0, intervalo: 0, saiu: 0, nao_bateu: 0, ausente: 0, nao_bate_ponto: 0 };
     for (const p of base) { c[p.situacao]++; if (p.batidas.length) c.bateram++; }
     return c;
   }, [base]);
   const lista = useMemo(() => {
-    const l = base.filter((p) => filtro === "todos" || (filtro === "bateram" ? p.batidas.length > 0 : p.situacao === filtro));
+    const l = base.filter((p) => filtro === "todos" ? p.situacao !== "nao_bate_ponto" : filtro === "bateram" ? p.batidas.length > 0 : p.situacao === filtro);
     // quem bateu por último primeiro; depois quem não bateu, por nome
     return l.sort((a, b) => (b.ultima ?? "").localeCompare(a.ultima ?? "") || a.nome.localeCompare(b.nome, "pt-BR"));
   }, [base, filtro]);
@@ -117,7 +119,7 @@ export function ZoryaHoje() {
       {q.error && <p className="text-sm rounded-lg border border-red-200 bg-red-50 text-red-700 px-3 py-2">{q.error.message}</p>}
 
       {/* Quadros (clicáveis = filtro) */}
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3">
         {SITUACOES.map((s) => {
           const ativo = filtro === s.k;
           return (
@@ -197,7 +199,7 @@ export function ZoryaHoje() {
         <span className="inline-flex items-center gap-1"><MapPin className="w-3 h-3 text-red-600" />Fora do raio</span>
         <span className="inline-flex items-center gap-1"><PenLine className="w-3 h-3 text-amber-600" />Lançamento manual</span>
         <span><span className="line-through">08:00</span> desconsiderada</span>
-        <span>"Ainda não bateram" não inclui quem está de férias, atestado, folga ou abono. Clique numa batida para ver os detalhes.</span>
+        <span>"Ainda não bateram" não inclui quem está de férias, atestado, folga ou abono{q.data?.criterioBatePonto ? `, nem quem não bate ponto (sem nenhuma batida no Zorya nos últimos ${q.data.criterioBatePonto} dias)` : ""}. Clique numa batida para ver os detalhes.</span>
       </p>
 
       <Dialog open={!!detalhe} onOpenChange={(o) => !o && setDetalhe(null)}>
