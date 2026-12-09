@@ -26,16 +26,19 @@ async function ativos(): Promise<Ativo[]> {
 }
 
 /** Batidas válidas guardadas, por colaborador e dia: Map<id, Map<data, horas[]>>. */
+/** Batidas lançadas manualmente (solicitação de ajuste aprovada no Zorya): "id|data|hora". */
+const _manuais = new Set<string>();
 async function batidasGuardadas(inicio: string, fim: string, ids?: number[]): Promise<Map<number, Map<string, string[]>>> {
   const mapa = new Map<number, Map<string, string[]>>();
   const db = (await getDb())!;
   const [t] = (await db.execute(sql`SELECT to_regclass('public."zoryaMarcacao"') IS NOT NULL AS existe`)) as unknown as { existe: boolean }[];
   if (!t?.existe) return mapa;
   const filtro = ids?.length ? sql` AND "colaboradorId" IN (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})` : sql``;
-  const linhas = (await db.execute(sql`SELECT "colaboradorId" AS id, to_char("data", 'YYYY-MM-DD') AS data, "hora"
+  const linhas = (await db.execute(sql`SELECT "colaboradorId" AS id, to_char("data", 'YYYY-MM-DD') AS data, "hora", "origem"
     FROM "zoryaMarcacao" WHERE "colaboradorId" IS NOT NULL AND "status" = true AND "data" BETWEEN ${inicio}::date AND ${fim}::date${filtro}
-    ORDER BY "hora"`)) as unknown as { id: number; data: string; hora: string }[];
+    ORDER BY "hora"`)) as unknown as { id: number; data: string; hora: string; origem: number | null }[];
   for (const l of linhas) {
+    if (Number(l.origem) === 4) _manuais.add(`${l.id}|${l.data}|${l.hora}`);
     const p = mapa.get(Number(l.id)) ?? new Map<string, string[]>();
     const d = p.get(l.data) ?? [];
     if (!d.includes(l.hora)) d.push(l.hora);
@@ -75,10 +78,11 @@ export const jornadaRouter = router({
     const linhas = Array.from(info.values()).map((a) => {
       const j = mapa.get(a.id) ?? null;
       const dias = hist.get(a.id) as Map<string, string[]> | undefined;
-      const r = { dias: 0, foraJornada: 0, atrasos: 0, minAtraso: 0, adiantados: 0, saidasAntes: 0, minSaidaAntes: 0, saidasDepois: 0, minSaidaDepois: 0, incompletos: 0, semEntrada: 0, semIntervalo: 0, semSaida: 0, intervaloLongo: 0, minTrabalhado: 0, minPrevisto: 0 };
+      const r = { dias: 0, foraJornada: 0, atrasos: 0, minAtraso: 0, adiantados: 0, saidasAntes: 0, minSaidaAntes: 0, saidasDepois: 0, minSaidaDepois: 0, incompletos: 0, ajustesManuais: 0, semEntrada: 0, semIntervalo: 0, semSaida: 0, intervaloLongo: 0, minTrabalhado: 0, minPrevisto: 0 };
       if (dias && j) {
-        for (const horas of Array.from(dias.values())) {
+        for (const [data, horas] of Array.from(dias.entries())) {
           r.dias++;
+          r.ajustesManuais += horas.filter((h) => _manuais.has(`${a.id}|${data}|${h}`)).length;
           const av = avaliarDia(j, horas, { passado: true });
           if (av.faltas.length) r.incompletos++;
           if (av.faltas.includes("entrada")) r.semEntrada++;
@@ -107,7 +111,7 @@ export const jornadaRouter = router({
     const hoje = hojeBahia();
     const dias = Array.from(hist.entries()).sort((a, b) => b[0].localeCompare(a[0])).map(([data, horas]) => {
       const agoraMin = paraMin(new Date().toLocaleTimeString("pt-BR", { timeZone: "America/Bahia", hour: "2-digit", minute: "2-digit", hour12: false })) ?? 0;
-      return { data, horas: [...horas].sort(), avaliacao: j ? avaliarDia(j, horas, { passado: data < hoje, agoraMin }) : (null as Avaliacao | null) };
+      return { data, horas: [...horas].sort(), manuais: horas.filter((h) => _manuais.has(`${input.colaboradorId}|${data}|${h}`)), avaliacao: j ? avaliarDia(j, horas, { passado: data < hoje, agoraMin }) : (null as Avaliacao | null) };
     });
     return { jornada: j, tolerancia: TOLERANCIA_MIN, dias };
   }),

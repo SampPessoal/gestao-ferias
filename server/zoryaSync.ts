@@ -1,6 +1,6 @@
 // Sincronização automática das marcações de ponto do Zorya.
-// A cada 30 minutos busca ontem e hoje; uma vez por dia (a partir das 5h de Salvador) refaz os últimos 7 dias,
-// para pegar marcações offline e ajustes feitos depois no Zorya. Guarda tudo em "zoryaMarcacao"
+// A cada 30 minutos busca os últimos 3 dias; uma vez por dia (a partir das 5h de Salvador) refaz os últimos 40 dias,
+// para pegar marcações offline e solicitações de ajuste aprovadas depois no Zorya (entram como lançamento manual). Guarda tudo em "zoryaMarcacao"
 // (migração 20261205_zorya_marcacao.sql). Sem a tabela ou sem configuração, a rotina só espera.
 // Desligar: variável ZORYA_SYNC=off.
 import { sql } from "drizzle-orm";
@@ -192,6 +192,9 @@ export async function carregarSecaoPonto(hoje: string): Promise<SecaoPendencia |
 let _agendado: ReturnType<typeof setInterval> | null = null;
 let _semanaFeitaEm = "";
 let _avisado = "";
+/** Quantos dias para trás a revisão diária refaz (pega ajustes manuais aprovados depois). */
+export const REVISAO_DIARIA_DIAS = 40;
+
 export function agendarSincronizacaoZorya() {
   if (_agendado || (process.env.ZORYA_SYNC ?? "").trim().toLowerCase() === "off") return;
   const rodar = async () => {
@@ -208,7 +211,8 @@ export function agendarSincronizacaoZorya() {
       const hoje = hojeBahia(agora);
       const hora = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "America/Bahia", hour: "2-digit", hour12: false }).format(agora));
       const semanal = _semanaFeitaEm !== hoje && hora >= 5;
-      const inicio = somarDias(hoje, semanal ? -7 : -1);
+      // 40 dias cobre o fechamento do mês anterior; solicitações aprovadas com atraso também entram
+      const inicio = somarDias(hoje, semanal ? -REVISAO_DIARIA_DIAS : -2);
       const r = await sincronizarZorya(inicio, hoje, "automatica");
       if (semanal) _semanaFeitaEm = hoje;
       console.log(`[zorya] sincronizado ${inicio} a ${hoje}: ${r.marcacoes} marcações de ${r.colaboradores} colaboradores.`);
