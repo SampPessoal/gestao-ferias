@@ -111,3 +111,21 @@ describe("Zorya — ponto de hoje", () => {
     expect(classificarDia(["08:00", "12:00", "13:00", "17:00"])).toEqual({ tipos: ["Entrada", "Saída p/ intervalo", "Volta do intervalo", "Saída"], situacao: "saiu" });
   });
 });
+
+describe("Zorya — nomes com grafia diferente", () => {
+  it("liga mesmo com partículas, apóstrofo e uma letra trocada", async () => {
+    const { acharPorNome } = await import("../shared/zorya");
+    const cad = [
+      { id: 1, nome: "GABRIEL AGUADE DO COUTO" }, { id: 2, nome: "ROSANA MARIA SANTOS SANTANA" },
+      { id: 3, nome: "SHEILA MACEDO SILVA" }, { id: 4, nome: "STHEFANY THAIANY SANTOS NOVAES" },
+      { id: 5, nome: "ANA LIMA" }, { id: 6, nome: "ANA LIMO" },
+    ];
+    expect(acharPorNome("GABRIEL AGUADE DE COUTO", cad)?.id).toBe(1);
+    expect(acharPorNome("ROSANA MARIA SANTOS SANT’ANA", cad)?.id).toBe(2);
+    expect(acharPorNome("SHEILA MACEDO DA SILVA", cad)?.id).toBe(3);
+    expect(acharPorNome("STHEFANY THAIANY SANTOS NOVAIS", cad)?.id).toBe(4);
+    expect(acharPorNome("ANA LIMA", cad)?.id).toBe(5);       // igual tem prioridade
+    expect(acharPorNome("ANA LIME", cad)).toBeNull();         // dois parecidos: não arrisca
+    expect(acharPorNome("JOSE SANTOS", cad)).toBeNull();
+  });
+});
