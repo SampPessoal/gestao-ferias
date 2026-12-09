@@ -42,7 +42,49 @@ export function separarDataHora(datahora: string): { data: string; hora: string 
 
 /** Nome para comparar com o cadastro: sem acentos, maiúsculo, espaços simples. */
 export function normalizarNome(nome: string | null | undefined): string {
-  return String(nome ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z ]/g, " ").replace(/\s+/g, " ").trim();
+  return String(nome ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/['’`´]/g, "")
+    .toUpperCase().replace(/[^A-Z ]/g, " ").replace(/\s+/g, " ").trim();
+}
+
+/** Nome sem as partículas (de, da, do, dos, das, e): "SHEILA MACEDO DA SILVA" → "SHEILA MACEDO SILVA". */
+export const nomeSemParticulas = (nome: string | null | undefined) =>
+  normalizarNome(nome).split(" ").filter((p) => !["DE", "DA", "DO", "DOS", "DAS", "E"].includes(p)).join(" ");
+
+/** Distância de edição (quantas letras trocar/incluir/tirar), para nomes com grafia um pouco diferente. */
+export function distancia(a: string, b: string): number {
+  if (a === b) return 0;
+  const m = a.length, n = b.length;
+  let ant = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    const cur = [i];
+    for (let j = 1; j <= n; j++) cur[j] = Math.min(ant[j] + 1, cur[j - 1] + 1, ant[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    ant = cur;
+  }
+  return ant[n];
+}
+
+/**
+ * Acha o cadastro de um nome do Zorya, sempre pelo nome:
+ * 1) igual (sem acentos/maiúsculas); 2) igual sem as partículas (de/da/do…);
+ * 3) grafia parecida: mesmo primeiro e último nome e no máximo 2 letras de diferença — só se houver UM candidato.
+ */
+export function acharPorNome<T extends { nome: string }>(nomeZorya: string, cadastro: T[]): T | null {
+  const k = normalizarNome(nomeZorya);
+  if (!k) return null;
+  const iguais = cadastro.filter((c) => normalizarNome(c.nome) === k);
+  if (iguais.length) return iguais[0];
+  const sp = nomeSemParticulas(nomeZorya);
+  const semPart = cadastro.filter((c) => nomeSemParticulas(c.nome) === sp);
+  if (semPart.length === 1) return semPart[0];
+  const partes = sp.split(" ");
+  const parecidos = cadastro.filter((c) => {
+    const o = nomeSemParticulas(c.nome);
+    const op = o.split(" ");
+    if (op[0] !== partes[0]) return false;
+    const ultimoOk = op[op.length - 1] === partes[partes.length - 1] || distancia(op[op.length - 1], partes[partes.length - 1]) <= 1;
+    return ultimoOk && distancia(o, sp) <= 2;
+  });
+  return parecidos.length === 1 ? parecidos[0] : null;
 }
 
 export const dataBR = (iso: string) => (/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : iso);
