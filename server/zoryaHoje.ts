@@ -10,10 +10,10 @@ import { getDb } from "./db";
 import { buscarRegistros, configZorya, ligarColaboradores, type ZoryaColaborador } from "./zorya";
 import { hojeBahia, somarDias } from "./juliaDia";
 import { normalizarNome, separarDataHora } from "../shared/zorya";
-import { avaliarDia, type Avaliacao, type Jornada } from "../shared/jornada";
+import { avaliarDia, paraMin, TOLERANCIA_MIN, type Avaliacao, type Jornada } from "../shared/jornada";
 import { jornadasDosAtivos } from "./jornada";
 
-export type Situacao = "trabalhando" | "intervalo" | "saiu" | "nao_bateu" | "ausente" | "nao_bate_ponto";
+export type Situacao = "trabalhando" | "intervalo" | "saiu" | "nao_bateu" | "ausente" | "nao_bate_ponto" | "entra_depois";
 export type Batida = { hora: string; tipo: string; origem: number; dentrodoraio: boolean | null; status: boolean; latitude: string | null; longitude: string | null; protocolo: string; datahora: string };
 
 /** Nomeia as batidas válidas do dia e diz a situação da pessoa agora. */
@@ -167,6 +167,11 @@ export const zoryaHojeRouter = router({
       p.jornada = j;
       const horas = p.batidas.filter((b) => b.status).map((b) => b.hora);
       p.avaliacao = j && horas.length ? avaliarDia(j, horas, p.situacao === "saiu") : null;
+      // Ainda não chegou a hora de entrar (ex.: estagiário da tarde): não conta como "não bateu"
+      if (p.situacao === "nao_bateu" && j && dia === hojeBahia()) {
+        const agora = paraMin(new Date().toLocaleTimeString("pt-BR", { timeZone: "America/Bahia", hour: "2-digit", minute: "2-digit", hour12: false })) ?? 0;
+        if (agora <= (paraMin(j.entrada) ?? 0) + TOLERANCIA_MIN) p.situacao = "entra_depois";
+      }
     }
     const lista = Array.from(pessoas.values()).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
     return { dia, fonte, aviso, atualizadoEm: new Date().toISOString(), pessoas: lista, criterioBatePonto: batem ? JANELA_BATE_PONTO : null };

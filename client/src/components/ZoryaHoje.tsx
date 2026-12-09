@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AlertTriangle, Clock, Coffee, ExternalLink, LogIn, LogOut, MapPin, PenLine, RefreshCw, Search, UserCheck, UserMinus, UserX, CircleSlash } from "lucide-react";
 
-type Situacao = "trabalhando" | "intervalo" | "saiu" | "nao_bateu" | "ausente" | "nao_bate_ponto";
+type Situacao = "trabalhando" | "intervalo" | "saiu" | "nao_bateu" | "ausente" | "nao_bate_ponto" | "entra_depois";
 type Batida = { hora: string; tipo: string; origem: number; dentrodoraio: boolean | null; status: boolean; latitude: string | null; longitude: string | null; protocolo: string; datahora: string };
 type Pessoa = { chave: string; colaboradorId: number | null; nome: string; empresa: string | null; setor: string | null; noRH: boolean;
   empregador: string | null; batidas: Batida[]; situacao: Situacao; ausencia: string | null; ultima: string | null; alertas: number;
@@ -40,6 +40,7 @@ function SeloSituacao({ p }: { p: Pessoa }) {
     nao_bateu: ["Não bateu", "bg-red-100 text-red-700"],
     ausente: [p.ausencia ?? "Ausente", "bg-violet-100 text-violet-800"],
     nao_bate_ponto: ["Não bate ponto", "bg-zinc-100 text-zinc-600"],
+    entra_depois: [p.jornada ? `Entra às ${p.jornada.entrada}` : "Entra mais tarde", "bg-sky-50 text-sky-700"],
   };
   const [t, c] = m[p.situacao];
   return <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap ${c}`}>{t}</span>;
@@ -49,7 +50,8 @@ function SeloSituacao({ p }: { p: Pessoa }) {
 export function SelosPontualidade({ a }: { a?: Avaliacao | null }) {
   if (!a) return null;
   const selos: [string, string][] = [];
-  if (a.entrada) selos.push(a.entrada.status === "atrasado" ? [`Atrasou ${fmtMin(a.entrada.min)}`, "bg-red-100 text-red-700"]
+  if (a.entrada?.status === "fora_jornada") selos.push([`Fora da jornada (bateu ${a.entrada.hora})`, "bg-zinc-200 text-zinc-700"]);
+  else if (a.entrada) selos.push(a.entrada.status === "atrasado" ? [`Atrasou ${fmtMin(a.entrada.min)}`, "bg-red-100 text-red-700"]
     : a.entrada.status === "adiantado" ? [`Chegou ${fmtMin(a.entrada.min)} antes`, "bg-sky-100 text-sky-800"] : ["Chegou no horário", "bg-emerald-100 text-emerald-800"]);
   if (a.intervalo && a.intervalo.excedeu > 0) selos.push([`Intervalo +${fmtMin(a.intervalo.excedeu)}`, "bg-amber-100 text-amber-800"]);
   if (a.saida) selos.push(a.saida.status === "antes" ? [`Saiu ${fmtMin(a.saida.min)} antes`, "bg-orange-100 text-orange-800"]
@@ -86,7 +88,7 @@ export function ZoryaHoje() {
     && (setor === "todos" || p.setor === setor)
     && (!busca.trim() || contemTexto(p.nome, busca))), [q.data, foraDoRH, empresa, setor, busca]);
   const contagem = useMemo(() => {
-    const c: Record<string, number> = { bateram: 0, atrasados: 0, trabalhando: 0, intervalo: 0, saiu: 0, nao_bateu: 0, ausente: 0, nao_bate_ponto: 0 };
+    const c: Record<string, number> = { bateram: 0, atrasados: 0, trabalhando: 0, intervalo: 0, saiu: 0, nao_bateu: 0, ausente: 0, nao_bate_ponto: 0, entra_depois: 0 };
     for (const p of base) { c[p.situacao]++; if (p.batidas.length) c.bateram++; if (p.avaliacao?.entrada?.status === "atrasado") c.atrasados++; }
     return c;
   }, [base]);
@@ -144,6 +146,7 @@ export function ZoryaHoje() {
               className={`rounded-xl border p-3 text-left transition ${s.fundo} ${ativo ? "ring-2 ring-blue-500" : "hover:shadow-sm"}`}>
               <div className={`flex items-center gap-1.5 text-xs font-semibold ${s.cor}`}><s.icone className="w-3.5 h-3.5" />{s.rotulo}</div>
               <p className={`text-2xl font-bold mt-1 ${s.cor}`}>{q.isLoading ? "…" : contagem[s.k]}</p>
+              {s.k === "nao_bateu" && contagem.entra_depois > 0 && <p className="text-[10px] text-muted-foreground">+{contagem.entra_depois} entram mais tarde</p>}
             </button>
           );
         })}

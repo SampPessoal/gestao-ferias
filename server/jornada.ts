@@ -75,7 +75,7 @@ export const jornadaRouter = router({
     const linhas = Array.from(info.values()).map((a) => {
       const j = mapa.get(a.id) ?? null;
       const dias = hist.get(a.id) as Map<string, string[]> | undefined;
-      const r = { dias: 0, atrasos: 0, minAtraso: 0, adiantados: 0, saidasAntes: 0, minSaidaAntes: 0, saidasDepois: 0, minSaidaDepois: 0, incompletos: 0, intervaloLongo: 0, minTrabalhado: 0, minPrevisto: 0 };
+      const r = { dias: 0, foraJornada: 0, atrasos: 0, minAtraso: 0, adiantados: 0, saidasAntes: 0, minSaidaAntes: 0, saidasDepois: 0, minSaidaDepois: 0, incompletos: 0, intervaloLongo: 0, minTrabalhado: 0, minPrevisto: 0 };
       if (dias && j) {
         for (const horas of Array.from(dias.values())) {
           r.dias++;
@@ -84,6 +84,7 @@ export const jornadaRouter = router({
           const av = avaliarDia(j, horas, fechado);
           if (av.entrada?.status === "atrasado") { r.atrasos++; r.minAtraso += av.entrada.min; }
           if (av.entrada?.status === "adiantado") r.adiantados++;
+          if (av.entrada?.status === "fora_jornada") r.foraJornada++;
           if (av.saida?.status === "antes") { r.saidasAntes++; r.minSaidaAntes += av.saida.min; }
           if (av.saida?.status === "depois") { r.saidasDepois++; r.minSaidaDepois += av.saida.min; }
           if (av.intervalo && av.intervalo.excedeu > 0) r.intervaloLongo++;

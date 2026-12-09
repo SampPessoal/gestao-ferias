@@ -2,6 +2,8 @@
 // Tolerância: art. 58, §1º da CLT — variações de até 5 minutos por marcação não contam como atraso nem como extra.
 
 export const TOLERANCIA_MIN = 5;
+/** Diferença acima disso (3 h) não é atraso: a pessoa trabalhou noutro turno — a jornada do cadastro deve estar errada. */
+export const LIMITE_FORA_JORNADA_MIN = 180;
 
 export type Jornada = { entrada: string; saida: string; intervalo: number | null; fonte: "cadastro" | "estimada" };
 
@@ -45,7 +47,7 @@ export function estimarJornada(dias: { horas: string[] }[]): Jornada | null {
   return { entrada: paraHora(e), saida: paraHora(s), intervalo: comIntervalo.length >= 3 ? arred(mediana(comIntervalo), 15) : null, fonte: "estimada" };
 }
 
-export type StatusEntrada = "adiantado" | "no_horario" | "atrasado";
+export type StatusEntrada = "adiantado" | "no_horario" | "atrasado" | "fora_jornada";
 export type StatusSaida = "antes" | "no_horario" | "depois";
 export type Avaliacao = {
   entrada: { status: StatusEntrada; min: number; hora: string } | null;
@@ -62,16 +64,18 @@ export function avaliarDia(j: Jornada, horas: string[], fechado: boolean): Avali
   let entrada: Avaliacao["entrada"] = null, saida: Avaliacao["saida"] = null, intervalo: Avaliacao["intervalo"] = null, trabalhado: number | null = null;
   if (hs.length) {
     const d = hs[0] - je;
-    entrada = { min: Math.abs(d), hora: paraHora(hs[0]), status: d > TOLERANCIA_MIN ? "atrasado" : d < -TOLERANCIA_MIN ? "adiantado" : "no_horario" };
+    entrada = { min: Math.abs(d), hora: paraHora(hs[0]),
+      status: Math.abs(d) > LIMITE_FORA_JORNADA_MIN ? "fora_jornada" : d > TOLERANCIA_MIN ? "atrasado" : d < -TOLERANCIA_MIN ? "adiantado" : "no_horario" };
   }
-  if (fechado && hs.length >= 2 && hs.length % 2 === 0) {
+  const outroTurno = entrada?.status === "fora_jornada";
+  if (fechado && !outroTurno && hs.length >= 2 && hs.length % 2 === 0) {
     const ult = hs[hs.length - 1];
     const d = ult - js;
     saida = { min: Math.abs(d), hora: paraHora(ult), status: d < -TOLERANCIA_MIN ? "antes" : d > TOLERANCIA_MIN ? "depois" : "no_horario" };
     trabalhado = 0;
     for (let i = 0; i < hs.length; i += 2) trabalhado += hs[i + 1] - hs[i];
   }
-  if (hs.length >= 3) {
+  if (!outroTurno && hs.length >= 3) {
     const m = hs[2] - hs[1];
     intervalo = { min: m, previsto: j.intervalo, excedeu: j.intervalo != null ? Math.max(0, m - j.intervalo - TOLERANCIA_MIN) : 0 };
   }

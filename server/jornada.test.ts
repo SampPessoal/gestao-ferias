@@ -24,6 +24,11 @@ describe("Jornada e pontualidade", () => {
     expect(avaliarDia(j, ["08:30", "12:00", "13:20", "18:10"], true).intervalo?.excedeu).toBe(15);
     expect(avaliarDia(j, ["08:30", "12:00"], false).saida).toBeNull(); // dia ainda aberto
   });
+  it("3 h ou mais de diferença é outro turno, não atraso", () => {
+    const a = avaliarDia(j, ["19:00", "23:00"], true);
+    expect(a.entrada?.status).toBe("fora_jornada");
+    expect(a.saida).toBeNull();
+  });
   it("estagiário da tarde", () => {
     const est = jornadaDoCadastro("13:30", "17:30", null)!;
     expect(avaliarDia(est, ["13:28", "17:31"], true)).toMatchObject({ entrada: { status: "no_horario" }, saida: { status: "no_horario" } });
