@@ -26,7 +26,10 @@ describe("Zorya — exibição das marcações", () => {
     expect(separarDataHora("2024-01-15 08:01:23")).toEqual({ data: "2024-01-15", hora: "08:01" });
     expect(separarDataHora("2024-01-15T17:59:00")).toEqual({ data: "2024-01-15", hora: "17:59" });
     expect(separarDataHora("15/01/2024 08:01")).toEqual({ data: "2024-01-15", hora: "08:01" });
-    expect(separarDataHora("2024-01-15T11:00:00Z")).toEqual({ data: "2024-01-15", hora: "08:00" }); // Bahia = UTC-3
+    // O Zorya manda a hora local com "Z": batida às 08:49 vem "T08:49:34Z" — não pode virar 05:49
+    expect(separarDataHora("2026-12-09T08:49:34.199Z")).toEqual({ data: "2026-12-09", hora: "08:49" });
+    expect(separarDataHora("2026-12-08T23:10:00Z")).toEqual({ data: "2026-12-08", hora: "23:10" });
+    expect(separarDataHora("2024-01-15T11:00:00+00:00")).toEqual({ data: "2024-01-15", hora: "08:00" }); // fuso numérico real é convertido
   });
 
   it("soma as horas por pares de marcações", () => {
@@ -45,10 +48,10 @@ describe("Zorya — sincronização", () => {
   it("converte a resposta em linhas, só no período e sem repetidas", async () => {
     const { paraLinhas } = await import("./zoryaSync");
     const reg = (datahora: string, extra = {}) => ({ datahora, dentrodoraio: true, latitude: "-12.9", longitude: "-38.4", origem: 2, protocolo: `P-${datahora}`, status: true, ...extra });
-    const dados = [{ idfuncionario: "f1", matricula: " 123 ", nome: "ANA LIMA", registros: [
+    const dados = [{ idfuncionario: "f1", matricula: " 123 ", nome: " Ana  Lima ", registros: [
       reg("2026-12-01 08:00:00"), reg("2026-12-01 08:00:00"), reg("2026-12-02 12:00:00", { dentrodoraio: "NA", status: false }), reg("2026-12-09 08:00:00"),
     ] }];
-    const linhas = paraLinhas(dados as any, "emp1", "2026-12-01", "2026-12-07", new Map([["123", 7]]));
+    const linhas = paraLinhas(dados as any, "emp1", "2026-12-01", "2026-12-07", new Map([["ANA LIMA", 7]])); // liga pelo nome normalizado
     expect(linhas.map((l) => `${l.data} ${l.hora}`)).toEqual(["2026-12-01 08:00", "2026-12-02 12:00"]);
     expect(linhas[0]).toMatchObject({ empregador: "emp1", matricula: "123", colaboradorId: 7, dentrodoraio: true, status: true });
     expect(linhas[1]).toMatchObject({ dentrodoraio: null, status: false });
@@ -86,5 +89,25 @@ describe("buscarRegistros com vários empregadores", () => {
       for (const u of chamadas) expect(new URL(u).searchParams.getAll("employerId")).toHaveLength(1);
       expect(r.map((x: any) => x.idfuncionario)).toEqual(["a", "b"]);
     } finally { globalThis.fetch = original; }
+  });
+});
+
+describe("Zorya — ligação pelo nome", () => {
+  it("normaliza acentos, maiúsculas e espaços", async () => {
+    const { normalizarNome } = await import("../shared/zorya");
+    expect(normalizarNome(" João  Pedro Matos Coutinho ")).toBe("JOAO PEDRO MATOS COUTINHO");
+    expect(normalizarNome("KAYLA DA HORA FALCÃO")).toBe(normalizarNome("kayla da hora falcao"));
+  });
+});
+
+describe("Zorya — ponto de hoje", () => {
+  it("nomeia as batidas e diz a situação", async () => {
+    const { classificarDia } = await import("./zoryaHoje");
+    expect(classificarDia([])).toEqual({ tipos: [], situacao: "nao_bateu" });
+    expect(classificarDia(["08:00"]).situacao).toBe("trabalhando");
+    expect(classificarDia(["08:00", "12:00"])).toEqual({ tipos: ["Entrada", "Saída p/ intervalo"], situacao: "intervalo" });
+    expect(classificarDia(["06:00", "14:00"])).toEqual({ tipos: ["Entrada", "Saída"], situacao: "saiu" }); // jornada sem intervalo
+    expect(classificarDia(["08:00", "12:00", "13:00"]).situacao).toBe("trabalhando");
+    expect(classificarDia(["08:00", "12:00", "13:00", "17:00"])).toEqual({ tipos: ["Entrada", "Saída p/ intervalo", "Volta do intervalo", "Saída"], situacao: "saiu" });
   });
 });

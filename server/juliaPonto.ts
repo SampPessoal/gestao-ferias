@@ -2,7 +2,7 @@
 // (tabela zoryaMarcacao); sem ela, explica o que falta e aponta a página.
 import { acharPorNome, type Colab, nomeBonito, normalizar, palavrasDoNome, type RespostaJulia } from "./julia";
 import { hojeBahia, somarDias } from "./juliaDia";
-import { dataBR, formatarMinutos, minutosTrabalhados, separarDataHora } from "../shared/zorya";
+import { dataBR, formatarMinutos, minutosTrabalhados, normalizarNome, separarDataHora } from "../shared/zorya";
 
 const LINK = "/zorya/registros-ponto";
 
@@ -43,12 +43,12 @@ export async function tentarPonto(pergunta: string, cs: Colab[]): Promise<Respos
   const achados = pal.length ? acharPorNome(pal, cs) : [];
   const alvo = achados.length === 1 ? achados[0] : null;
   const { ligarColaboradores } = await import("./zorya");
-  const mapa = await ligarColaboradores(copia.dados.map((d) => d.matricula ?? ""));
+  const mapa = await ligarColaboradores(copia.dados.map((d) => d.nome ?? ""));
   const porId = new Map(cs.map((c) => [c.id, c]));
-  const doCadastro = (matricula: string | null) => { const l = mapa.get(String(matricula ?? "").trim()); return l ? porId.get(l.id) ?? null : null; };
+  const doCadastro = (nome: string | null) => { const l = mapa.get(normalizarNome(nome)); return l ? porId.get(l.id) ?? null : null; };
   let pessoas = copia.dados.map((p) => {
     const horas = p.registros.filter((r) => r.status !== false).map((r) => separarDataHora(r.datahora).hora).sort();
-    return { p, c: doCadastro(p.matricula), horas };
+    return { p, c: doCadastro(p.nome), horas };
   }).filter((x) => x.horas.length);
   if (alvo) pessoas = pessoas.filter((x) => x.c?.id === alvo.id);
   const quando = dia === hoje ? "hoje" : `em ${dataBR(dia)}`;

@@ -10,7 +10,7 @@ import { protectedProcedure, router } from "./_core/trpc";
 import { getDb } from "./db";
 import { gravar, ler, temTabela } from "./configIA";
 import { buscarRegistros, configZorya, ligarColaboradores, type ZoryaColaborador } from "./zorya";
-import { separarDataHora } from "../shared/zorya";
+import { normalizarNome, separarDataHora } from "../shared/zorya";
 import { hojeBahia, somarDias } from "./juliaDia";
 import type { ItemPendencia, SecaoPendencia } from "./pendencias";
 
@@ -39,7 +39,7 @@ export type LinhaMarcacao = {
 };
 
 /** Converte a resposta do Zorya em linhas da tabela (só datas dentro do período; sem repetidas). */
-export function paraLinhas(dados: ZoryaColaborador[], empregador: string, inicio: string, fim: string, colabPorMatricula: Map<string, number>): LinhaMarcacao[] {
+export function paraLinhas(dados: ZoryaColaborador[], empregador: string, inicio: string, fim: string, colabPorNome: Map<string, number>): LinhaMarcacao[] {
   const vistas = new Set<string>();
   const linhas: LinhaMarcacao[] = [];
   for (const p of dados) {
@@ -57,7 +57,7 @@ export function paraLinhas(dados: ZoryaColaborador[], empregador: string, inicio
       linhas.push({
         idfuncionario: idf.slice(0, 100), datahora: datahora.slice(0, 40), protocolo, empregador: empregador.slice(0, 100), data, hora,
         matricula: matricula?.slice(0, 50) ?? null, nome: (p.nome ?? "").slice(0, 200) || null,
-        colaboradorId: matricula ? colabPorMatricula.get(matricula) ?? null : null,
+        colaboradorId: colabPorNome.get(normalizarNome(p.nome)) ?? null, // sempre pelo nome
         dentrodoraio: typeof r.dentrodoraio === "boolean" ? r.dentrodoraio : null,
         latitude: r.latitude ? String(r.latitude).slice(0, 40) : null, longitude: r.longitude ? String(r.longitude).slice(0, 40) : null,
         origem: Number.isFinite(Number(r.origem)) ? Number(r.origem) : null, status: r.status !== false,
@@ -106,10 +106,10 @@ export async function sincronizarZorya(inicio: string, fim: string, origem: "aut
     const porEmpregador: { id: string; dados: ZoryaColaborador[] }[] = [];
     for (const e of cfg.empregadores) porEmpregador.push({ id: e.id, dados: await buscarRegistros(cfg.token, [e.id], inicio, fim, 60_000) });
 
-    const mapa = await ligarColaboradores(porEmpregador.flatMap((e) => e.dados.map((d) => d.matricula ?? "")));
-    const colabPorMatricula = new Map(Array.from(mapa.entries()).map(([m, v]) => [m, v.id]));
+    const mapa = await ligarColaboradores(porEmpregador.flatMap((e) => e.dados.map((d) => d.nome ?? "")));
+    const colabPorNome = new Map(Array.from(mapa.entries()).map(([k, v]) => [k, v.id]));
     const vistas = new Set<string>();
-    const linhas = porEmpregador.flatMap((e) => paraLinhas(e.dados, e.id, inicio, fim, colabPorMatricula))
+    const linhas = porEmpregador.flatMap((e) => paraLinhas(e.dados, e.id, inicio, fim, colabPorNome))
       .filter((l) => { const k = `${l.idfuncionario}|${l.datahora}|${l.protocolo}`; return vistas.has(k) ? false : (vistas.add(k), true); });
 
     const db = (await getDb())!;

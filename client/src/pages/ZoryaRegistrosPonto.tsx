@@ -15,6 +15,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ZoryaHoje } from "@/components/ZoryaHoje";
 import { AlertTriangle, ChevronDown, ChevronRight, Clock, Download, ExternalLink, Fingerprint, MapPin, RefreshCw, Search, Settings, UserX } from "lucide-react";
 
 type Marcacao = {
@@ -23,7 +25,7 @@ type Marcacao = {
 };
 type Linha = {
   idfuncionario: string; matricula: string; nome: string; colaboradorId: number | null;
-  empresa: string | null; setor: string | null; registros: Marcacao[];
+  empresa: string | null; setor: string | null; ativo?: boolean | null; registros: Marcacao[];
 };
 type MarcacaoDia = Marcacao & { hora: string };
 
@@ -69,6 +71,7 @@ export default function ZoryaRegistrosPonto() {
   const [empregador, setEmpregador] = useState("all");
   const [filtro, setFiltro] = useState<{ inicio: string; fim: string; empregadores?: string[] } | null>(null);
   const [busca, setBusca] = useState("");
+  const [soRH, setSoRH] = useState(true);
   const [situacao, setSituacao] = useState<"todas" | "fora" | "desconsideradas" | "manuais">("todas");
   const [abertos, setAbertos] = useState<Set<string>>(new Set());
   const [detalhe, setDetalhe] = useState<{ pessoa: Linha; r: MarcacaoDia; data: string } | null>(null);
@@ -92,11 +95,12 @@ export default function ZoryaRegistrosPonto() {
   const lista = useMemo(() => {
     const dados = (regQ.data?.colaboradores ?? []) as Linha[];
     return dados
+      .filter((p) => !soRH || (p.colaboradorId != null && p.ativo !== false))
       .filter((p) => !busca.trim() || contemTexto(p.nome, busca) || p.matricula.includes(busca.trim()))
       .map((p) => ({ ...p, registros: p.registros.filter(filtrar) }))
       .filter((p) => situacao === "todas" || p.registros.length > 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [regQ.data, busca, situacao]);
+  }, [regQ.data, busca, situacao, soRH]);
 
   const totais = useMemo(() => {
     const todos = ((regQ.data?.colaboradores ?? []) as Linha[]);
@@ -148,7 +152,7 @@ export default function ZoryaRegistrosPonto() {
             </div>
             <div>
               <h1 className="text-xl font-bold text-white leading-none tracking-tight" style={{ fontFamily: "var(--font-display)" }}>Registros de Ponto</h1>
-              <p className="text-sm mt-1" style={{ color: "oklch(0.65 0.008 240)" }}>Marcações do Zorya por período e empregador</p>
+              <p className="text-sm mt-1" style={{ color: "oklch(0.65 0.008 240)" }}>Batidas do Zorya ao vivo e por período</p>
             </div>
           </div>
           {isAdmin && (
@@ -168,7 +172,13 @@ export default function ZoryaRegistrosPonto() {
           </p>
           {isAdmin && <Button onClick={() => setLocation("/zorya/configuracao")} className="gap-2"><Settings className="w-4 h-4" />Configurar agora</Button>}
         </CardContent></Card>
-      ) : (<>
+      ) : (<Tabs defaultValue="hoje" className="space-y-4">
+        <TabsList>
+          <TabsTrigger value="hoje">Hoje (ao vivo)</TabsTrigger>
+          <TabsTrigger value="periodo">Por período</TabsTrigger>
+        </TabsList>
+        <TabsContent value="hoje"><ZoryaHoje /></TabsContent>
+        <TabsContent value="periodo" className="space-y-6">
         <Card><CardContent className="p-4">
           <div className="flex flex-wrap items-end gap-3">
             <div className="flex flex-col gap-1">
@@ -250,8 +260,12 @@ export default function ZoryaRegistrosPonto() {
             <div className="flex flex-wrap items-center gap-3 p-4 border-b">
               <div className="relative flex-1 min-w-[220px]">
                 <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                <Input placeholder="Buscar por nome ou matrícula..." value={busca} onChange={(e) => setBusca(e.target.value)} className="pl-9" />
+                <Input placeholder="Buscar por nome..." value={busca} onChange={(e) => setBusca(e.target.value)} className="pl-9" />
               </div>
+              <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none">
+                <input type="checkbox" className="h-4 w-4 accent-sky-600" checked={soRH} onChange={(e) => setSoRH(e.target.checked)} />
+                Só colaboradores ativos do RH
+              </label>
               <Select value={situacao} onValueChange={(v) => setSituacao(v as typeof situacao)}>
                 <SelectTrigger className="w-52"><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -300,7 +314,7 @@ export default function ZoryaRegistrosPonto() {
                             )}
                           </div>
                           <p className="text-xs text-muted-foreground truncate">
-                            Matrícula {p.matricula || "—"}{p.empresa ? ` · ${p.empresa}` : ""}{p.setor ? ` · ${p.setor}` : ""}
+                            {[p.setor, p.empresa].filter(Boolean).join(" · ") || (p.matricula ? `Matrícula ${p.matricula}` : "Não encontrado no cadastro do RH")}
                           </p>
                         </div>
                         {alertas > 0 && <Badge variant="secondary" className="border-0 bg-red-100 text-red-700 gap-1 text-[10px]"><MapPin className="w-3 h-3" />{alertas} fora do raio</Badge>}
@@ -354,7 +368,8 @@ export default function ZoryaRegistrosPonto() {
             )}
           </CardContent></Card>
         </>)}
-      </>)}
+        </TabsContent>
+      </Tabs>)}
 
       <Dialog open={!!detalhe} onOpenChange={(o) => !o && setDetalhe(null)}>
         <DialogContent className="max-w-md">
