@@ -66,7 +66,7 @@ export function distancia(a: string, b: string): number {
 /**
  * Acha o cadastro de um nome do Zorya, sempre pelo nome:
  * 1) igual (sem acentos/maiúsculas); 2) igual sem as partículas (de/da/do…);
- * 3) grafia parecida: mesmo primeiro e último nome e no máximo 2 letras de diferença — só se houver UM candidato.
+ * 3) grafia parecida: primeiro e último nome iguais (ou 1 letra diferente) e no máximo 2 letras de diferença — só se houver UM candidato.
  */
 export function acharPorNome<T extends { nome: string }>(nomeZorya: string, cadastro: T[]): T | null {
   const k = normalizarNome(nomeZorya);
@@ -80,7 +80,7 @@ export function acharPorNome<T extends { nome: string }>(nomeZorya: string, cada
   const parecidos = cadastro.filter((c) => {
     const o = nomeSemParticulas(c.nome);
     const op = o.split(" ");
-    if (op[0] !== partes[0]) return false;
+    if (op[0] !== partes[0] && distancia(op[0], partes[0]) > 1) return false; // primeiro nome igual (ou 1 letra: GABRIELL/GABRIEL)
     const ultimoOk = op[op.length - 1] === partes[partes.length - 1] || distancia(op[op.length - 1], partes[partes.length - 1]) <= 1;
     return ultimoOk && distancia(o, sp) <= 2;
   });
