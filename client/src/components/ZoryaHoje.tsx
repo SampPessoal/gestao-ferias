@@ -143,7 +143,7 @@ export function ZoryaHoje() {
       {q.error && <p className="text-sm rounded-lg border border-red-200 bg-red-50 text-red-700 px-3 py-2">{q.error.message}</p>}
 
       {/* Indicadores (clique para filtrar a lista) */}
-      <FaixaKpi carregando={q.isLoading} colunas="grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 2xl:grid-cols-9" itens={[
+      <FaixaKpi carregando={q.isLoading} colunas="grid-cols-3 xl:grid-cols-9" itens={[
         { chave: "bateram", rotulo: "Bateram hoje", valor: contagem.bateram, tom: "azul", dica: "Pelo menos uma batida hoje" },
         { chave: "trabalhando", rotulo: "Trabalhando", valor: contagem.trabalhando, tom: "verde", dica: "Bateram a entrada ou a volta do intervalo" },
         { chave: "intervalo", rotulo: "Em intervalo", valor: contagem.intervalo, tom: "amarelo", dica: "Saíram para o intervalo" },
