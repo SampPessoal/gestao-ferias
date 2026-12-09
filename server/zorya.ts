@@ -120,6 +120,39 @@ export const zoryaRouter = router({
   }),
 
   /** Testa o token (novo ou guardado) buscando os registros de hoje dos empregadores informados. */
+  /** Diagnóstico (só leitura, só admin): que campos o Zorya manda por funcionário e quais rotas de funcionários existem. */
+  diagnostico: protectedProcedure.query(async ({ ctx }) => {
+    soAdmin(ctx);
+    const cfg = await configZorya();
+    if (!cfg.token || !cfg.empregadores.length) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Zorya não configurado." });
+    const emp = cfg.empregadores[0].id;
+    const hoje = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Bahia" });
+    const get = async (caminho: string) => {
+      try {
+        const r = await fetch(`${ZORYA_API}${caminho}`, { headers: { Authorization: `Bearer ${cfg.token}`, Accept: "application/json" }, signal: AbortSignal.timeout(20_000) });
+        const txt = await r.text();
+        let corpo: unknown = null; try { corpo = JSON.parse(txt); } catch { /* texto */ }
+        const lista = Array.isArray(corpo) ? corpo : Array.isArray((corpo as any)?.data) ? (corpo as any).data : null;
+        const primeiro = lista?.[0] ?? (corpo && typeof corpo === "object" ? corpo : null);
+        const exemplo = primeiro && typeof primeiro === "object"
+          ? Object.fromEntries(Object.entries(primeiro as Record<string, unknown>).map(([k, v]) => [k, Array.isArray(v) ? `[lista ${v.length}]` : v && typeof v === "object" ? `{${Object.keys(v).join(",")}}` : typeof v === "string" && v.length > 40 ? `${v.slice(0, 40)}…` : v]))
+          : null;
+        // valores distintos de campos que parecem situação
+        const situacoes: Record<string, Record<string, number>> = {};
+        for (const it of (lista ?? []) as Record<string, unknown>[]) for (const [k, v] of Object.entries(it ?? {})) {
+          if (/ativ|status|situa|demiss|deslig|inativ|bloq|excl/i.test(k) && (typeof v !== "object" || v === null)) { (situacoes[k] ??= {})[String(v)] = ((situacoes[k] ??= {})[String(v)] ?? 0) + 1; }
+        }
+        return { caminho, status: r.status, total: lista?.length ?? null, chaves: exemplo ? Object.keys(exemplo) : null, exemplo, situacoes, texto: corpo ? undefined : txt.slice(0, 200) };
+      } catch (e) { return { caminho, erro: (e as Error).message }; }
+    };
+    const q = (extra = "") => `?employerId=${encodeURIComponent(emp)}${extra}`;
+    const d = `&startDate=${hoje.replace(/-/g, "")}&endDate=${hoje.replace(/-/g, "")}`;
+    const rotas = [`/attendance-records${q(d)}`, `/employees${q()}`, `/employees`, `/employers/${emp}/employees`, `/collaborators${q()}`, `/workers${q()}`, `/users${q()}`, `/employers`];
+    const resultados = [];
+    for (const r of rotas) resultados.push(await get(r));
+    return resultados;
+  }),
+
   testar: protectedProcedure.input(z.object({ token: z.string().trim().max(500).optional(), empregadores: z.array(z.string().trim().min(1)).min(1, "Informe ao menos um empregador.") }))
     .mutation(async ({ input, ctx }) => {
       soAdmin(ctx);
