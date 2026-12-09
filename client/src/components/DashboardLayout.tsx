@@ -127,12 +127,30 @@ const MAX_WIDTH = 380;
 // Rotas que não devem ter padding (usam layout full-width próprio)
 const NO_PADDING_ROUTES = ["/planilha-vrvt", "/auxilios-bonus"];
 
+/** Marca do sistema (logo + "Gestão de RH / Sistema de RH"). Clicar abre ou fecha o menu lateral. */
+function MarcaMenu({ escura }: { escura: boolean }) {
+  const { open, toggleSidebar } = useSidebar();
+  return (
+    <button type="button" onClick={toggleSidebar} title={open ? "Fechar menu" : "Abrir menu"} aria-label={open ? "Fechar menu" : "Abrir menu"}
+      className={`flex items-center gap-3 overflow-hidden rounded-xl text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60 ${escura ? "w-full px-1.5 py-1.5 -mx-1.5 hover:bg-sidebar-accent/60" : "px-2 py-1.5 -ml-2 hover:bg-muted shrink-0"}`}>
+      <img src="/logo-gestao-rh.svg" alt="Gestão de RH" className="w-9 h-9 rounded-xl object-contain shrink-0 shadow-sm" style={{ background: "oklch(0.18 0.06 252)" }} />
+      <div className="min-w-0 flex-1 overflow-hidden">
+        <p className={`text-sm font-bold leading-none tracking-tight truncate ${escura ? "text-sidebar-foreground" : "text-foreground"}`} style={{ fontFamily: "var(--font-display)" }}>Gestão de RH</p>
+        <p className={`text-[11px] mt-0.5 font-medium tracking-wide uppercase truncate ${escura ? "text-sidebar-foreground/45" : "text-muted-foreground/70"}`}>Sistema de RH</p>
+      </div>
+    </button>
+  );
+}
+
 function DesktopTopBar({ activeItem }: { activeItem: { label: string } | undefined }) {
   const { hidden, toggle } = usePrivacy();
+  const { open } = useSidebar();
   return (
     <div className="h-[64px] border-b border-border/60 flex items-center justify-between px-8 bg-card/50 backdrop-blur-sm" style={{ minWidth: 0 }}>
       <div className="flex items-center gap-3 overflow-hidden" style={{ flex: '1 1 0', minWidth: 0 }}>
-        <SidebarTrigger className="h-8 w-8 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shrink-0" />
+        {open
+          ? <SidebarTrigger title="Fechar menu" className="h-8 w-8 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shrink-0" />
+          : <><MarcaMenu escura={false} /><span className="h-6 w-px bg-border shrink-0" /></>}
         {activeItem && (
           <div className="flex items-center gap-1.5 text-sm overflow-hidden">
             <span className="text-muted-foreground/60 shrink-0 hidden sm:inline">Gestão de RH</span>
@@ -168,6 +186,11 @@ function DesktopTopBar({ activeItem }: { activeItem: { label: string } | undefin
   );
 }
 
+/** O menu guarda aberto/fechado no cookie "sidebar_state"; ao recarregar a página, volta como estava. */
+function menuAbertoAntes() {
+  try { return !/(?:^|;\s*)sidebar_state=false/.test(document.cookie); } catch { return true; }
+}
+
 export default function DashboardLayout({ children, noPadding, stickyHeader }: { children: React.ReactNode; noPadding?: boolean; stickyHeader?: React.ReactNode }) {
   const [location] = useLocation();
   const dynamicNoPadding = noPadding ?? NO_PADDING_ROUTES.some(r => location.startsWith(r));
@@ -181,7 +204,7 @@ export default function DashboardLayout({ children, noPadding, stickyHeader }: {
   }, [sidebarWidth]);
 
   return (
-    <SidebarProvider style={{ "--sidebar-width": `${sidebarWidth}px` } as CSSProperties}>
+    <SidebarProvider defaultOpen={menuAbertoAntes()} style={{ "--sidebar-width": `${sidebarWidth}px` } as CSSProperties}>
       <DashboardLayoutContent setSidebarWidth={setSidebarWidth} noPadding={dynamicNoPadding} stickyHeader={stickyHeader}>
         {children}
       </DashboardLayoutContent>
@@ -257,38 +280,11 @@ function DashboardLayoutContent({ children, setSidebarWidth, noPadding, stickyHe
   return (
     <>
       <div className="relative" ref={sidebarRef}>
-        <Sidebar collapsible="icon" className="border-r-0" disableTransition={isResizing}>
+        <Sidebar collapsible="offcanvas" className="border-r-0" disableTransition={isResizing}>
 
           {/* ── Header / Logo ── */}
           <SidebarHeader className="h-[64px] border-b border-sidebar-border/60 flex-row items-center px-3 gap-0">
-            {isCollapsed ? (
-              <div className="flex items-center justify-center w-full">
-                <img
-                  src="/logo-gestao-rh.svg"
-                  alt="Gestão de RH"
-                  className="w-8 h-8 rounded-lg object-contain"
-                  style={{ background: "oklch(0.18 0.06 252)" }}
-                />
-              </div>
-            ) : (
-              <div className="flex items-center gap-3 w-full overflow-hidden">
-                <img
-                  src="/logo-gestao-rh.svg"
-                  alt="Gestão de RH"
-                  className="w-9 h-9 rounded-xl object-contain shrink-0 shadow-sm"
-                  style={{ background: "oklch(0.18 0.06 252)" }}
-                />
-                <div className="min-w-0 flex-1 overflow-hidden">
-                  <p className="text-sm font-bold text-sidebar-foreground leading-none tracking-tight truncate"
-                    style={{ fontFamily: "var(--font-display)" }}>
-                    Gestão de RH
-                  </p>
-                  <p className="text-[11px] text-sidebar-foreground/45 mt-0.5 font-medium tracking-wide uppercase truncate">
-                    Sistema de RH
-                  </p>
-                </div>
-              </div>
-            )}
+            <MarcaMenu escura />
           </SidebarHeader>
 
           {/* ── Nav ── */}
