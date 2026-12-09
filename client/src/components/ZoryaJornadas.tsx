@@ -125,22 +125,22 @@ export function ZoryaJornadas() {
         <Campo rotulo="Até"><Input type="date" value={fim} min={inicio} max={hojeBahia()} onChange={(e) => setFim(e.target.value)} className="w-40" /></Campo>
         <Campo rotulo="Setor">
           <Select value={setor} onValueChange={setSetor}>
-            <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
             <SelectContent className="max-h-72"><SelectItem value="todos">Todos os setores</SelectItem>{setores.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
           </Select>
         </Campo>
         <Campo rotulo="Mostrar">
           <Select value={filtro} onValueChange={(v) => setFiltro(v as typeof filtro)}>
-            <SelectTrigger className="w-56"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="todos">Todos</SelectItem>
               <SelectItem value="atrasos">Com atrasos</SelectItem>
-              <SelectItem value="faltando">Com batida faltando</SelectItem>
+              <SelectItem value="faltando">Batida faltando</SelectItem>
               <SelectItem value="antes">Saíram antes</SelectItem>
               <SelectItem value="depois">Saíram depois</SelectItem>
-              <SelectItem value="estimada">Jornada estimada (confirmar)</SelectItem>
+              <SelectItem value="estimada">Jornada estimada</SelectItem>
               <SelectItem value="sem">Sem jornada</SelectItem>
-              <SelectItem value="fora">Outro turno (conferir cadastro)</SelectItem>
+              <SelectItem value="fora">Outro turno</SelectItem>
             </SelectContent>
           </Select>
         </Campo>
