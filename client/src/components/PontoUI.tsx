@@ -71,3 +71,36 @@ export function Quadro({ titulo, extra, children, className = "" }: { titulo: Re
     </div>
   );
 }
+
+export type ItemFaixa = { chave: string; rotulo: string; valor: number | string; dica?: string; tom?: Tom; ativo?: boolean; onClick?: () => void };
+
+/**
+ * Faixa compacta de indicadores (estilo painel moderno): um só quadro dividido em células,
+ * cada uma com um ponto de cor, o rótulo pequeno e o número. Clicáveis viram filtro.
+ */
+export function FaixaKpi({ itens, carregando, colunas = "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5" }: { itens: ItemFaixa[]; carregando?: boolean; colunas?: string }) {
+  return (
+    <div className={`grid ${colunas} gap-px rounded-xl overflow-hidden`} style={{ background: BORDA, border: `1px solid ${BORDA}`, boxShadow: SOMBRA }}>
+      {itens.map((it) => {
+        const t = TONS[it.tom ?? "neutro"];
+        const conteudo = (
+          <>
+            <span className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground truncate">
+              <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: t.valor }} />{it.rotulo}
+            </span>
+            <span className="block text-xl font-bold leading-tight tabular-nums mt-0.5" style={{ color: t.valor }}>{carregando ? "…" : it.valor}</span>
+          </>
+        );
+        const base = "px-3.5 py-2.5 text-left bg-card relative";
+        if (!it.onClick) return <div key={it.chave} className={base} title={it.dica}>{conteudo}</div>;
+        return (
+          <button key={it.chave} type="button" onClick={it.onClick} title={it.dica}
+            className={`${base} transition-colors hover:bg-muted/40 ${it.ativo ? "!bg-blue-50" : ""}`}>
+            {it.ativo && <span className="absolute inset-x-0 bottom-0 h-0.5 bg-blue-500" />}
+            {conteudo}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
