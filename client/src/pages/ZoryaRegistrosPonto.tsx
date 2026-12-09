@@ -17,6 +17,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ZoryaHoje } from "@/components/ZoryaHoje";
+import { ZoryaJornadas } from "@/components/ZoryaJornadas";
 import { AlertTriangle, ChevronDown, ChevronRight, Clock, Download, ExternalLink, Fingerprint, MapPin, RefreshCw, Search, Settings, UserX } from "lucide-react";
 
 type Marcacao = {
@@ -175,9 +176,11 @@ export default function ZoryaRegistrosPonto() {
       ) : (<Tabs defaultValue="hoje" className="space-y-4">
         <TabsList>
           <TabsTrigger value="hoje">Hoje (ao vivo)</TabsTrigger>
+          <TabsTrigger value="jornadas">Jornadas e pontualidade</TabsTrigger>
           <TabsTrigger value="periodo">Por período</TabsTrigger>
         </TabsList>
         <TabsContent value="hoje"><ZoryaHoje /></TabsContent>
+        <TabsContent value="jornadas"><ZoryaJornadas /></TabsContent>
         <TabsContent value="periodo" className="space-y-6">
         <Card><CardContent className="p-4">
           <div className="flex flex-wrap items-end gap-3">
