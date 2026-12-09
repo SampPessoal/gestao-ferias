@@ -18,6 +18,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ZoryaHoje } from "@/components/ZoryaHoje";
 import { ZoryaJornadas } from "@/components/ZoryaJornadas";
+import { BarraFiltros, Campo, Kpi } from "@/components/PontoUI";
 import { AlertTriangle, ChevronDown, ChevronRight, Clock, Download, ExternalLink, Fingerprint, MapPin, RefreshCw, Search, Settings, UserX } from "lucide-react";
 
 type Marcacao = {
@@ -181,47 +182,38 @@ export default function ZoryaRegistrosPonto() {
         </TabsList>
         <TabsContent value="hoje"><ZoryaHoje /></TabsContent>
         <TabsContent value="jornadas"><ZoryaJornadas /></TabsContent>
-        <TabsContent value="periodo" className="space-y-6">
-        <Card><CardContent className="p-4">
-          <div className="flex flex-wrap items-end gap-3">
-            <div className="flex flex-col gap-1">
-              <Label className="text-xs text-muted-foreground">De</Label>
-              <Input type="date" value={inicio} max={fim} onChange={(e) => setInicio(e.target.value)} className="w-40" />
-            </div>
-            <div className="flex flex-col gap-1">
-              <Label className="text-xs text-muted-foreground">Até</Label>
-              <Input type="date" value={fim} min={inicio} onChange={(e) => setFim(e.target.value)} className="w-40" />
-            </div>
-            <div className="flex flex-col gap-1">
-              <Label className="text-xs text-muted-foreground">Empregador</Label>
-              <Select value={empregador} onValueChange={setEmpregador}>
-                <SelectTrigger className="w-52"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Todos os empregadores</SelectItem>
-                  {empregadores.map((e) => <SelectItem key={e.id} value={e.id}>{e.nome}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
-            <Button onClick={consultar} disabled={fim < inicio || regQ.isFetching} className="gap-2">
-              {regQ.isFetching ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}Consultar
-            </Button>
-            {filtro && regQ.data && (
-              <Button variant="ghost" size="sm" className="gap-1.5" onClick={() => regQ.refetch()} disabled={regQ.isFetching}>
-                <RefreshCw className="w-3.5 h-3.5" />Atualizar
-              </Button>
-            )}
-          </div>
-          {fim < inicio && <p className="text-xs text-red-600 mt-2">A data final é anterior à inicial.</p>}
+        <TabsContent value="periodo" className="space-y-4">
+        <BarraFiltros rodape={<>
+          {fim < inicio && <p className="text-red-600 mb-1">A data final é anterior à inicial.</p>}
           {syncQ.data?.tabela && (
-            <p className="text-[11px] text-muted-foreground mt-3 flex items-center gap-1.5">
-              <RefreshCw className="w-3 h-3" />
-              Sincronização automática a cada 30 min
+            <span className="flex items-center gap-1.5">
+              <RefreshCw className="w-3 h-3" />Sincronização automática a cada 30 min
               {ultimaSync
                 ? <> · última em {new Date(ultimaSync.quando).toLocaleString("pt-BR", { timeZone: "America/Bahia" })}{ultimaSync.ok ? ` (${ultimaSync.marcacoes} marcações)` : <span className="text-red-600"> — falhou: {ultimaSync.erro}</span>}</>
                 : " · ainda não rodou"}
-            </p>
+            </span>
           )}
-        </CardContent></Card>
+        </>}>
+          <Campo rotulo="De"><Input type="date" value={inicio} max={fim} onChange={(e) => setInicio(e.target.value)} className="w-40" /></Campo>
+          <Campo rotulo="Até"><Input type="date" value={fim} min={inicio} onChange={(e) => setFim(e.target.value)} className="w-40" /></Campo>
+          <Campo rotulo="Empregador">
+            <Select value={empregador} onValueChange={setEmpregador}>
+              <SelectTrigger className="w-52"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todos os empregadores</SelectItem>
+                {empregadores.map((e) => <SelectItem key={e.id} value={e.id}>{e.nome}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </Campo>
+          <Button onClick={consultar} disabled={fim < inicio || regQ.isFetching} className="gap-2">
+            {regQ.isFetching ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}Consultar
+          </Button>
+          {filtro && regQ.data && (
+            <Button variant="outline" className="gap-1.5" onClick={() => regQ.refetch()} disabled={regQ.isFetching}>
+              <RefreshCw className="w-4 h-4" />Atualizar
+            </Button>
+          )}
+        </BarraFiltros>
 
         {!filtro ? (
           <Card><CardContent className="py-12 text-center text-sm text-muted-foreground">
@@ -241,25 +233,16 @@ export default function ZoryaRegistrosPonto() {
               <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />{regQ.data.aviso}
             </div>
           )}
-          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
-            {[
-              { t: "Colaboradores", v: totais.pessoas, c: "text-foreground" },
-              { t: "Marcações", v: totais.marcacoes, c: "text-sky-600" },
-              { t: "Fora do raio", v: totais.fora, c: "text-red-600", f: "fora" as const },
-              { t: "Lançamentos manuais", v: totais.manuais, c: "text-amber-600", f: "manuais" as const },
-              { t: "Desconsideradas", v: totais.desconsideradas, c: "text-slate-500", f: "desconsideradas" as const },
-              { t: "Sem cadastro no RH", v: totais.semCadastro, c: "text-violet-600" },
-            ].map((k) => (
-              <button key={k.t} type="button" disabled={!k.f}
-                onClick={() => k.f && setSituacao((s) => (s === k.f ? "todas" : k.f!))}
-                className={`text-left rounded-xl border bg-card p-3 shadow-sm transition ${k.f ? "hover:border-sky-300 cursor-pointer" : "cursor-default"} ${k.f && situacao === k.f ? "ring-2 ring-sky-400" : ""}`}>
-                <p className="text-[11px] uppercase tracking-wide text-muted-foreground font-semibold">{k.t}</p>
-                <p className={`text-2xl font-bold tabular-nums ${k.c}`}>{k.v}</p>
-              </button>
-            ))}
+          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
+            <Kpi rotulo="Colaboradores" valor={totais.pessoas} sub="com marcação no período" tom="neutro" />
+            <Kpi rotulo="Marcações" valor={totais.marcacoes.toLocaleString("pt-BR")} sub="batidas no período" tom="azul" />
+            <Kpi rotulo="Fora do raio" valor={totais.fora} sub="clique para filtrar" tom="vermelho" ativo={situacao === "fora"} onClick={() => setSituacao((x) => (x === "fora" ? "todas" : "fora"))} />
+            <Kpi rotulo="Lançamentos manuais" valor={totais.manuais.toLocaleString("pt-BR")} sub="ajustes aprovados" tom="amarelo" ativo={situacao === "manuais"} onClick={() => setSituacao((x) => (x === "manuais" ? "todas" : "manuais"))} />
+            <Kpi rotulo="Desconsideradas" valor={totais.desconsideradas} sub="anuladas no Zorya" tom="cinza" ativo={situacao === "desconsideradas"} onClick={() => setSituacao((x) => (x === "desconsideradas" ? "todas" : "desconsideradas"))} />
+            <Kpi rotulo="Sem cadastro no RH" valor={totais.semCadastro} sub="nome não encontrado" tom="roxo" />
           </div>
 
-          <Card><CardContent className="p-0">
+          <div className="rounded-xl bg-card overflow-hidden" style={{ border: "1px solid oklch(0.885 0.006 240)", boxShadow: "0 1px 4px oklch(0.12 0.015 240 / 0.06)" }}>
             <div className="flex flex-wrap items-center gap-3 p-4 border-b">
               <div className="relative flex-1 min-w-[220px]">
                 <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
@@ -369,7 +352,7 @@ export default function ZoryaRegistrosPonto() {
                 })}
               </div>
             )}
-          </CardContent></Card>
+          </div>
         </>)}
         </TabsContent>
       </Tabs>)}
