@@ -124,6 +124,7 @@ describe("Zorya — nomes com grafia diferente", () => {
     expect(acharPorNome("ROSANA MARIA SANTOS SANT’ANA", cad)?.id).toBe(2);
     expect(acharPorNome("SHEILA MACEDO DA SILVA", cad)?.id).toBe(3);
     expect(acharPorNome("STHEFANY THAIANY SANTOS NOVAIS", cad)?.id).toBe(4);
+    expect(acharPorNome("GABRIELL AGUADE DO COUTO", cad)?.id).toBe(1); // 1ª palavra com letra a mais
     expect(acharPorNome("ANA LIMA", cad)?.id).toBe(5);       // igual tem prioridade
     expect(acharPorNome("ANA LIME", cad)).toBeNull();         // dois parecidos: não arrisca
     expect(acharPorNome("JOSE SANTOS", cad)).toBeNull();
