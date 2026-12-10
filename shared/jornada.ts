@@ -156,7 +156,7 @@ export const fmtMin = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}h${String(
 // ── Pontos a corrigir (relatório para o colaborador ajustar no Zorya) ──
 // Regra: primeiro conta as batidas. 4 batidas (ou 2 num dia curto, até 6 h) = dia completo, mesmo com atraso.
 // Faltando alguma, compara com os horários de costume da pessoa naquele mês para dizer qual ficou faltando.
-export type ItemCorrecao = { tipo: "entrada" | "almoco" | "almoco1" | "saida" | "impar"; texto: string; previsto: string | null };
+export type ItemCorrecao = { tipo: "entrada" | "almoco" | "almoco1" | "saida" | "impar" | "repetida"; texto: string; previsto: string | null };
 /** Horários de costume: entrada, saída p/ almoço, volta, saída (em minutos). */
 export type Costume = { E: number; L1: number; L2: number; S: number; fonte: "batidas" | "jornada" };
 

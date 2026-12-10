@@ -134,3 +134,15 @@ export function batidasDoDia(porCadastro: { cadastro: string; horas: string[] }[
   if (uniao.length % 2 === 0 && uniao.length > melhor.horas.length) return { horas: uniao, cadastro: null, juntou: true };
   return { horas: melhor.horas, cadastro: melhor.cadastro, juntou: false };
 }
+
+/**
+ * Batidas que o Zorya CONSIDERA mas vieram repetidas no mesmo minuto (ex.: 08:30 duas vezes).
+ * O Zorya pode parear a cópia (08:30 → 08:30) e errar o banco de horas: o RH deve desconsiderar a cópia no Zorya.
+ * Recebe só as consideradas (status = true) de UM cadastro.
+ */
+export function repetidas(horas: string[]): { hora: string; vezes: number }[] {
+  const c = new Map<string, number>();
+  for (const h of horas) { const k = h.slice(0, 5); if (/^\d{2}:\d{2}$/.test(k)) c.set(k, (c.get(k) ?? 0) + 1); }
+  return Array.from(c.entries()).filter(([, n]) => n > 1).map(([hora, vezes]) => ({ hora, vezes })).sort((a, b) => a.hora.localeCompare(b.hora));
+}
+export const textoRepetida = (r: { hora: string; vezes: number }) => `Desconsiderar no Zorya a batida repetida das ${r.hora} (veio ${r.vezes} vezes)`;
