@@ -9,9 +9,11 @@ import { abrirRelatorioPDF, baixarExcel, nomeBonito } from "@/lib/relatorioPonto
 import { BarraFiltros, BotaoRelatorio, Campo, Kpi, Quadro } from "@/components/PontoUI";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { AlertTriangle, CalendarX2, Coffee, Copy, LogIn, LogOut, Loader2, PenLine, Play, Search, Square, X } from "lucide-react";
+import { AlertTriangle, CalendarX2, Coffee, Copy, LogIn, LogOut, Loader2, PenLine, Play, Search, ShieldCheck, Square, X } from "lucide-react";
 
 type Dia = { data: string; horas: string[]; manuais: string[]; itens: ItemCorrecao[] };
+/** Dia que pareceria incompleto, mas o RH já resolveu no Zorya (abono, feriado, folga, observação). */
+type Justificado = { data: string; horas: string[]; motivo: string; itens: ItemCorrecao[] };
 type Tipo = ItemCorrecao["tipo"] | "todos";
 
 const DIAS = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
@@ -51,6 +53,9 @@ export function ZoryaPontosCorrigir() {
   const [progresso, setProgresso] = useState({ feitos: 0, total: 0, atual: "" });
   const [dias, setDias] = useState<Dia[] | null>(null);
   const [info, setInfo] = useState({ diasComPonto: 0, erros: [] as string[], periodo: ["", ""] as [string, string] });
+  const [justificados, setJustificados] = useState<Justificado[]>([]);
+  const [folhaEm, setFolhaEm] = useState<string | null>(null);
+  const [verJust, setVerJust] = useState(false);
   const [filtro, setFiltro] = useState<Tipo>("todos");
   const parar = useRef(false);
 
@@ -66,9 +71,9 @@ export function ZoryaPontosCorrigir() {
     const emps = todasEmpresas || !p.empregador ? p.empregadores.map((e) => e.id) : [p.empregador.id];
     const pedacos = meses(de, ate).reverse(); // do mais recente para o mais antigo
     parar.current = false;
-    setRodando(true); setDias([]); setFiltro("todos");
+    setRodando(true); setDias([]); setFiltro("todos"); setJustificados([]); setFolhaEm(null); setVerJust(false);
     setProgresso({ feitos: 0, total: pedacos.length, atual: "" });
-    const acumulado: Dia[] = []; let comPonto = 0; const erros: string[] = [];
+    const acumulado: Dia[] = []; const just: Justificado[] = []; let comPonto = 0; const erros: string[] = []; let folha: string | null = null;
     let i = 0;
     const trabalhador = async () => {
       while (i < pedacos.length && !parar.current) {
@@ -80,7 +85,11 @@ export function ZoryaPontosCorrigir() {
             jornada: p.jornada ? { entrada: p.jornada.entrada, saida: p.jornada.saida, intervalo: p.jornada.intervalo } : null })
             .catch((e: Error) => { if (tentativa === 1) erros.push(`${nomeMes(a)}: ${e.message}`); return null; });
         }
-        if (r) { acumulado.push(...r.dias); comPonto += r.diasComPonto; }
+        if (r) {
+          acumulado.push(...r.dias); comPonto += r.diasComPonto;
+          just.push(...(r.justificados ?? [])); if (r.folha?.atualizadoEm && (!folha || r.folha.atualizadoEm > folha)) folha = r.folha.atualizadoEm;
+          setJustificados([...just].sort((x, y) => y.data.localeCompare(x.data))); setFolhaEm(folha);
+        }
         setDias([...acumulado].sort((x, y) => x.data.localeCompare(y.data)));
         setProgresso((x) => ({ ...x, feitos: x.feitos + 1 }));
       }
@@ -129,13 +138,18 @@ export function ZoryaPontosCorrigir() {
     });
   }
   function relatorioExcel() {
-    baixarExcel(`pontos_a_corrigir_${nome.split(" ").slice(0, 2).join("_")}.xlsx`, [{ nome: "Pontos a corrigir", linhas: lista.map((d) => ({
+    const corrigir = { nome: "Pontos a corrigir", linhas: lista.map((d) => ({
       Colaborador: nome, Data: dataBR(d.data), Dia: diaDaSemana(d.data), "Batidas registradas": batidasTxt(d),
       "O que corrigir": d.itens.map((i) => i.texto).join("; "), "Horário previsto": d.itens.map((i) => i.previsto ?? "").filter(Boolean).join(" / "),
       "Sem entrada": d.itens.some((i) => i.tipo === "entrada") ? "Sim" : "", "Sem almoço": d.itens.some((i) => i.tipo === "almoco" || i.tipo === "almoco1") ? "Sim" : "",
       "Sem saída": d.itens.some((i) => i.tipo === "saida") ? "Sim" : "",
       "Batida repetida": d.itens.filter((i) => i.tipo === "repetida").map((i) => i.texto.replace(/^Desconsiderar no Zorya a batida repetida das /, "")).join("; "),
-    })) }]);
+    })) };
+    const just = { nome: "Justificados no Zorya", linhas: justificados.map((d) => ({
+      Colaborador: nome, Data: dataBR(d.data), Dia: diaDaSemana(d.data), "Batidas registradas": d.horas.join("  "), "Motivo no Zorya": d.motivo,
+      "Sem isso faltaria": d.itens.map((i) => i.texto).join("; "),
+    })) };
+    baixarExcel(`pontos_a_corrigir_${nome.split(" ").slice(0, 2).join("_")}.xlsx`, justificados.length ? [corrigir, just] : [corrigir]);
   }
 
   const pct = progresso.total ? Math.round((progresso.feitos / progresso.total) * 100) : 0;
@@ -197,13 +211,14 @@ export function ZoryaPontosCorrigir() {
 
       {dias && (
         <>
-          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+          <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3">
             <Kpi rotulo="Dias para corrigir" valor={dias.length} sub={!rodando && info.diasComPonto ? `de ${info.diasComPonto} dias com ponto` : "no período"} tom="azul" icone={CalendarX2} ativo={filtro === "todos"} onClick={() => setFiltro("todos")} />
             <Kpi rotulo="Sem entrada" valor={conta.entrada} sub="não bateu ao chegar" tom="vermelho" icone={LogIn} ativo={filtro === "entrada"} onClick={() => setFiltro(filtro === "entrada" ? "todos" : "entrada")} />
             <Kpi rotulo="Sem almoço" valor={conta.almoco} sub="nem saída nem volta" tom="amarelo" icone={Coffee} ativo={filtro === "almoco"} onClick={() => setFiltro(filtro === "almoco" ? "todos" : "almoco")} />
             <Kpi rotulo="1 batida do almoço" valor={conta.almoco1 + conta.impar} sub="faltou a saída ou a volta" tom="laranja" icone={Coffee} ativo={filtro === "almoco1"} onClick={() => setFiltro(filtro === "almoco1" ? "todos" : "almoco1")} />
             <Kpi rotulo="Sem saída" valor={conta.saida} sub="não bateu ao ir embora" tom="roxo" icone={LogOut} ativo={filtro === "saida"} onClick={() => setFiltro(filtro === "saida" ? "todos" : "saida")} />
             <Kpi rotulo="Batidas repetidas" valor={conta.repetida} sub="o Zorya conta a cópia: desconsiderar" tom="cinza" icone={Copy} ativo={filtro === "repetida"} onClick={() => setFiltro(filtro === "repetida" ? "todos" : "repetida")} />
+            <Kpi rotulo="Justificados no Zorya" valor={justificados.length} sub={folhaEm ? "abono, feriado, folga, observação" : "folha do Zorya não importada"} tom="verde" icone={ShieldCheck} ativo={verJust} onClick={() => setVerJust(!verJust)} />
           </div>
 
           <Quadro titulo={<>{rotFiltro} <span className="text-muted-foreground font-normal">({lista.length})</span></>}
@@ -237,6 +252,25 @@ export function ZoryaPontosCorrigir() {
               </div>
             )}
           </Quadro>
+
+          {verJust && (
+            <Quadro titulo={<>Justificados no Zorya <span className="text-muted-foreground font-normal">({justificados.length})</span></>}
+              extra={<span>{folhaEm ? `Folha do Zorya importada em ${new Date(folhaEm).toLocaleDateString("pt-BR")}` : "Importe a folha do Zorya para ver abonos e observações"}</span>}>
+              {justificados.length === 0 ? (
+                <p className="py-8 text-center text-sm text-muted-foreground">{folhaEm ? "Nenhum dia justificado no período." : "A folha do Zorya (abonos, feriados, observações) ainda não foi importada para este colaborador."}</p>
+              ) : (
+                <div className="max-h-[50vh] overflow-y-auto divide-y">
+                  {justificados.map((d) => (
+                    <div key={d.data} className="px-4 py-2.5 grid grid-cols-1 md:grid-cols-[12rem_13rem_minmax(0,1fr)] gap-x-4 gap-y-1 items-center">
+                      <div><span className="text-sm font-medium tabular-nums">{dataBR(d.data)}</span> <span className="text-xs text-muted-foreground">{diaDaSemana(d.data)}</span></div>
+                      <div className="font-mono text-xs tabular-nums">{d.horas.join(" · ")}</div>
+                      <div className="text-xs"><span className="inline-flex items-center gap-1 font-semibold px-2 py-0.5 rounded border bg-emerald-50 text-emerald-800 border-emerald-200"><ShieldCheck className="w-3 h-3" />{d.motivo}</span></div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Quadro>
+          )}
         </>
       )}
     </div>
