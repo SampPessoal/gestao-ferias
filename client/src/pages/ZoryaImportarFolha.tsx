@@ -15,6 +15,29 @@ export default function ZoryaImportarFolha() {
   const [log, setLog] = useState<string[]>([]);
   const [tot, setTot] = useState({ pessoas: 0, dias: 0, fim: false });
   const fila = useRef(Promise.resolve());
+  const [colando, setColando] = useState(false);
+  const anotar = (t: string) => setLog((l) => [`${new Date().toLocaleTimeString("pt-BR")} · ${t}`, ...l].slice(0, 200));
+
+  /** Dados copiados no Zorya e colados aqui (Ctrl+V): {"tipo":"zorya-folha","pessoas":[...]} */
+  async function colar(texto: string) {
+    let dados: { tipo?: string; pessoas?: Pessoa[] };
+    try { dados = JSON.parse(texto); } catch { anotar("O texto colado não são dados da folha do Zorya."); return; }
+    if (dados?.tipo !== "zorya-folha" || !Array.isArray(dados.pessoas)) { anotar("O texto colado não são dados da folha do Zorya."); return; }
+    setColando(true);
+    let pessoas = 0, dias = 0;
+    try {
+      for (let i = 0; i < dados.pessoas.length; i += 25) {
+        const r = await importar.mutateAsync({ pessoas: dados.pessoas.slice(i, i + 25) as never });
+        pessoas += r.pessoas; dias += r.dias;
+        setTot({ pessoas, dias, fim: false });
+        anotar(`Gravados ${pessoas} de ${dados.pessoas.length} cadastros do Zorya`);
+      }
+      setTot({ pessoas, dias, fim: true });
+      anotar(`Importação concluída: ${pessoas} cadastros, ${dias} dias com registro no Zorya.`);
+      status.refetch();
+    } catch (e) { anotar(`Erro: ${(e as Error).message}`); }
+    setColando(false);
+  }
 
   useEffect(() => {
     const anota = (t: string) => setLog((l) => [`${new Date().toLocaleTimeString("pt-BR")} · ${t}`, ...l].slice(0, 200));
@@ -57,6 +80,18 @@ export default function ZoryaImportarFolha() {
           <p className="text-muted-foreground">Guardado hoje: <strong>{status.data?.pessoas ?? 0}</strong> colaborador(es)
             {status.data?.atualizadoEm ? <> · última importação em {new Date(status.data.atualizadoEm).toLocaleString("pt-BR", { timeZone: "America/Bahia" })}</> : null}</p>
         </div>
+      </div>
+      <div className="rounded-xl border bg-card px-5 py-4 space-y-2">
+        <p className="text-sm font-medium">Colar dados copiados do Zorya</p>
+        <textarea
+          aria-label="Colar dados do Zorya"
+          placeholder={colando ? "Gravando…" : "Clique aqui e cole (Ctrl+V) os dados copiados no Zorya"}
+          disabled={colando}
+          className="w-full h-24 rounded-md border bg-muted/30 px-3 py-2 text-xs font-mono"
+          value=""
+          onChange={() => {}}
+          onPaste={(e) => { e.preventDefault(); colar(e.clipboardData.getData("text")); }}
+        />
       </div>
       <Quadro titulo={<span className="inline-flex items-center gap-2">{tot.fim ? <CheckCircle2 className="w-4 h-4 text-emerald-600" /> : <Loader2 className="w-4 h-4 animate-spin text-blue-600" />}
         {tot.fim ? "Importação concluída" : "Aguardando dados do Zorya…"}</span>}
