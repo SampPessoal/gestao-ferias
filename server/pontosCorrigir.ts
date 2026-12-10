@@ -10,7 +10,7 @@ import { getDb } from "./db";
 import { hojeBahia, somarDias } from "./juliaDia";
 import { buscarRegistros, configZorya, ligarColaboradores } from "./zorya";
 import { jornadasDosAtivos } from "./jornada";
-import { costumeDoPeriodo, faltandoNoDia, jornadaDoCadastro, juntarMadrugada, paraHora, type ItemCorrecao, type Jornada } from "../shared/jornada";
+import { costumeDoPeriodo, ehNoturna, faltandoNoDia, jornadaDoCadastro, juntarMadrugada, juntarTurnoNoturno, paraHora, type ItemCorrecao, type Jornada } from "../shared/jornada";
 import { batidasDoDia, normalizarNome, repetidas, separarDataHora, textoRepetida } from "../shared/zorya";
 
 /** Primeiro dia com batidas no Zorya (FREIRE começou em out/2017; as outras em nov/2017). */
@@ -57,12 +57,15 @@ export const pontosCorrigirRouter = router({
     if (!cfg.token) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "A integração com o Zorya não está configurada." });
     const hoje = hojeBahia();
     const fim = input.fim >= hoje ? somarDias(hoje, -1) : input.fim;
+    // Turno da noite: a saída do último turno cai no dia seguinte, então busca um dia a mais
+    const noturna = ehNoturna(input.jornada);
+    const fimBusca = noturna ? somarDias(fim, 1) : fim;
     if (fim < input.inicio) return { dias: [], diasComPonto: 0, costume: null as string | null, costumeFonte: null as "batidas" | "jornada" | null, nomeZorya: null as string | null };
 
     // Um empregador por chamada (o Zorya recusa vários juntos)
     const dados = [];
     for (const e of input.empregadores) {
-      try { dados.push(...(await buscarRegistros(cfg.token, [e], input.inicio, fim, 60_000))); }
+      try { dados.push(...(await buscarRegistros(cfg.token, [e], input.inicio, fimBusca, 60_000))); }
       catch (err) { throw new TRPCError({ code: "BAD_GATEWAY", message: `O Zorya não respondeu para ${input.inicio.slice(5, 7)}/${input.inicio.slice(0, 4)}: ${(err as Error).message}` }); }
     }
     // Liga pelo nome (regra do sistema) e fica só com as batidas deste colaborador
@@ -74,7 +77,7 @@ export const pontosCorrigirRouter = router({
     for (const p of meus) for (const r of p.registros) {
       if (!r.status) continue; // desconsiderada no Zorya
       const { data: d, hora } = separarDataHora(r.datahora);
-      if (d < input.inicio || d > fim) continue;
+      if (d < input.inicio || d > fimBusca) continue;
       const porCad = brutos.get(d) ?? new Map<string, string[]>();
       porCad.set(p.idfuncionario, [...(porCad.get(p.idfuncionario) ?? []), hora]);
       brutos.set(d, porCad);
@@ -91,7 +94,10 @@ export const pontosCorrigirRouter = router({
     const j: Jornada | null = input.jornada ? { ...input.jornada, fonte: "cadastro" } : null;
     // Horários de costume deste mês (pelos dias completos dele); sem dias completos, usa a jornada
     // Saída depois da meia-noite conta no dia anterior
-    const juntos = juntarMadrugada(new Map(Array.from(porDia.entries()).map(([d, x]) => [d, Array.from(x.horas)])), (d) => somarDias(d, -1));
+    // Turno da noite: as batidas da manhã são do turno da véspera. Nos outros: saída depois da meia-noite conta no dia anterior.
+    const brutoPorDia = new Map(Array.from(porDia.entries()).map(([d, x]) => [d, Array.from(x.horas)]));
+    const juntos = new Map(Array.from((noturna ? juntarTurnoNoturno(brutoPorDia, j, (d) => somarDias(d, -1)) : juntarMadrugada(brutoPorDia, (d) => somarDias(d, -1))).entries())
+      .filter(([d]) => d >= input.inicio && d <= fim));
     const costume = costumeDoPeriodo(Array.from(juntos.values()), j);
     const mostrar = (h: string) => (Number(h.slice(0, 2)) >= 24 ? `${String(Number(h.slice(0, 2)) - 24).padStart(2, "0")}${h.slice(2)} (+1 dia)` : h);
     const dias: { data: string; horas: string[]; manuais: string[]; itens: ItemCorrecao[] }[] = [];
