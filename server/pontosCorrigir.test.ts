@@ -8,7 +8,15 @@ const tipos = (h: string[]) => faltandoNoDia(c, h).map((i) => i.tipo);
 describe("pontos a corrigir", () => {
   it("costume pela jornada põe o almoço no meio", () => expect([c.L1, c.L2]).toEqual([720, 780]));
   it("4 batidas = completo, mesmo chegando tarde", () => expect(tipos(["11:05", "13:03", "14:03", "17:31"])).toEqual([]));
-  it("2 batidas num dia curto (sábado) = completo", () => expect(tipos(["08:00", "12:00"])).toEqual([]));
+  it("2 batidas num dia curto de sábado = completo", () => expect(faltandoNoDia(c, ["08:00", "12:00"], { fimDeSemana: true })).toEqual([]));
+  it("dia de semana: entrou e saiu para o almoço e não voltou (Rafaela 16/12/2020)", () => {
+    const k = { E: 510, L1: 799, L2: 858, S: 1050, fonte: "batidas" as const }; // 08:30 · 13:19 · 14:18 · 17:30
+    expect(faltandoNoDia(k, ["08:32", "13:42"]).map((i) => i.texto)).toEqual(["Saída ou volta do almoço (só uma foi batida)", "Saída da empresa"]);
+  });
+  it("dia de semana: meio expediente que termina perto da saída de costume = completo", () => {
+    const k = { E: 780, L1: 960, L2: 1020, S: 1080, fonte: "batidas" as const }; // 13:00 · 16:00 · 17:00 · 18:00
+    expect(faltandoNoDia(k, ["13:00", "18:00"])).toEqual([]);
+  });
   it("só entrada e saída num dia cheio: falta o almoço", () => {
     const r = faltandoNoDia(c, ["08:02", "17:10"]);
     expect(r.map((i) => i.tipo)).toEqual(["almoco"]);

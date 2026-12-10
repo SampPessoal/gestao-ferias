@@ -2,7 +2,7 @@
 // (tabela zoryaMarcacao); sem ela, explica o que falta e aponta a página.
 import { acharPorNome, type Colab, nomeBonito, normalizar, palavrasDoNome, type RespostaJulia } from "./julia";
 import { hojeBahia, somarDias } from "./juliaDia";
-import { dataBR, formatarMinutos, minutosTrabalhados, normalizarNome, separarDataHora } from "../shared/zorya";
+import { dataBR, formatarMinutos, minutosTrabalhados, normalizarNome, separarDataHora, horasUnicas } from "../shared/zorya";
 
 const LINK = "/zorya/registros-ponto";
 
@@ -47,7 +47,7 @@ export async function tentarPonto(pergunta: string, cs: Colab[]): Promise<Respos
   const porId = new Map(cs.map((c) => [c.id, c]));
   const doCadastro = (nome: string | null) => { const l = mapa.get(normalizarNome(nome)); return l ? porId.get(l.id) ?? null : null; };
   let pessoas = copia.dados.map((p) => {
-    const horas = p.registros.filter((r) => r.status !== false).map((r) => separarDataHora(r.datahora).hora).sort();
+    const horas = horasUnicas(p.registros.filter((r) => r.status !== false).map((r) => separarDataHora(r.datahora).hora)); // repetida no mesmo minuto conta 1 vez
     return { p, c: doCadastro(p.nome), horas };
   }).filter((x) => x.horas.length);
   if (alvo) pessoas = pessoas.filter((x) => x.c?.id === alvo.id);

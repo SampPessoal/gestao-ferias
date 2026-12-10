@@ -11,7 +11,7 @@ import { hojeBahia, somarDias } from "./juliaDia";
 import { buscarRegistros, configZorya, ligarColaboradores } from "./zorya";
 import { jornadasDosAtivos } from "./jornada";
 import { costumeDoPeriodo, faltandoNoDia, jornadaDoCadastro, juntarMadrugada, paraHora, type ItemCorrecao, type Jornada } from "../shared/jornada";
-import { normalizarNome, separarDataHora } from "../shared/zorya";
+import { batidasDoDia, normalizarNome, separarDataHora } from "../shared/zorya";
 
 /** Primeiro dia com batidas no Zorya (FREIRE começou em out/2017; as outras em nov/2017). */
 export const INICIO_ZORYA = "2017-10-01";
@@ -68,15 +68,23 @@ export const pontosCorrigirRouter = router({
     // Liga pelo nome (regra do sistema) e fica só com as batidas deste colaborador
     const mapa = await ligarColaboradores(dados.map((d) => d.nome ?? ""));
     const meus = dados.filter((d) => mapa.get(normalizarNome(d.nome ?? ""))?.id === input.colaboradorId);
-    const porDia = new Map<string, { horas: Set<string>; manuais: Set<string> }>();
+    // Por dia e por cadastro do Zorya (a mesma pessoa pode ter sido recadastrada): só as consideradas
+    const brutos = new Map<string, Map<string, string[]>>();
+    const manuaisDia = new Map<string, Set<string>>();
     for (const p of meus) for (const r of p.registros) {
       if (!r.status) continue; // desconsiderada no Zorya
       const { data: d, hora } = separarDataHora(r.datahora);
       if (d < input.inicio || d > fim) continue;
-      const x = porDia.get(d) ?? { horas: new Set<string>(), manuais: new Set<string>() };
-      x.horas.add(hora.slice(0, 5));
-      if (r.origem === 4) x.manuais.add(hora.slice(0, 5));
-      porDia.set(d, x);
+      const porCad = brutos.get(d) ?? new Map<string, string[]>();
+      porCad.set(p.idfuncionario, [...(porCad.get(p.idfuncionario) ?? []), hora]);
+      brutos.set(d, porCad);
+      if (r.origem === 4) manuaisDia.set(d, (manuaisDia.get(d) ?? new Set<string>()).add(hora.slice(0, 5)));
+    }
+    // Repetidas no mesmo minuto contam uma vez; com dois cadastros no dia, vale um só (regra única em shared/zorya)
+    const porDia = new Map<string, { horas: Set<string>; manuais: Set<string> }>();
+    for (const [d, porCad] of Array.from(brutos.entries())) {
+      const r = batidasDoDia(Array.from(porCad.entries()).map(([cadastro, horas]) => ({ cadastro, horas })));
+      porDia.set(d, { horas: new Set(r.horas), manuais: new Set(Array.from(manuaisDia.get(d) ?? []).filter((h) => r.horas.includes(h))) });
     }
     const j: Jornada | null = input.jornada ? { ...input.jornada, fonte: "cadastro" } : null;
     // Horários de costume deste mês (pelos dias completos dele); sem dias completos, usa a jornada
@@ -86,7 +94,8 @@ export const pontosCorrigirRouter = router({
     const mostrar = (h: string) => (Number(h.slice(0, 2)) >= 24 ? `${String(Number(h.slice(0, 2)) - 24).padStart(2, "0")}${h.slice(2)} (+1 dia)` : h);
     const dias: { data: string; horas: string[]; manuais: string[]; itens: ItemCorrecao[] }[] = [];
     for (const [d, horas] of Array.from(juntos.entries()).sort((a, b) => a[0].localeCompare(b[0]))) {
-      const itens = faltandoNoDia(costume, horas);
+      const dow = new Date(`${d}T12:00:00Z`).getUTCDay();
+      const itens = faltandoNoDia(costume, horas, { fimDeSemana: dow === 0 || dow === 6 });
       if (itens.length) dias.push({ data: d, horas: horas.map(mostrar), manuais: Array.from(porDia.get(d)?.manuais ?? []), itens });
     }
     const costumeTxt = costume ? `${paraHora(costume.E)} · ${paraHora(costume.L1)} · ${paraHora(costume.L2)} · ${paraHora(costume.S)}` : null;
