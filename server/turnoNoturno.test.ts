@@ -32,3 +32,22 @@ describe("turno da noite (12x36 das 19:00 às 07:00)", () => {
     expect(juntarTurnoNoturno(m, dia, ant)).toBe(m);
   });
 });
+
+import { juntarMadrugada } from "../shared/jornada";
+describe("noite extra de implantação (jornada normal)", () => {
+  const ant = (d: string) => new Date(Date.parse(`${d}T12:00:00Z`) - 864e5).toISOString().slice(0, 10);
+  it("entrou à noite e saiu de manhã: a manhã vai para o dia da entrada", () => {
+    const r = juntarMadrugada(new Map([["2026-11-26", ["18:59"]], ["2026-11-27", ["01:20", "02:20", "07:18"]]]), ant);
+    expect(r.get("2026-11-26")).toEqual(["18:59", "25:20", "26:20", "31:18"]);
+    expect(r.has("2026-11-27")).toBe(false);
+  });
+  it("virou a meia-noite batendo 23:59/00:00", () => {
+    const r = juntarMadrugada(new Map([["2026-11-23", ["18:45", "23:59"]], ["2026-11-24", ["00:00", "07:12"]]]), ant);
+    expect(r.get("2026-11-23")).toEqual(["18:45", "23:59", "24:00", "31:12"]);
+  });
+  it("dia normal esquecendo a saída não junta com a manhã seguinte", () => {
+    const r = juntarMadrugada(new Map([["2026-11-10", ["08:00", "12:00", "13:00"]], ["2026-11-11", ["08:05", "12:00", "13:00", "17:30"]]]), ant);
+    expect(r.get("2026-11-10")).toEqual(["08:00", "12:00", "13:00"]);
+    expect(r.get("2026-11-11")?.length).toBe(4);
+  });
+});
