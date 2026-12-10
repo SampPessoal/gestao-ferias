@@ -32,7 +32,7 @@ import {
   Shield, UserCircle, ShieldCheck, Wallet, Palmtree,
   CalendarCheck, ChevronRight, Settings, Bell, FileSpreadsheet, MapPin, Heart, Receipt, ArrowLeftRight, Sparkles,
   Eye, EyeOff
-, Smile , Cake, ClipboardCheck, History, PiggyBank, Fingerprint, Clock, ChevronDown } from "lucide-react";
+, Smile , Cake, ClipboardCheck, History, PiggyBank, Fingerprint, Clock, ChevronDown, CloudDownload } from "lucide-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { usePrivacy } from "@/contexts/PrivacyContext";
 import { useLocation } from "wouter";
@@ -112,6 +112,7 @@ const zoryaItems = [
   { icon: Clock, label: "Registros de Ponto", path: "/zorya/registros-ponto" },
 ];
 const zoryaAdminItems = [
+  { icon: CloudDownload, label: "Folha do Zorya", path: "/zorya/importar-folha" },
   { icon: Settings, label: "Configuração", path: "/zorya/configuracao" },
 ];
 

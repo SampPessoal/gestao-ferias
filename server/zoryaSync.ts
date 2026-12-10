@@ -233,6 +233,14 @@ export function agendarSincronizacaoZorya() {
       const r = await sincronizarZorya(inicio, hoje, "automatica");
       if (semanal) _semanaFeitaEm = hoje;
       console.log(`[zorya] sincronizado ${inicio} a ${hoje}: ${r.marcacoes} marcações de ${r.colaboradores} colaboradores.`);
+      // Uma vez por dia: folha do Zorya (abonos, observações, feriados, atestados) dos últimos 40 dias
+      if (semanal) {
+        try {
+          const { sincronizarFolha } = await import("./zoryaFolha");
+          const f = await sincronizarFolha(somarDias(hoje, -REVISAO_DIARIA_DIAS), hoje, "automatica");
+          console.log(f.erro ? `[zorya] folha falhou: ${f.erro}` : `[zorya] folha atualizada: ${f.pessoas} registros, ${f.dias} dias com anotação.`);
+        } catch (e) { console.error("[zorya] folha falhou:", (e as Error).message); }
+      }
     } catch (e) {
       console.error("[zorya] sincronização falhou:", (e as Error).message);
     }

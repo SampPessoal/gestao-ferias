@@ -16,3 +16,18 @@ describe("dia justificado no Zorya", () => {
     expect(justificativa(undefined)).toBeNull();
   });
 });
+
+import { diasDaApi } from "./zoryaFolha";
+describe("folha pela API (/timesheet-days)", () => {
+  it("guarda só dias com batida e com algo registrado", () => {
+    const r = diasDaApi([
+      { date: "2025-12-31", journeyName: "(DIA ABONADO PARCIALMENTE)", records: [{ time: "08:43" }, { time: "12:44" }], partialAllowance: true, allowanceHours: "03:59" },
+      { date: "2025-12-30", journeyName: "ESCALA PADRÃO 01", records: [{}, {}, {}, {}] },
+      { date: "2025-12-25", journeyName: "FERIADO NATAL", records: [] },
+      { date: "2025-12-08", journeyName: "ESCALA PADRÃO 01", records: [{}], note: "Saiu para o médico", medicalLicense: true },
+    ]);
+    expect(Object.keys(r).sort()).toEqual(["2025-12-08", "2025-12-31"]);
+    expect(r["2025-12-31"]).toEqual({ n: 2, j: "(DIA ABONADO PARCIALMENTE)", a: "horas", h: "03:59" });
+    expect(r["2025-12-08"].au).toBe("Atestado médico");
+  });
+});
