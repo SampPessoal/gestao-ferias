@@ -44,6 +44,7 @@ const MovimentacaoMes   = lazy(() => import("@/pages/MovimentacaoMes"));
 const AuxiliosBonusPanel = lazy(() => import("@/pages/AuxiliosBonusPanel"));
 const ZoryaRegistrosPonto = lazy(() => import("@/pages/ZoryaRegistrosPonto"));
 const ZoryaConfiguracao = lazy(() => import("@/pages/ZoryaConfiguracao"));
+const ZoryaImportarFolha = lazy(() => import("@/pages/ZoryaImportarFolha"));
 
 // Spinner de carregamento de página (usado pelo Suspense)
 function PageLoader() {
@@ -136,6 +137,7 @@ function Router() {
             <Route path="/auxilios-bonus" component={() => <AuxiliosBonusPanel />} />
             <Route path="/zorya/registros-ponto" component={() => <ZoryaRegistrosPonto />} />
             <Route path="/zorya/configuracao" component={() => <ProtectedLayout adminOnly><ZoryaConfiguracao /></ProtectedLayout>} />
+            <Route path="/zorya/importar-folha" component={() => <ProtectedLayout adminOnly><ZoryaImportarFolha /></ProtectedLayout>} />
             <Route path="/404" component={NotFound} />
             <Route component={NotFound} />
           </Switch>
