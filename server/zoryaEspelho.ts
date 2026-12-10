@@ -2,9 +2,11 @@
 // Os números vêm prontos da API oficial do Zorya, então batem com o que o RH vê lá:
 //   GET /timesheet       → totais (saldo, horas extras, faltas, carga cumprida, banco de horas)
 //   GET /timesheet-days  → dia a dia (jornada, batidas com as regras da folha aplicadas, observação, abono)
+import { sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod/v4";
 import { protectedProcedure, router } from "./_core/trpc";
+import { getDb } from "./db";
 import { configZorya, ligarColaboradores, paraYYYYMMDD, ZORYA_API } from "./zorya";
 import { cadastrosGuardados } from "./zoryaFolha";
 import { hojeBahia, somarDias } from "./juliaDia";
@@ -95,27 +97,38 @@ export const zoryaEspelhoRouter = router({
     if (!cfg.token) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "A integração com o Zorya não está configurada." });
     const fim = input.fim > hojeBahia() ? hojeBahia() : input.fim;
 
-    // Cadastros do Zorya desta pessoa (pelo nome, a regra do sistema). Pode haver mais de um (recadastro).
-    const guardados = await cadastrosGuardados();
-    const mapa = await ligarColaboradores(guardados.map((g) => g.nome));
-    const meus = guardados.filter((g) => mapa.get(normalizarNome(g.nome))?.id === input.colaboradorId);
-    if (!meus.length) return { achou: false as const, cadastros: [] as string[], nomeZorya: null as string | null, dias: [] as DiaEspelho[], totais: null };
-    const ids = Array.from(new Set(meus.map((m) => m.id))).slice(0, 5);
-
-    const q = (extra: Record<string, string>) => {
-      const p = new URLSearchParams({ startDate: paraYYYYMMDD(input.inicio), endDate: paraYYYYMMDD(fim), ...extra });
-      for (const id of ids) p.append("employeesId", id);
-      return p;
+    // Quem é a pessoa no Zorya: pelo CPF (traz todos os cadastros dela, inclusive recadastro); sem CPF, pelos
+    // cadastros guardados com o mesmo nome (regra do sistema), um por vez (um id de fora faz o Zorya recusar o pedido).
+    const db = await getDb();
+    const [c] = db ? ((await db.execute(sql`SELECT "cpf" FROM "colaboradores" WHERE "id" = ${input.colaboradorId}`)) as unknown as { cpf: string | null }[]) : [];
+    const cpf = (c?.cpf ?? "").replace(/\D/g, "");
+    const base = () => new URLSearchParams({ startDate: paraYYYYMMDD(input.inicio), endDate: paraYYYYMMDD(fim) });
+    const buscar = async (filtro: (p: URLSearchParams) => void) => {
+      const qd = base(); qd.set("limit", "50"); qd.set("page", "1"); filtro(qd);
+      const qt = base(); filtro(qt);
+      const [p, t] = await Promise.all([chamar<PessoaApi[]>(cfg.token!, "/timesheet-days", qd), chamar<TotaisApi[]>(cfg.token!, "/timesheet", qt)]);
+      return { pessoas: Array.isArray(p) ? p : [], totais: Array.isArray(t) ? t : [] };
     };
-    let pessoas: PessoaApi[], totais: TotaisApi[];
-    try {
-      [pessoas, totais] = await Promise.all([
-        chamar<PessoaApi[]>(cfg.token, "/timesheet-days", q({ limit: "50", page: "1" })).then((r) => (Array.isArray(r) ? r : [])),
-        chamar<TotaisApi[]>(cfg.token, "/timesheet", q({})).then((r) => (Array.isArray(r) ? r : [])),
-      ]);
-    } catch (e) {
-      throw new TRPCError({ code: "BAD_GATEWAY", message: `Não consegui buscar a folha no Zorya: ${(e as Error).message}` });
+    let pessoas: PessoaApi[] = [], totais: TotaisApi[] = [];
+    let erro: string | null = null;
+    if (cpf.length === 11) {
+      try { ({ pessoas, totais } = await buscar((q) => q.append("employeesCpf", cpf))); } catch (e) { erro = (e as Error).message; }
     }
+    if (!pessoas.length) {
+      const guardados = await cadastrosGuardados();
+      const mapa = await ligarColaboradores(guardados.map((g) => g.nome));
+      const ids = Array.from(new Set(guardados.filter((g) => mapa.get(normalizarNome(g.nome))?.id === input.colaboradorId).map((g) => g.id))).slice(0, 5);
+      const res = await Promise.allSettled(ids.map((id) => buscar((q) => q.append("employeesId", id))));
+      for (const r of res) {
+        if (r.status === "fulfilled") { pessoas.push(...r.value.pessoas); totais.push(...r.value.totais); }
+        else erro = erro ?? (r.reason as Error).message;
+      }
+    }
+    if (!pessoas.length) {
+      if (erro) throw new TRPCError({ code: "BAD_GATEWAY", message: `Não consegui buscar a folha no Zorya: ${erro}` });
+      return { achou: false as const, cadastros: [] as string[], nomeZorya: null as string | null, dias: [] as DiaEspelho[], totais: null };
+    }
+    const ids = Array.from(new Set(pessoas.map((p) => String(p.employeeId ?? "")).filter(Boolean)));
     const dias = montarDias(pessoas).filter((d) => d.data >= input.inicio && d.data <= fim);
     // Cadastro principal: o que mais tem batidas no período
     const conta = new Map<string, number>();
@@ -123,7 +136,7 @@ export const zoryaEspelhoRouter = router({
     const principal = Array.from(conta.entries()).sort((a, b) => b[1] - a[1])[0]?.[0] ?? ids[0];
     const ativos = totais.filter((t) => conta.has(String(t.colaborador)) || String(t.colaborador) === principal);
     return {
-      achou: true as const, cadastros: ids, nomeZorya: pessoas.find((p) => String(p.employeeId) === principal)?.name ?? meus[0].nome,
+      achou: true as const, cadastros: ids, nomeZorya: pessoas.find((p) => String(p.employeeId) === principal)?.name ?? pessoas[0]?.name ?? null,
       dias, totais: montarTotais(ativos.length ? ativos : totais, principal),
     };
   }),
