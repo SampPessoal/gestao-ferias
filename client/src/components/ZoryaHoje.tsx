@@ -91,8 +91,8 @@ export function ZoryaHoje() {
     && (setor === "todos" || p.setor === setor)
     && (!busca.trim() || contemTexto(p.nome, busca))), [q.data, foraDoRH, empresa, setor, busca]);
   const contagem = useMemo(() => {
-    const c: Record<string, number> = { bateram: 0, atrasados: 0, faltando: 0, trabalhando: 0, intervalo: 0, saiu: 0, nao_bateu: 0, ausente: 0, nao_bate_ponto: 0, entra_depois: 0 };
-    for (const p of base) { c[p.situacao]++; if (p.batidas.length) c.bateram++; if (p.avaliacao?.entrada?.status === "atrasado") c.atrasados++; if (p.avaliacao?.faltas?.length) c.faltando++; }
+    const c: Record<string, number> = { bateram: 0, atrasados: 0, faltando: 0, trabalhando: 0, intervalo: 0, saiu: 0, nao_bateu: 0, ausente: 0, nao_bate_ponto: 0, entra_depois: 0, repetidas: 0 };
+    for (const p of base) { c[p.situacao]++; if (p.batidas.length) c.bateram++; if (p.avaliacao?.entrada?.status === "atrasado") c.atrasados++; if (p.avaliacao?.faltas?.length) c.faltando++; if (p.batidas.some((b) => b.status && !b.conta)) c.repetidas++; }
     return c;
   }, [base]);
   const lista = useMemo(() => {
@@ -221,7 +221,17 @@ export function ZoryaHoje() {
                       {p.jornada && <> · <span title={p.jornada.fonte === "estimada" ? "Jornada estimada pelo histórico de batidas (confirme na aba Jornadas)" : "Jornada do cadastro"}>
                         jornada {p.jornada.entrada}–{p.jornada.saida}{p.jornada.fonte === "estimada" ? "*" : ""}</span></>}
                     </p>
-                    {p.avaliacao && <div className="flex flex-wrap gap-1 mt-1.5"><SelosPontualidade a={p.avaliacao} /></div>}
+                    {(p.avaliacao || p.batidas.some((b) => b.status && !b.conta)) && (
+                      <div className="flex flex-wrap gap-1 mt-1.5">
+                        <SelosPontualidade a={p.avaliacao} />
+                        {p.batidas.some((b) => b.status && !b.conta) && (
+                          <span title="A mesma batida entrou mais de uma vez no Zorya e ele conta a cópia. Desconsidere a cópia no Zorya para o banco de horas não errar."
+                            className="text-[10px] font-semibold px-1.5 py-0.5 rounded whitespace-nowrap bg-cyan-100 text-cyan-800">
+                            Batida repetida: {Array.from(new Set(p.batidas.filter((b) => b.status && !b.conta).map((b) => b.hora.slice(0, 5)))).join(", ")}
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
                   <div className="hidden md:flex flex-wrap gap-1">
                     {p.batidas.length ? p.batidas.map((b, i) => <ChipBatida key={i} b={b} onClick={() => setDetalhe({ p, b })} />) : <span className="text-xs text-muted-foreground/60">—</span>}

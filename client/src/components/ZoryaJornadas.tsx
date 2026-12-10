@@ -25,7 +25,7 @@ const bonito = (n: string) => n.trim().toLowerCase().replace(/(^|\s)\S/g, (l) =>
 type Linha = {
   id: number; nome: string; empresa: string | null; setor: string | null; vinculo: string | null; jornada: Jornada | null;
   dias: number; foraJornada: number; atrasos: number; minAtraso: number; adiantados: number; saidasAntes: number; minSaidaAntes: number;
-  saidasDepois: number; minSaidaDepois: number; incompletos: number; ajustesManuais: number; semEntrada: number; semIntervalo: number; semSaida: number; intervaloLongo: number; minTrabalhado: number; minPrevisto: number;
+  saidasDepois: number; minSaidaDepois: number; incompletos: number; ajustesManuais: number; repetidas: number; semEntrada: number; semIntervalo: number; semSaida: number; intervaloLongo: number; minTrabalhado: number; minPrevisto: number;
 };
 
 /** Colunas numéricas da tabela: [linha 1, linha 2, explicação]. */
@@ -38,6 +38,7 @@ const COLUNAS: [string, string, string][] = [
   ["Intervalo", "longo", "Intervalo maior que o previsto"],
   ["Batidas", "faltando", "Dias sem a batida de entrada, do intervalo ou de saída"],
   ["Ajustes", "manuais", "Batidas lançadas por solicitação aprovada no Zorya"],
+  ["Batidas", "repetidas", "A mesma batida entrou 2 vezes no mesmo minuto e o Zorya conta a cópia: desconsidere a cópia no Zorya"],
   ["Outro", "turno", "Dias em que bateu 3 h ou mais fora da jornada — confira a jornada da ficha"],
 ];
 
@@ -61,7 +62,7 @@ export function ZoryaJornadas() {
   const utils = trpc.useUtils();
   const [busca, setBusca] = useState("");
   const [setor, setSetor] = useState("todos");
-  const [filtro, setFiltro] = useState<"todos" | "atrasos" | "sem" | "estimada" | "antes" | "depois" | "fora" | "faltando">("todos");
+  const [filtro, setFiltro] = useState<"todos" | "atrasos" | "sem" | "estimada" | "antes" | "depois" | "fora" | "faltando" | "repetidas">("todos");
   const [sel, setSel] = useState<Set<number>>(new Set());
   const [editar, setEditar] = useState(false);
   const [form, setForm] = useState({ entrada: "08:00", saida: "17:00", intervalo: "1" });
@@ -77,7 +78,7 @@ export function ZoryaJornadas() {
   const setores = useMemo(() => Array.from(new Set(linhas.map((l) => l.setor).filter(Boolean) as string[])).sort(), [linhas]);
   const lista = useMemo(() => linhas.filter((l) => (setor === "todos" || l.setor === setor) && (!busca.trim() || contemTexto(l.nome, busca))
     && (filtro === "todos" || (filtro === "atrasos" && l.atrasos > 0) || (filtro === "sem" && !l.jornada) || (filtro === "estimada" && l.jornada?.fonte === "estimada")
-      || (filtro === "faltando" && l.incompletos > 0) || (filtro === "fora" && l.foraJornada > 0) || (filtro === "antes" && l.saidasAntes > 0) || (filtro === "depois" && l.saidasDepois > 0)))
+      || (filtro === "faltando" && l.incompletos > 0) || (filtro === "repetidas" && l.repetidas > 0) || (filtro === "fora" && l.foraJornada > 0) || (filtro === "antes" && l.saidasAntes > 0) || (filtro === "depois" && l.saidasDepois > 0)))
     .sort((a, b) => filtro === "atrasos" ? b.minAtraso - a.minAtraso : filtro === "antes" ? b.minSaidaAntes - a.minSaidaAntes : filtro === "depois" ? b.minSaidaDepois - a.minSaidaDepois : (Number(b.dias > 0) - Number(a.dias > 0)) || a.nome.localeCompare(b.nome, "pt-BR")),
   [linhas, setor, busca, filtro]);
   const tot = useMemo(() => ({
@@ -104,7 +105,7 @@ export function ZoryaJornadas() {
     setSel(new Set()); utils.jornada.listar.invalidate(); utils.zoryaHoje.hoje.invalidate();
   }
 
-  const ROTULO_FILTRO: Record<typeof filtro, string> = { todos: "Todos", atrasos: "Com atrasos", faltando: "Batida faltando", antes: "Saíram antes",
+  const ROTULO_FILTRO: Record<typeof filtro, string> = { todos: "Todos", atrasos: "Com atrasos", faltando: "Batida faltando", repetidas: "Batidas repetidas", antes: "Saíram antes",
     depois: "Saíram depois", estimada: "Jornada estimada", sem: "Sem jornada", fora: "Outro turno" };
   const fimReal = q.data?.fim ?? fim;
   const jornadaTxt = (l: Linha) => l.jornada ? `${l.jornada.entrada}–${l.jornada.saida}${l.jornada.intervalo ? ` (int. ${fmtMin(l.jornada.intervalo)})` : ""}${l.jornada.fonte === "estimada" ? "*" : ""}` : "sem jornada";
@@ -123,13 +124,14 @@ export function ZoryaJornadas() {
         { rotulo: "Saídas antes", valor: lista.reduce((t, l) => t + l.saidasAntes, 0) },
         { rotulo: "Dias c/ batida faltando", valor: lista.reduce((t, l) => t + l.incompletos, 0) },
         { rotulo: "Ajustes manuais", valor: lista.reduce((t, l) => t + l.ajustesManuais, 0) },
+        { rotulo: "Batidas repetidas", valor: lista.reduce((t, l) => t + l.repetidas, 0) },
       ],
       colunas: [{ titulo: "Colaborador", largura: "19%" }, { titulo: "Setor", largura: "13%" }, { titulo: "Jornada" }, { titulo: "Dias", alinhar: "centro" },
         { titulo: "Atrasos", alinhar: "centro" }, { titulo: "Chegou antes", alinhar: "centro" }, { titulo: "Saiu antes", alinhar: "centro" }, { titulo: "Saiu depois", alinhar: "centro" },
-        { titulo: "Interv. longo", alinhar: "centro" }, { titulo: "Batidas faltando" }, { titulo: "Ajustes manuais", alinhar: "centro" }, { titulo: "Outro turno", alinhar: "centro" }],
+        { titulo: "Interv. longo", alinhar: "centro" }, { titulo: "Batidas faltando" }, { titulo: "Ajustes manuais", alinhar: "centro" }, { titulo: "Batidas repetidas", alinhar: "centro" }, { titulo: "Outro turno", alinhar: "centro" }],
       linhas: lista.map((l) => [bonito(l.nome) + (l.vinculo === "estagio" ? " (estágio)" : ""), l.setor ?? "", jornadaTxt(l), l.dias || "",
         vezMin(l.atrasos, l.minAtraso), l.adiantados || "", vezMin(l.saidasAntes, l.minSaidaAntes), vezMin(l.saidasDepois, l.minSaidaDepois),
-        l.intervaloLongo || "", faltasTxt(l), l.ajustesManuais || "", l.foraJornada || ""]),
+        l.intervaloLongo || "", faltasTxt(l), l.ajustesManuais || "", l.repetidas || "", l.foraJornada || ""]),
       observacoes: ["Tolerância de 5 min por batida (CLT, art. 58). Entre parênteses, o tempo somado no período. * jornada estimada pelo histórico de batidas.",
         "Considera só dias já encerrados. Ajustes manuais = batidas lançadas por solicitação aprovada no Zorya."],
     });
@@ -142,7 +144,7 @@ export function ZoryaJornadas() {
       "Dias com ponto": l.dias, Atrasos: l.atrasos, "Minutos de atraso": l.minAtraso, "Chegou antes": l.adiantados,
       "Saiu antes": l.saidasAntes, "Minutos saindo antes": l.minSaidaAntes, "Saiu depois": l.saidasDepois, "Minutos saindo depois": l.minSaidaDepois,
       "Intervalo longo": l.intervaloLongo, "Dias sem entrada": l.semEntrada, "Dias sem intervalo": l.semIntervalo, "Dias sem saída": l.semSaida,
-      "Ajustes manuais": l.ajustesManuais, "Dias fora da jornada": l.foraJornada,
+      "Ajustes manuais": l.ajustesManuais, "Batidas repetidas": l.repetidas, "Dias fora da jornada": l.foraJornada,
       "Horas trabalhadas": l.minTrabalhado ? fmtMin(l.minTrabalhado) : "", "Horas previstas": l.minPrevisto ? fmtMin(l.minPrevisto) : "",
     })) }]);
   }
@@ -165,6 +167,7 @@ export function ZoryaJornadas() {
               <SelectItem value="todos">Todos</SelectItem>
               <SelectItem value="atrasos">Com atrasos</SelectItem>
               <SelectItem value="faltando">Batida faltando</SelectItem>
+              <SelectItem value="repetidas">Batidas repetidas</SelectItem>
               <SelectItem value="antes">Saíram antes</SelectItem>
               <SelectItem value="depois">Saíram depois</SelectItem>
               <SelectItem value="estimada">Jornada estimada</SelectItem>
@@ -253,6 +256,7 @@ export function ZoryaJornadas() {
                       ) : null}
                     </Td>
                     <Td><Num v={l.ajustesManuais} cor="text-amber-700" /></Td>
+                    <Td><Num v={l.repetidas} cor="text-cyan-700" /></Td>
                     <Td><Num v={l.foraJornada} cor="text-zinc-700" /></Td>
                   </tr>
                 ))}
@@ -343,7 +347,14 @@ function DetalheDias({ linha, inicio, fim, onClose }: { linha: Linha; inicio: st
                   {d.horas.map((h, i) => <span key={h}>{i > 0 && " · "}{(d as { manuais?: string[] }).manuais?.includes(h)
                     ? <span className="text-amber-700 font-semibold" title="Lançamento manual (solicitação aprovada)">{h}✎</span> : h}</span>)}
                 </span>
-                <span className="flex flex-wrap gap-1 ml-auto"><SelosPontualidade a={d.avaliacao} /></span>
+                <span className="flex flex-wrap gap-1 ml-auto">
+                  <SelosPontualidade a={d.avaliacao} />
+                  {((d as { repetidas?: { hora: string; vezes: number }[] }).repetidas ?? []).map((r) => (
+                    <span key={r.hora} title="O Zorya conta a cópia: desconsidere-a no Zorya" className="text-[10px] font-semibold px-1.5 py-0.5 rounded whitespace-nowrap bg-cyan-100 text-cyan-800">
+                      Repetida {r.hora} ({r.vezes}×)
+                    </span>
+                  ))}
+                </span>
               </div>
             ))}
           </div>
