@@ -1,6 +1,6 @@
 // Zorya › Pontos a corrigir: para UM colaborador, busca no Zorya (desde 2017, quando começou o uso) os dias em que
-// ele bateu só parte do ponto (esqueceu entrada, almoço ou saída). Dias sem nenhuma batida não entram:
-// falta, férias, atestado e folga o RH já trata direto no Zorya.
+// ele bateu só parte do ponto (esqueceu entrada, almoço ou saída), e os dias de trabalho em que não bateu nenhum
+// ponto (pela folha do Zorya: escala do dia sem batida, sem abono/atestado). Folga, férias e feriado não entram.
 // O cliente chama um mês por vez (o Zorya não aguenta períodos longos) e vai mostrando o progresso.
 import { sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
@@ -10,7 +10,7 @@ import { getDb } from "./db";
 import { hojeBahia, somarDias } from "./juliaDia";
 import { buscarRegistros, configZorya, ligarColaboradores } from "./zorya";
 import { jornadasDosAtivos } from "./jornada";
-import { justificativa, lerFolhas } from "./zoryaFolha";
+import { cadastrosGuardados, justificativa, lerFolhas, semNenhumPonto, type DiaFolha } from "./zoryaFolha";
 import { costumeDoPeriodo, ehNoturna, faltandoNoDia, jornadaDoCadastro, juntarMadrugada, juntarTurnoNoturno, paraHora, type ItemCorrecao, type Jornada } from "../shared/jornada";
 import { batidasDoDia, normalizarNome, repetidas, separarDataHora, textoRepetida } from "../shared/zorya";
 
@@ -102,9 +102,15 @@ export const pontosCorrigirRouter = router({
     const costume = costumeDoPeriodo(Array.from(juntos.values()), j);
     const mostrar = (h: string) => (Number(h.slice(0, 2)) >= 24 ? `${String(Number(h.slice(0, 2)) - 24).padStart(2, "0")}${h.slice(2)} (+1 dia)` : h);
     // O que o RH já registrou no Zorya (abono, feriado, folga, observação): o dia não é erro, vai para "justificados"
-    const cadastros = Array.from(new Set(meus.map((p) => p.idfuncionario)));
+    // Cadastros do Zorya desta pessoa: os que bateram no período e os da folha guardada com o mesmo nome
+    // (num mês sem nenhuma batida só a folha diz quem é ela)
+    const guardados = await cadastrosGuardados().catch(() => []);
+    const mapaFolha = await ligarColaboradores(guardados.map((g) => g.nome)).catch(() => new Map());
+    const cadastros = Array.from(new Set([...meus.map((p) => p.idfuncionario),
+      ...guardados.filter((g) => mapaFolha.get(normalizarNome(g.nome))?.id === input.colaboradorId).map((g) => g.id)]));
     const folhas = await lerFolhas(cadastros).catch(() => new Map());
-    const noZorya = (d: string) => { for (const c of cadastros) { const x = folhas.get(c)?.dias?.[d]; if (x) return x; } return undefined; };
+    const doDia = (d: string): DiaFolha[] => cadastros.map((c) => folhas.get(c)?.dias?.[d] as DiaFolha | undefined).filter((x): x is DiaFolha => !!x);
+    const noZorya = (d: string) => doDia(d).find((x) => justificativa(x)) ?? doDia(d)[0];
     const dias: { data: string; horas: string[]; manuais: string[]; itens: ItemCorrecao[] }[] = [];
     const justificados: { data: string; horas: string[]; motivo: string; itens: ItemCorrecao[] }[] = [];
     for (const [d, horas] of Array.from(juntos.entries()).sort((a, b) => a[0].localeCompare(b[0]))) {
@@ -116,6 +122,18 @@ export const pontosCorrigirRouter = router({
       for (const rp of porDia.get(d)?.repetidas ?? []) restam.push({ tipo: "repetida", texto: textoRepetida(rp), previsto: null });
       if (restam.length) dias.push({ data: d, horas: horas.map(mostrar), manuais: Array.from(porDia.get(d)?.manuais ?? []), itens: restam });
     }
+    // Dias de trabalho sem nenhuma batida: o Zorya tem a escala do dia e nenhum ponto (em nenhum cadastro)
+    for (let d = input.inicio; d <= fim; d = somarDias(d, 1)) {
+      if (juntos.has(d)) continue;
+      const nz = doDia(d);
+      if (!nz.length || nz.some((x) => (x.n ?? 0) > 0)) continue;
+      const motivo = nz.map((x) => justificativa(x)).find(Boolean);
+      if (motivo) { justificados.push({ data: d, horas: [], motivo, itens: [] }); continue; }
+      if (!nz.every(semNenhumPonto)) continue;
+      const escala = nz[0].j ? ` (escala ${nz[0].j.trim()})` : "";
+      dias.push({ data: d, horas: [], manuais: [], itens: [{ tipo: "semPonto", texto: `Nenhuma batida no dia${escala}`, previsto: costume ? `${paraHora(costume.E)} às ${paraHora(costume.S)}` : null }] });
+    }
+    dias.sort((a, b) => a.data.localeCompare(b.data));
     const folhaInfo = cadastros.map((c) => folhas.get(c)).filter(Boolean).sort((a, b) => String(b!.atualizadoEm).localeCompare(String(a!.atualizadoEm)))[0] ?? null;
     const costumeTxt = costume ? `${paraHora(costume.E)} · ${paraHora(costume.L1)} · ${paraHora(costume.L2)} · ${paraHora(costume.S)}` : null;
     return { dias, justificados, folha: folhaInfo ? { atualizadoEm: folhaInfo.atualizadoEm, desde: folhaInfo.desde, ate: folhaInfo.ate } : null,

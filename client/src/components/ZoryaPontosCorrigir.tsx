@@ -1,5 +1,6 @@
 // Zorya › Registros de Ponto › aba "Pontos a corrigir": para um colaborador, lista desde o começo do Zorya os dias
-// em que ele bateu só parte do ponto (entrada, almoço ou saída), para ele pedir o ajuste e o banco de horas ficar certo.
+// em que ele bateu só parte do ponto (entrada, almoço ou saída) e os dias de trabalho em que não bateu nenhum ponto,
+// para ele pedir o ajuste (ou o RH tratar a falta) e o banco de horas ficar certo.
 import { useMemo, useRef, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { contemTexto } from "@/lib/busca";
@@ -9,7 +10,7 @@ import { abrirRelatorioPDF, baixarExcel, nomeBonito } from "@/lib/relatorioPonto
 import { BarraFiltros, BotaoRelatorio, Campo, Kpi, Quadro } from "@/components/PontoUI";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { AlertTriangle, CalendarX2, Coffee, Copy, LogIn, LogOut, Loader2, PenLine, Play, Search, ShieldCheck, Square, X } from "lucide-react";
+import { AlertTriangle, Ban, CalendarX2, Coffee, Copy, LogIn, LogOut, Loader2, PenLine, Play, Search, ShieldCheck, Square, X } from "lucide-react";
 
 type Dia = { data: string; horas: string[]; manuais: string[]; itens: ItemCorrecao[] };
 /** Dia que pareceria incompleto, mas o RH já resolveu no Zorya (abono, feriado, folga, observação). */
@@ -23,6 +24,7 @@ const nomeMes = (iso: string) => `${MESES[Number(iso.slice(5, 7)) - 1]} de ${iso
 const COR: Record<ItemCorrecao["tipo"], string> = {
   impar: "bg-slate-50 text-slate-700 border-slate-300",
   repetida: "bg-cyan-50 text-cyan-800 border-cyan-200",
+  semPonto: "bg-rose-100 text-rose-800 border-rose-300",
   entrada: "bg-red-50 text-red-700 border-red-200", almoco: "bg-amber-50 text-amber-800 border-amber-200",
   almoco1: "bg-orange-50 text-orange-800 border-orange-200", saida: "bg-violet-50 text-violet-800 border-violet-200",
 };
@@ -100,7 +102,7 @@ export function ZoryaPontosCorrigir() {
   }
 
   const conta = useMemo(() => {
-    const c = { entrada: 0, almoco: 0, almoco1: 0, saida: 0, impar: 0, repetida: 0 };
+    const c = { entrada: 0, almoco: 0, almoco1: 0, saida: 0, impar: 0, repetida: 0, semPonto: 0 };
     for (const d of dias ?? []) for (const it of d.itens) c[it.tipo]++;
     return c;
   }, [dias]);
@@ -113,8 +115,8 @@ export function ZoryaPontosCorrigir() {
 
   const nome = p ? nomeBonito(p.nome) : "";
   const jornadaTxt = p?.jornada ? `${p.jornada.entrada} às ${p.jornada.saida}${p.jornada.intervalo ? `, almoço de ${fmtMin(p.jornada.intervalo)}` : ""}${p.jornada.fonte === "estimada" ? " (estimada pelas batidas)" : ""}` : "sem jornada (estimada mês a mês)";
-  const batidasTxt = (d: Dia) => d.horas.map((h) => (d.manuais.includes(h) ? `${h}✎` : h)).join("  ");
-  const rotFiltro = { todos: "Todos os dias", entrada: "Sem entrada", almoco: "Sem almoço", almoco1: "1 batida do almoço", saida: "Sem saída", impar: "Número ímpar", repetida: "Batidas repetidas" }[filtro];
+  const batidasTxt = (d: Dia) => (d.horas.length ? d.horas.map((h) => (d.manuais.includes(h) ? `${h}✎` : h)).join("  ") : "nenhuma batida");
+  const rotFiltro = { todos: "Todos os dias", entrada: "Sem entrada", almoco: "Sem almoço", almoco1: "1 batida do almoço", saida: "Sem saída", impar: "Número ímpar", repetida: "Batidas repetidas", semPonto: "Sem nenhum ponto" }[filtro];
 
   function relatorioPdf() {
     const linhas: (string | number)[][] = []; const grupos: Record<number, string> = {};
@@ -126,11 +128,11 @@ export function ZoryaPontosCorrigir() {
       titulo: `Pontos a corrigir — ${nome}`,
       subtitulo: `${[p?.setor, p?.empresa].filter(Boolean).join(" · ")} · jornada ${jornadaTxt} · período ${dataBR(info.periodo[0])} a ${dataBR(info.periodo[1])}${filtro !== "todos" ? ` · ${rotFiltro}` : ""}`,
       resumo: [{ rotulo: "Dias para corrigir", valor: lista.length }, { rotulo: "Sem entrada", valor: conta.entrada }, { rotulo: "Sem almoço", valor: conta.almoco },
-        { rotulo: "1 batida do almoço", valor: conta.almoco1 + conta.impar }, { rotulo: "Sem saída", valor: conta.saida }, { rotulo: "Batidas repetidas", valor: conta.repetida }],
+        { rotulo: "1 batida do almoço", valor: conta.almoco1 + conta.impar }, { rotulo: "Sem saída", valor: conta.saida }, { rotulo: "Batidas repetidas", valor: conta.repetida }, { rotulo: "Sem nenhum ponto", valor: conta.semPonto }],
       colunas: [{ titulo: "Data", largura: "11%" }, { titulo: "Dia", largura: "13%" }, { titulo: "Batidas registradas", largura: "22%" }, { titulo: "O que corrigir" }, { titulo: "Horário previsto", largura: "15%" }],
       linhas, grupos, paisagem: false,
       observacoes: [
-        "Nos dias acima o ponto ficou incompleto no Zorya. Peça o ajuste de cada batida que falta pelo aplicativo do Zorya, informando o horário real. Depois que o RH aprovar, o banco de horas é recalculado. Batida repetida: a mesma batida entrou duas vezes no mesmo minuto; o RH desconsidera a cópia no Zorya.",
+        "Nos dias acima o ponto ficou incompleto no Zorya. Peça o ajuste de cada batida que falta pelo aplicativo do Zorya, informando o horário real. Depois que o RH aprovar, o banco de horas é recalculado. Batida repetida: a mesma batida entrou duas vezes no mesmo minuto; o RH desconsidera a cópia no Zorya. Sem nenhum ponto: dia de trabalho na escala do Zorya sem batida e sem abono; justifique (atestado, abono) ou o dia fica como falta.",
         "Horário previsto = seu horário de costume naquele mês, só como referência. Informe o horário real. ✎ = batida já lançada por ajuste.",
         "",
         "Ciente: ____________________________________  Data: ___/___/______          RH: ____________________________________",
@@ -143,6 +145,7 @@ export function ZoryaPontosCorrigir() {
       "O que corrigir": d.itens.map((i) => i.texto).join("; "), "Horário previsto": d.itens.map((i) => i.previsto ?? "").filter(Boolean).join(" / "),
       "Sem entrada": d.itens.some((i) => i.tipo === "entrada") ? "Sim" : "", "Sem almoço": d.itens.some((i) => i.tipo === "almoco" || i.tipo === "almoco1") ? "Sim" : "",
       "Sem saída": d.itens.some((i) => i.tipo === "saida") ? "Sim" : "",
+      "Sem nenhum ponto": d.itens.some((i) => i.tipo === "semPonto") ? "Sim" : "",
       "Batida repetida": d.itens.filter((i) => i.tipo === "repetida").map((i) => i.texto.replace(/^Desconsiderar no Zorya a batida repetida das /, "")).join("; "),
     })) };
     const just = { nome: "Justificados no Zorya", linhas: justificados.map((d) => ({
@@ -157,7 +160,7 @@ export function ZoryaPontosCorrigir() {
   return (
     <div className="space-y-4">
       <BarraFiltros rodape={p ? <>Jornada usada: <strong>{jornadaTxt}</strong> · Empresa no Zorya: <strong>{todasEmpresas || !p.empregador ? "todas" : p.empregador.nome}</strong>
-        {" · "}O Zorya começou a ser usado em {dataBR(p.inicioZorya).slice(3)}. Dias sem nenhuma batida não entram (falta, férias, atestado e folga o RH já trata no Zorya).</> : "Escolha o colaborador. O relatório mostra só os dias em que ele bateu parte do ponto."}>
+        {" · "}O Zorya começou a ser usado em {dataBR(p.inicioZorya).slice(3)}. Dias de trabalho sem nenhuma batida também entram (pela escala do Zorya); folga, férias, feriado e dias abonados não.</> : "Escolha o colaborador. O relatório mostra os dias em que ele bateu só parte do ponto e os dias de trabalho em que não bateu nenhum."}>
         <Campo rotulo="Colaborador" className="flex-1 min-w-[260px]">
           {p ? (
             <div className="h-9 flex items-center gap-2 rounded-md border px-3 bg-muted/30">
@@ -211,8 +214,9 @@ export function ZoryaPontosCorrigir() {
 
       {dias && (
         <>
-          <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3">
+          <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-3">
             <Kpi rotulo="Dias para corrigir" valor={dias.length} sub={!rodando && info.diasComPonto ? `de ${info.diasComPonto} dias com ponto` : "no período"} tom="azul" icone={CalendarX2} ativo={filtro === "todos"} onClick={() => setFiltro("todos")} />
+            <Kpi rotulo="Sem nenhum ponto" valor={conta.semPonto} sub="dia de trabalho sem batida" tom="vermelho" icone={Ban} ativo={filtro === "semPonto"} onClick={() => setFiltro(filtro === "semPonto" ? "todos" : "semPonto")} />
             <Kpi rotulo="Sem entrada" valor={conta.entrada} sub="não bateu ao chegar" tom="vermelho" icone={LogIn} ativo={filtro === "entrada"} onClick={() => setFiltro(filtro === "entrada" ? "todos" : "entrada")} />
             <Kpi rotulo="Sem almoço" valor={conta.almoco} sub="nem saída nem volta" tom="amarelo" icone={Coffee} ativo={filtro === "almoco"} onClick={() => setFiltro(filtro === "almoco" ? "todos" : "almoco")} />
             <Kpi rotulo="1 batida do almoço" valor={conta.almoco1 + conta.impar} sub="faltou a saída ou a volta" tom="laranja" icone={Coffee} ativo={filtro === "almoco1"} onClick={() => setFiltro(filtro === "almoco1" ? "todos" : "almoco1")} />
@@ -224,7 +228,7 @@ export function ZoryaPontosCorrigir() {
           <Quadro titulo={<>{rotFiltro} <span className="text-muted-foreground font-normal">({lista.length})</span></>}
             extra={<span>Horário previsto = horário de costume dele naquele mês (pelos dias em que bateu as 4)</span>}>
             {lista.length === 0 ? (
-              <p className="py-12 text-center text-sm text-muted-foreground">{rodando ? "Procurando..." : "Nenhum dia com ponto incompleto neste período."}</p>
+              <p className="py-12 text-center text-sm text-muted-foreground">{rodando ? "Procurando..." : "Nenhum dia com ponto incompleto ou sem ponto neste período."}</p>
             ) : (
               <div className="max-h-[70vh] overflow-y-auto">
                 {porMes.map(([mes, ds]) => (
@@ -235,12 +239,13 @@ export function ZoryaPontosCorrigir() {
                         <div key={d.data} className="px-4 py-2.5 grid grid-cols-1 md:grid-cols-[12rem_13rem_minmax(0,1fr)] gap-x-4 gap-y-1 items-center hover:bg-muted/30">
                           <div><span className="text-sm font-medium tabular-nums">{dataBR(d.data)}</span> <span className="text-xs text-muted-foreground">{diaDaSemana(d.data)}</span></div>
                           <div className="font-mono text-xs tabular-nums flex flex-wrap gap-1">
+                            {!d.horas.length && <span className="text-muted-foreground italic">nenhuma batida</span>}
                             {d.horas.map((h) => <span key={h} className={`rounded border px-1.5 py-0.5 ${d.manuais.includes(h) ? "border-amber-300 bg-amber-50 text-amber-800" : "bg-white"}`}>{h}{d.manuais.includes(h) && <PenLine className="inline w-3 h-3 ml-0.5" />}</span>)}
                           </div>
                           <div className="flex flex-wrap gap-1.5">
                             {d.itens.map((it, k) => (
                               <span key={k} className={`text-[11px] font-semibold px-2 py-0.5 rounded border ${COR[it.tipo]}`}>
-                                {it.tipo === "repetida" ? "" : "Falta: "}{it.texto}{it.previsto && <span className="font-normal opacity-80"> · previsto {it.previsto}</span>}
+                                {it.tipo === "repetida" || it.tipo === "semPonto" ? "" : "Falta: "}{it.texto}{it.previsto && <span className="font-normal opacity-80"> · previsto {it.previsto}</span>}
                               </span>
                             ))}
                           </div>
@@ -263,7 +268,7 @@ export function ZoryaPontosCorrigir() {
                   {justificados.map((d) => (
                     <div key={d.data} className="px-4 py-2.5 grid grid-cols-1 md:grid-cols-[12rem_13rem_minmax(0,1fr)] gap-x-4 gap-y-1 items-center">
                       <div><span className="text-sm font-medium tabular-nums">{dataBR(d.data)}</span> <span className="text-xs text-muted-foreground">{diaDaSemana(d.data)}</span></div>
-                      <div className="font-mono text-xs tabular-nums">{d.horas.join(" · ")}</div>
+                      <div className="font-mono text-xs tabular-nums">{d.horas.length ? d.horas.join(" · ") : <span className="text-muted-foreground italic font-sans">nenhuma batida</span>}</div>
                       <div className="text-xs"><span className="inline-flex items-center gap-1 font-semibold px-2 py-0.5 rounded border bg-emerald-50 text-emerald-800 border-emerald-200"><ShieldCheck className="w-3 h-3" />{d.motivo}</span></div>
                     </div>
                   ))}

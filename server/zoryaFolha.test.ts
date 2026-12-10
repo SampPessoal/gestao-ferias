@@ -31,3 +31,22 @@ describe("folha pela API (/timesheet-days)", () => {
     expect(r["2025-12-08"].au).toBe("Atestado médico");
   });
 });
+
+import { semNenhumPonto } from "./zoryaFolha";
+describe("dias sem nenhuma batida", () => {
+  const r = diasDaApi([
+    { date: "2026-02-20", journeyName: "SEFAZ II", records: [] },
+    { date: "2026-02-21", journeyName: "FOLGA", records: [] },
+    { date: "2026-02-22", journeyName: "DESCANSO INTER-JORNADA", records: [] },
+    { date: "2026-02-23", journeyName: "(FÉRIAS) ", records: [] },
+    { date: "2026-02-24", journeyName: "", records: [] },
+    { date: "2026-02-25", journeyName: "(DIA ABONADO) ", records: [], allowance: true, note: "ATESTADO MEDICO" },
+  ]);
+  it("guarda só o dia de trabalho sem batida e o abonado", () => expect(Object.keys(r).sort()).toEqual(["2026-02-20", "2026-02-25"]));
+  it("dia de escala sem batida e sem abono = sem nenhum ponto", () => {
+    expect(semNenhumPonto(r["2026-02-20"])).toBe(true);
+    expect(semNenhumPonto(r["2026-02-25"])).toBe(false);
+    expect(semNenhumPonto({ j: "ESCALA PADRÃO 01", n: 4 })).toBe(false);
+    expect(semNenhumPonto(undefined)).toBe(false);
+  });
+});
