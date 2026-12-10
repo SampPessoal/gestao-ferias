@@ -103,3 +103,34 @@ export function minutosTrabalhados(horas: string[]): number | null {
   return total;
 }
 export const formatarMinutos = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+
+// ── Batidas que valem no dia (regra única para todas as telas) ──
+// 1) Só as consideradas pelo Zorya (status = true) — quem chama já filtra.
+// 2) A mesma batida repetida no mesmo minuto conta uma vez só (ex.: ajuste manual das 17:30 lançado 15 vezes).
+// 3) Se a pessoa tem DOIS cadastros no Zorya com batidas no mesmo dia (recadastro), vale um só:
+//    o que tem o dia completo (número par de batidas); senão, o que tem mais batidas; empate, o cadastro mais novo.
+//    Se nenhum fecha sozinho, mas juntando os dois (e tirando batidas a menos de 10 min uma da outra) fecha, usa a junção.
+/** Horários únicos do dia ("HH:MM"), em ordem. Aceita "HH:MM:SS". */
+export function horasUnicas(horas: string[]): string[] {
+  return Array.from(new Set(horas.map((h) => h.slice(0, 5)).filter((h) => /^\d{2}:\d{2}$/.test(h)))).sort();
+}
+const minDe = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
+/** Junta horários tirando os que ficam a menos de `janela` minutos do anterior (o mesmo ponto batido de novo). */
+export function juntarProximas(horas: string[], janela = 10): string[] {
+  const out: string[] = [];
+  for (const h of horasUnicas(horas)) if (!out.length || minDe(h) - minDe(out[out.length - 1]) >= janela) out.push(h);
+  return out;
+}
+/** Escolhe as batidas que valem no dia quando há mais de um cadastro do Zorya. `cadastro` = idfuncionario. */
+export function batidasDoDia(porCadastro: { cadastro: string; horas: string[] }[]): { horas: string[]; cadastro: string | null; juntou: boolean } {
+  const regs = porCadastro.map((r) => ({ cadastro: r.cadastro, horas: horasUnicas(r.horas) })).filter((r) => r.horas.length);
+  if (!regs.length) return { horas: [], cadastro: null, juntou: false };
+  if (regs.length === 1) return { horas: regs[0].horas, cadastro: regs[0].cadastro, juntou: false };
+  const maisNovo = (a: string, b: string) => (a.length !== b.length ? a.length - b.length : a.localeCompare(b));
+  const ordem = [...regs].sort((a, b) => (b.horas.length % 2 === 0 ? 1 : 0) - (a.horas.length % 2 === 0 ? 1 : 0) || b.horas.length - a.horas.length || maisNovo(b.cadastro, a.cadastro));
+  const melhor = ordem[0];
+  if (melhor.horas.length % 2 === 0 && melhor.horas.length >= 4) return { horas: melhor.horas, cadastro: melhor.cadastro, juntou: false };
+  const uniao = juntarProximas(regs.flatMap((r) => r.horas));
+  if (uniao.length % 2 === 0 && uniao.length > melhor.horas.length) return { horas: uniao, cadastro: null, juntou: true };
+  return { horas: melhor.horas, cadastro: melhor.cadastro, juntou: false };
+}
