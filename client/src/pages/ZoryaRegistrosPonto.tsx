@@ -18,6 +18,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ZoryaHoje } from "@/components/ZoryaHoje";
 import { ZoryaJornadas } from "@/components/ZoryaJornadas";
 import { ZoryaPontosCorrigir } from "@/components/ZoryaPontosCorrigir";
+import { ZoryaFolhaPonto } from "@/components/ZoryaFolhaPonto";
 import { BarraFiltros, BotaoRelatorio, Campo, Kpi } from "@/components/PontoUI";
 import { abrirRelatorioPDF, baixarExcel, nomeBonito } from "@/lib/relatorioPonto";
 import { AlertTriangle, Ban, ChevronDown, ChevronRight, Clock, ExternalLink, Fingerprint, MapPin, PenLine, RefreshCw, Search, Settings, Users, UserX } from "lucide-react";
@@ -222,10 +223,12 @@ export default function ZoryaRegistrosPonto() {
           <TabsTrigger value="hoje">Hoje (ao vivo)</TabsTrigger>
           <TabsTrigger value="jornadas">Jornadas e pontualidade</TabsTrigger>
           <TabsTrigger value="periodo">Por período</TabsTrigger>
+          <TabsTrigger value="folha">Folha de ponto</TabsTrigger>
           <TabsTrigger value="corrigir">Pontos a corrigir</TabsTrigger>
         </TabsList>
         <TabsContent value="hoje"><ZoryaHoje /></TabsContent>
         <TabsContent value="jornadas"><ZoryaJornadas /></TabsContent>
+        <TabsContent value="folha"><ZoryaFolhaPonto /></TabsContent>
         <TabsContent value="corrigir"><ZoryaPontosCorrigir /></TabsContent>
         <TabsContent value="periodo" className="space-y-4">
         <BarraFiltros rodape={<>
