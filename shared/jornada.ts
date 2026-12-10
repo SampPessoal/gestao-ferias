@@ -266,9 +266,13 @@ export function juntarMadrugada(porDia: Map<string, string[]>, diaAnterior: (d: 
   const out = new Map(Array.from(porDia.entries()).map(([d, h]) => [d, [...h].sort()]));
   for (const d of Array.from(out.keys()).sort()) {
     const h = out.get(d)!;
-    const cedo = h.filter((x) => (paraMin(x) ?? 9999) < 5 * 60);
     const ant = out.get(diaAnterior(d));
-    if (!cedo.length || !ant || ant.length % 2 === 0) continue;
+    if (!ant) continue;
+    // Noite extra (ex.: implantação): o dia anterior só tem batidas do fim da tarde/noite e a pessoa saiu de manhã.
+    // Aí tudo o que ela bateu de manhã cedo (até 12h) é o fim daquele turno, como o Zorya conta.
+    const noite = ant.every((x) => (paraMin(x) ?? 0) >= 16 * 60) && (ant.length % 2 === 1 || (paraMin(ant[ant.length - 1]) ?? 0) >= 23 * 60);
+    const cedo = h.filter((x) => (paraMin(x) ?? 9999) < (noite ? 12 : 5) * 60);
+    if (!cedo.length || (!noite && ant.length % 2 === 0)) continue;
     out.set(diaAnterior(d), [...ant, ...cedo.map((x) => paraHora(paraMin(x)!).replace(/^(\d{2})/, (m) => String(Number(m) + 24)))]);
     const resto = h.filter((x) => !cedo.includes(x));
     if (resto.length) out.set(d, resto); else out.delete(d);
