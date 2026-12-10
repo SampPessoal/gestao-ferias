@@ -8,7 +8,7 @@ import { z } from "zod/v4";
 import { protectedProcedure, router } from "./_core/trpc";
 import { getDb } from "./db";
 import { hojeBahia, somarDias } from "./juliaDia";
-import { avaliarDia, estimarJornada, jornadaDoCadastro, paraMin, TOLERANCIA_MIN, type Avaliacao, type Jornada } from "../shared/jornada";
+import { avaliarDia, estimarJornada, jornadaDoCadastro, juntarTurnoNoturno, paraHora, paraMin, TOLERANCIA_MIN, type Avaliacao, type Jornada } from "../shared/jornada";
 
 type Ctx = { systemUser?: { nome?: string; role?: string } | null; user?: { role?: string } | null };
 function soAdmin(ctx: unknown) {
@@ -62,6 +62,23 @@ async function batidasGuardadas(inicio: string, fim: string, ids?: number[]): Pr
   return mapa;
 }
 
+/**
+ * Dias da pessoa no período, já com o turno da noite juntado (batidas da manhã vão para o turno da véspera).
+ * Quem chama carrega um dia a mais no fim (a saída do último turno da noite cai no dia seguinte).
+ */
+function diasNoPeriodo(dias: Map<string, string[]> | undefined, j: Jornada | null, inicio: string, fim: string): Map<string, string[]> | undefined {
+  if (!dias) return dias;
+  const juntos = juntarTurnoNoturno(dias, j, (d) => somarDias(d, -1));
+  return new Map(Array.from(juntos.entries()).filter(([d]) => d >= inicio && d <= fim));
+}
+/** "25:00" (01:00 do dia seguinte, no turno da noite) → chave da batida original, para achar ajuste manual. */
+const chaveBatida = (id: number, data: string, h: string) => {
+  const m = paraMin(h) ?? 0;
+  return m >= 24 * 60 ? `${id}|${somarDias(data, 1)}|${paraHora(m)}` : `${id}|${data}|${h}`;
+};
+/** Para mostrar: "25:00" → "01:00 (+1)". */
+const mostrarHora = (h: string) => ((paraMin(h) ?? 0) >= 24 * 60 ? `${paraHora(paraMin(h)!)} (+1)` : h);
+
 let _cacheJornadas: { quando: number; mapa: Map<number, Jornada | null>; info: Map<number, Ativo> } | null = null;
 /** Jornada de cada ativo (cadastro; senão estimada pelos últimos 45 dias). Cache de 10 min. */
 export async function jornadasDosAtivos(forcar = false): Promise<{ mapa: Map<number, Jornada | null>; info: Map<number, Ativo> }> {
@@ -88,17 +105,17 @@ export const jornadaRouter = router({
     if (input.fim < input.inicio) throw new TRPCError({ code: "BAD_REQUEST", message: "A data final é anterior à inicial." });
     const hoje = hojeBahia();
     const fim = input.fim >= hoje ? somarDias(hoje, -1) : input.fim;
-    const [{ mapa, info }, hist] = await Promise.all([jornadasDosAtivos(true), fim >= input.inicio ? batidasGuardadas(input.inicio, fim) : Promise.resolve(new Map())]);
+    const [{ mapa, info }, hist] = await Promise.all([jornadasDosAtivos(true), fim >= input.inicio ? batidasGuardadas(input.inicio, somarDias(fim, 1)) : Promise.resolve(new Map())]);
     const linhas = Array.from(info.values()).map((a) => {
       const j = mapa.get(a.id) ?? null;
-      const dias = hist.get(a.id) as Map<string, string[]> | undefined;
+      const dias = diasNoPeriodo(hist.get(a.id) as Map<string, string[]> | undefined, j, input.inicio, fim);
       const r = { dias: 0, foraJornada: 0, atrasos: 0, minAtraso: 0, adiantados: 0, saidasAntes: 0, minSaidaAntes: 0, saidasDepois: 0, minSaidaDepois: 0, incompletos: 0, ajustesManuais: 0, repetidas: 0, semEntrada: 0, semIntervalo: 0, semSaida: 0, intervaloLongo: 0, minTrabalhado: 0, minPrevisto: 0 };
       // Batidas repetidas contam para todos (com ou sem jornada definida)
       if (dias) for (const data of Array.from(dias.keys())) r.repetidas += (_repetidas.get(`${a.id}|${data}`) ?? []).length;
       if (dias && j) {
         for (const [data, horas] of Array.from(dias.entries())) {
           r.dias++;
-          r.ajustesManuais += horas.filter((h) => _manuais.has(`${a.id}|${data}|${h}`)).length;
+          r.ajustesManuais += horas.filter((h) => _manuais.has(chaveBatida(a.id, data, h))).length;
           const av = avaliarDia(j, horas, { passado: true });
           if (av.faltas.length) r.incompletos++;
           if (av.faltas.includes("entrada")) r.semEntrada++;
@@ -123,11 +140,12 @@ export const jornadaRouter = router({
   dias: protectedProcedure.input(periodo.extend({ colaboradorId: z.number().int().positive() })).query(async ({ input }) => {
     const { mapa } = await jornadasDosAtivos();
     const j = mapa.get(input.colaboradorId) ?? null;
-    const hist = (await batidasGuardadas(input.inicio, input.fim, [input.colaboradorId])).get(input.colaboradorId) ?? new Map<string, string[]>();
+    const hist = diasNoPeriodo((await batidasGuardadas(input.inicio, somarDias(input.fim, 1), [input.colaboradorId])).get(input.colaboradorId), j, input.inicio, input.fim) ?? new Map<string, string[]>();
     const hoje = hojeBahia();
     const dias = Array.from(hist.entries()).sort((a, b) => b[0].localeCompare(a[0])).map(([data, horas]) => {
       const agoraMin = paraMin(new Date().toLocaleTimeString("pt-BR", { timeZone: "America/Bahia", hour: "2-digit", minute: "2-digit", hour12: false })) ?? 0;
-      return { data, horas: [...horas].sort(), manuais: horas.filter((h) => _manuais.has(`${input.colaboradorId}|${data}|${h}`)), repetidas: _repetidas.get(`${input.colaboradorId}|${data}`) ?? [], avaliacao: j ? avaliarDia(j, horas, { passado: data < hoje, agoraMin }) : (null as Avaliacao | null) };
+      const ordem = [...horas].sort((x, y) => (paraMin(x) ?? 0) - (paraMin(y) ?? 0));
+      return { data, horas: ordem.map(mostrarHora), manuais: ordem.filter((h) => _manuais.has(chaveBatida(input.colaboradorId, data, h))).map(mostrarHora), repetidas: _repetidas.get(`${input.colaboradorId}|${data}`) ?? [], avaliacao: j ? avaliarDia(j, horas, { passado: data < hoje, agoraMin }) : (null as Avaliacao | null) };
     });
     return { jornada: j, tolerancia: TOLERANCIA_MIN, dias };
   }),
@@ -140,7 +158,8 @@ export const jornadaRouter = router({
     intervalo: z.string().max(10).nullable(),
   })).mutation(async ({ input, ctx }) => {
     soAdmin(ctx);
-    if ((paraMin(input.saida) ?? 0) <= (paraMin(input.entrada) ?? 0)) throw new TRPCError({ code: "BAD_REQUEST", message: "A saída precisa ser depois da entrada." });
+    // Saída antes da entrada = turno da noite (sai no dia seguinte, ex.: 19:00 às 07:00); igual não pode
+    if ((paraMin(input.saida) ?? 0) === (paraMin(input.entrada) ?? 0)) throw new TRPCError({ code: "BAD_REQUEST", message: "A saída não pode ser no mesmo horário da entrada." });
     const H = await import("./juliaHistorico");
     const fotos = await H.fotografar([{ nome: "colaboradores", col: "id", ids: input.ids, colunas: ["id", "jornadaEntrada", "jornadaSaida", "jornadaIntervalo"] }]).catch(() => null);
     const db = (await getDb())!;

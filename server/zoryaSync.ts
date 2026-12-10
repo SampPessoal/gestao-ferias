@@ -12,6 +12,7 @@ import { gravar, ler, temTabela } from "./configIA";
 import { buscarRegistros, configZorya, ligarColaboradores, type ZoryaColaborador } from "./zorya";
 import { normalizarNome, separarDataHora, batidasDoDia, repetidas } from "../shared/zorya";
 import { hojeBahia, somarDias } from "./juliaDia";
+import { corteNoturno, ehNoturna, paraMin } from "../shared/jornada";
 import type { ItemPendencia, SecaoPendencia } from "./pendencias";
 
 type Ctx = { systemUser?: { nome?: string; role?: string } | null; user?: { role?: string } | null };
@@ -157,10 +158,14 @@ export async function lerCopia(inicio: string, fim: string, empregadores: string
 // ── Pendências: marcações ímpares e fora do raio nos últimos 7 dias (sem contar hoje) ──
 export type MarcacaoPendencia = { colaboradorId: number | null; nome: string | null; data: string; hora: string; status: boolean; dentrodoraio: boolean | null; idfuncionario?: string | null };
 
-export function secaoPontoZorya(hoje: string, marcacoes: MarcacaoPendencia[]): SecaoPendencia {
+export function secaoPontoZorya(hoje: string, marcacoes: MarcacaoPendencia[], noturnos?: Map<number, number>): SecaoPendencia {
   const desde = somarDias(hoje, -7);
   const dias = new Map<string, MarcacaoPendencia[]>();
-  for (const m of marcacoes) {
+  for (const bruto of marcacoes) {
+    // Turno da noite (colaboradorId → corte em min): batida da manhã fecha o turno da véspera
+    const corte = bruto.colaboradorId != null ? noturnos?.get(Number(bruto.colaboradorId)) : undefined;
+    const min = paraMin(bruto.hora) ?? 0;
+    const m = corte != null && min < corte ? { ...bruto, data: somarDias(bruto.data, -1), hora: `${String(Math.floor(min / 60) + 24).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}` } : bruto;
     if (!m.status || m.data >= hoje || m.data < desde) continue;
     const k = `${m.colaboradorId ?? m.nome}|${m.data}`;
     dias.set(k, [...(dias.get(k) ?? []), m]);
@@ -190,10 +195,14 @@ export function secaoPontoZorya(hoje: string, marcacoes: MarcacaoPendencia[]): S
 export async function carregarSecaoPonto(hoje: string): Promise<SecaoPendencia | null> {
   if (!(await temTabelaMarcacoes())) return null;
   const db = (await getDb())!;
+  // Inclui hoje: no turno da noite, a saída de ontem é batida hoje de manhã
   const linhas = (await db.execute(sql`SELECT "colaboradorId", "nome", "idfuncionario", to_char("data", 'YYYY-MM-DD') AS data, "hora", "status", "dentrodoraio"
-    FROM "zoryaMarcacao" WHERE "data" >= ${somarDias(hoje, -7)}::date AND "data" < ${hoje}::date`)) as unknown as MarcacaoPendencia[];
+    FROM "zoryaMarcacao" WHERE "data" >= ${somarDias(hoje, -7)}::date AND "data" <= ${hoje}::date`)) as unknown as MarcacaoPendencia[];
   if (!linhas.length) return null;
-  return secaoPontoZorya(hoje, linhas);
+  const jornadas = (await db.execute(sql`SELECT "id", "jornadaEntrada" AS e, "jornadaSaida" AS s FROM "colaboradores" WHERE "status" = 'ativo' AND "jornadaEntrada" IS NOT NULL AND "jornadaSaida" IS NOT NULL`)) as unknown as { id: number; e: string; s: string }[];
+  const noturnos = new Map<number, number>();
+  for (const j of jornadas) if (ehNoturna({ entrada: j.e, saida: j.s })) noturnos.set(Number(j.id), corteNoturno({ entrada: j.e, saida: j.s }));
+  return secaoPontoZorya(hoje, linhas, noturnos);
 }
 
 // ── Agendamento (dentro do próprio servidor, como o resumo semanal) ──

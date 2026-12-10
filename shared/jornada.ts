@@ -27,8 +27,37 @@ export function intervaloEmMin(v: string | null | undefined): number | null {
 /** Jornada do cadastro (entrada e saída preenchidas), ou null. */
 export function jornadaDoCadastro(entrada?: string | null, saida?: string | null, intervalo?: string | null): Jornada | null {
   const e = paraMin(entrada), s = paraMin(saida);
-  if (e == null || s == null || s <= e) return null;
+  if (e == null || s == null || s === e) return null; // saída antes da entrada = turno da noite (sai no dia seguinte)
   return { entrada: paraHora(e), saida: paraHora(s), intervalo: intervaloEmMin(intervalo), fonte: "cadastro" };
+}
+
+// ── Turno da noite (ex.: 12x36 das 19:00 às 07:00) ──
+/** A jornada termina no dia seguinte (saída antes da entrada no relógio). */
+export function ehNoturna(j: Pick<Jornada, "entrada" | "saida"> | null | undefined): boolean {
+  if (!j) return false;
+  const e = paraMin(j.entrada), s = paraMin(j.saida);
+  return e != null && s != null && s < e;
+}
+/** Saída em minutos contados desde o início do dia da entrada (07:00 do dia seguinte = 31*60). */
+export const saidaEmMin = (j: Pick<Jornada, "entrada" | "saida">) => (paraMin(j.saida) ?? 0) + (ehNoturna(j) ? 24 * 60 : 0);
+/** Horário que separa os turnos: batida antes dele é do turno que começou no dia anterior. */
+export const corteNoturno = (j: Pick<Jornada, "entrada" | "saida">) => Math.round(((paraMin(j.saida) ?? 0) + (paraMin(j.entrada) ?? 0)) / 2);
+/**
+ * No turno da noite, as batidas da manhã (antes do corte) pertencem ao turno que começou na véspera:
+ * vão para o dia anterior como "25:00" (= 01:00 do dia seguinte). Fora do turno da noite, devolve igual.
+ */
+export function juntarTurnoNoturno(porDia: Map<string, string[]>, j: Jornada | null, diaAnterior: (d: string) => string): Map<string, string[]> {
+  if (!j || !ehNoturna(j)) return porDia;
+  const corte = corteNoturno(j);
+  const out = new Map<string, string[]>();
+  const por = (d: string, h: string) => out.set(d, [...(out.get(d) ?? []), h]);
+  for (const [d, hs] of Array.from(porDia.entries())) for (const h of hs) {
+    const m = paraMin(h);
+    if (m != null && m < 24 * 60 && m < corte) por(diaAnterior(d), `${String(Math.floor(m / 60) + 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`);
+    else por(d, h);
+  }
+  for (const [d, hs] of Array.from(out.entries())) out.set(d, hs.sort((a, b) => (paraMin(a) ?? 0) - (paraMin(b) ?? 0)));
+  return out;
 }
 
 const mediana = (v: number[]) => { const o = [...v].sort((a, b) => a - b); const m = Math.floor(o.length / 2); return o.length % 2 ? o[m] : Math.round((o[m - 1] + o[m]) / 2); };
@@ -86,7 +115,7 @@ const JANELA_SAIDA_MIN = 90;     // última batida a partir de 1h30 antes da sa�
 export function avaliarDia(j: Jornada, horas: string[], ctx: ContextoDia | boolean): Avaliacao {
   const c: ContextoDia = typeof ctx === "boolean" ? { passado: ctx } : ctx;
   const hs = Array.from(new Set(horas.map(paraMin).filter((x): x is number => x != null))).sort((a, b) => a - b);
-  const E = paraMin(j.entrada)!, S = paraMin(j.saida)!;
+  const E = paraMin(j.entrada)!, S = saidaEmMin(j);
   const comIntervalo = (j.intervalo ?? 0) > 0 || S - E > 6 * 60;
   const previsto = S - E - (j.intervalo ?? (comIntervalo ? 60 : 0));
   const vazio: Avaliacao = { entrada: null, saida: null, intervalo: null, trabalhado: null, previsto, rotulos: [], faltas: [], situacao: "trabalhando" };
@@ -168,7 +197,7 @@ export function costumeDoPeriodo(dias: string[][], j: Jornada | null): Costume |
   const completos = dias.map(minutosDoDia).filter((h) => h.length === 4);
   if (completos.length >= 3) return { E: medianaB(completos.map((h) => h[0])), L1: medianaB(completos.map((h) => h[1])), L2: medianaB(completos.map((h) => h[2])), S: medianaB(completos.map((h) => h[3])), fonte: "batidas" };
   if (!j) return null;
-  const E = paraMin(j.entrada)!, S = paraMin(j.saida)!, iv = j.intervalo ?? 60;
+  const E = paraMin(j.entrada)!, S = saidaEmMin(j), iv = j.intervalo ?? 60;
   const L1 = E + Math.round((S - E - iv) / 2 / 30) * 30;
   return { E, L1, L2: L1 + iv, S, fonte: "jornada" };
 }

@@ -10,7 +10,7 @@ import { getDb } from "./db";
 import { buscarRegistros, configZorya, ligarColaboradores, type ZoryaColaborador } from "./zorya";
 import { hojeBahia, somarDias } from "./juliaDia";
 import { normalizarNome, separarDataHora, batidasDoDia } from "../shared/zorya";
-import { avaliarDia, paraMin, TOLERANCIA_MIN, type Avaliacao, type Jornada } from "../shared/jornada";
+import { avaliarDia, corteNoturno, ehNoturna, paraMin, TOLERANCIA_MIN, type Avaliacao, type Jornada } from "../shared/jornada";
 import { jornadasDosAtivos } from "./jornada";
 
 export type Situacao = "trabalhando" | "intervalo" | "saiu" | "nao_bateu" | "ausente" | "nao_bate_ponto" | "entra_depois";
@@ -179,7 +179,16 @@ export const zoryaHojeRouter = router({
     for (const p of Array.from(pessoas.values())) {
       const j = p.colaboradorId ? jornadas?.mapa.get(p.colaboradorId) ?? null : null;
       p.jornada = j;
-      const validas = p.batidas.filter((b) => b.conta);
+      let validas = p.batidas.filter((b) => b.conta);
+      // Turno da noite: as batidas da manhã fecham o turno que começou ontem; o turno de hoje começa à noite
+      if (j && ehNoturna(j)) {
+        const corte = corteNoturno(j);
+        const manha = validas.filter((b) => (paraMin(b.hora) ?? 0) < corte);
+        manha.forEach((b, i) => { b.tipo = i === manha.length - 1 ? "Saída do turno da noite anterior" : "Turno da noite anterior"; });
+        validas = validas.filter((b) => (paraMin(b.hora) ?? 0) >= corte);
+        if (!validas.length && manha.length) p.situacao = "saiu";
+        else if (validas.length) p.situacao = "trabalhando";
+      }
       p.avaliacao = j && validas.length ? avaliarDia(j, validas.map((b) => b.hora), { passado: !ehHoje, agoraMin }) : null;
       if (p.avaliacao && p.avaliacao.entrada?.status !== "fora_jornada") {
         validas.forEach((b, i) => { b.tipo = p.avaliacao!.rotulos[i] ?? b.tipo; });
