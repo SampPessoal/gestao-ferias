@@ -1,6 +1,7 @@
 // Zorya › Folha (espelho de ponto): o que o RH registrou no Zorya em cada dia — abono do dia ou de horas,
-// observação, feriado, folga, ausência. A API oficial do Zorya não traz isso; vem da tela "Ajustes da folha"
-// (lida no navegador do RH, com a sessão dele) e é importada pela página /zorya/importar-folha.
+// observação, feriado, folga, atestado. Vem da API oficial (GET /timesheet-days, "Dias da folha de ponto", v1.5.0),
+// com a mesma chave das marcações: o sistema atualiza sozinho todo dia (últimos 40 dias) e dá para puxar o
+// histórico inteiro pela página /zorya/importar-folha. A importação colando dados copiados do Zorya continua lá.
 // Fica guardado por cadastro do Zorya (idfuncionario) na tabela "configuracao", só os dias que importam:
 // dias COM batida que têm algo registrado (abono, observação, feriado, folga, ausência).
 import { sql } from "drizzle-orm";
@@ -9,6 +10,8 @@ import { z } from "zod/v4";
 import { protectedProcedure, router } from "./_core/trpc";
 import { getDb } from "./db";
 import { temTabela } from "./configIA";
+import { configZorya, paraYYYYMMDD, ZORYA_API } from "./zorya";
+import { hojeBahia, somarDias } from "./juliaDia";
 
 /** Um dia da folha do Zorya. j = jornada do dia (ex.: "FERIADO NATAL", "(DIA ABONADO PARCIALMENTE)"); o = observação;
  *  a = abono ("dia" ou "horas", com h = horas abonadas); au = ausência; n = batidas que o Zorya mostra. */
@@ -58,6 +61,115 @@ export function justificativa(d: DiaFolha | undefined): string | null {
   return null;
 }
 
+// ── Sincronização pela API oficial (GET /timesheet-days) ──
+type DiaApi = { date?: string; journeyName?: string; records?: unknown[]; note?: string; allowance?: boolean; partialAllowance?: boolean; allowanceHours?: string; medicalLicense?: boolean };
+type PessoaApi = { employeeId?: number | string; name?: string; days?: DiaApi[] };
+const ESPECIAL = /FOLGA|FERIADO|ABONAD|ATEST|F[ÉE]RIAS|AFAST|LICEN|SUSPEN/i;
+
+/** Só os dias COM batida que têm algo registrado no Zorya (abono, observação, atestado, feriado, folga…). */
+export function diasDaApi(dias: DiaApi[]): Record<string, DiaFolha> {
+  const out: Record<string, DiaFolha> = {};
+  for (const d of dias) {
+    const data = String(d.date ?? "").slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) continue;
+    const n = Array.isArray(d.records) ? d.records.length : 0;
+    const j = (d.journeyName ?? "").trim(), o = (d.note ?? "").trim();
+    if (!n || !(o || d.allowance || d.partialAllowance || d.medicalLicense || ESPECIAL.test(j))) continue;
+    const x: DiaFolha = { n };
+    if (j) x.j = j.slice(0, 120);
+    if (o) x.o = o.slice(0, 500);
+    if (d.allowance) x.a = "dia";
+    else if (d.partialAllowance) { x.a = "horas"; if (d.allowanceHours) x.h = String(d.allowanceHours).slice(0, 10); }
+    if (d.medicalLicense) x.au = "Atestado médico";
+    out[data] = x;
+  }
+  return out;
+}
+
+async function buscarFolhaApi(token: string, employerId: string, inicio: string, fim: string, page: number): Promise<PessoaApi[]> {
+  const q = new URLSearchParams({ startDate: paraYYYYMMDD(inicio), endDate: paraYYYYMMDD(fim), employerId, page: String(page), limit: "50" });
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 90_000);
+  try {
+    const r = await fetch(`${ZORYA_API}/timesheet-days?${q.toString()}`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" }, signal: ctl.signal });
+    if (r.status === 404) return [];
+    const corpo = await r.json().catch(() => null);
+    if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? "Token do Zorya inválido ou sem permissão para a folha (Dias da folha de ponto)." : (corpo as { message?: string } | null)?.message || `O Zorya respondeu com erro ${r.status}.`);
+    return Array.isArray(corpo) ? (corpo as PessoaApi[]) : [];
+  } catch (e) {
+    if ((e as Error).name === "AbortError") throw new Error("O Zorya demorou demais para responder (folha).");
+    throw e;
+  } finally { clearTimeout(t); }
+}
+
+/** Guarda a folha de várias pessoas, trocando só o período informado (o resto do histórico fica). */
+async function gravarFolhas(pessoas: { idfuncionario: string; nome?: string; desde: string; ate: string; dias: Record<string, DiaFolha> }[], quem: string | null) {
+  if (!pessoas.length) return 0;
+  if (!(await temTabela(true))) throw new Error("Tabela de configuração indisponível.");
+  const atuais = await lerFolhas(pessoas.map((p) => p.idfuncionario));
+  const db = (await getDb())!;
+  let dias = 0;
+  for (const p of pessoas) {
+    const velho = atuais.get(p.idfuncionario);
+    const manter = Object.fromEntries(Object.entries(velho?.dias ?? {}).filter(([d]) => d < p.desde || d > p.ate));
+    const folha: Folha = {
+      atualizadoEm: new Date().toISOString(), nome: p.nome ?? velho?.nome,
+      desde: velho?.desde && velho.desde < p.desde ? velho.desde : p.desde, ate: velho?.ate && velho.ate > p.ate ? velho.ate : p.ate,
+      dias: { ...manter, ...p.dias },
+    };
+    dias += Object.keys(p.dias).length;
+    await db.execute(sql`INSERT INTO "configuracao" ("chave", "valor", "atualizadoEm", "atualizadoPor") VALUES (${PREFIXO + p.idfuncionario}, ${JSON.stringify(folha)}, now(), ${quem})
+      ON CONFLICT ("chave") DO UPDATE SET "valor" = EXCLUDED."valor", "atualizadoEm" = now(), "atualizadoPor" = EXCLUDED."atualizadoPor"`);
+  }
+  return dias;
+}
+
+/** Quebra o período em meses (pedidos menores para o Zorya). */
+function meses(inicio: string, fim: string): [string, string][] {
+  const out: [string, string][] = [];
+  let a = inicio;
+  while (a <= fim) {
+    const [y, m] = [Number(a.slice(0, 4)), Number(a.slice(5, 7))];
+    const ult = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+    out.push([a, ult < fim ? ult : fim]);
+    a = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10);
+  }
+  return out;
+}
+
+export type ProgressoFolha = { rodando: boolean; inicio: string; fim: string; feitos: number; total: number; pessoas: number; dias: number; erro: string | null; terminouEm: string | null; origem: "automatica" | "manual" | null };
+let _prog: ProgressoFolha = { rodando: false, inicio: "", fim: "", feitos: 0, total: 0, pessoas: 0, dias: 0, erro: null, terminouEm: null, origem: null };
+export const progressoFolha = () => _prog;
+
+/** Puxa a folha do Zorya (todos os empregadores) no período e guarda. Um mês por vez, 50 pessoas por página. */
+export async function sincronizarFolha(inicio: string, fim: string, origem: "automatica" | "manual", quem: string | null = null): Promise<ProgressoFolha> {
+  if (_prog.rodando) throw new Error("Já existe uma atualização da folha em andamento.");
+  const cfg = await configZorya();
+  if (!cfg.token || !cfg.empregadores.length) throw new Error("A integração com o Zorya não está configurada.");
+  const partes = meses(inicio, fim);
+  _prog = { rodando: true, inicio, fim, feitos: 0, total: partes.length * cfg.empregadores.length, pessoas: 0, dias: 0, erro: null, terminouEm: null, origem };
+  try {
+    for (const emp of cfg.empregadores) {
+      for (const [a, b] of partes) {
+        for (let page = 1; page <= 50; page++) {
+          const lista = await buscarFolhaApi(cfg.token, emp.id, a, b, page);
+          const pessoas = lista.filter((p) => p.employeeId != null).map((p) => ({ idfuncionario: String(p.employeeId), nome: p.name, desde: a, ate: b, dias: diasDaApi(p.days ?? []) }));
+          _prog.dias += await gravarFolhas(pessoas, quem ?? (origem === "automatica" ? "sincronização automática" : null));
+          _prog.pessoas += pessoas.length;
+          if (lista.length < 50) break;
+        }
+        _prog.feitos++;
+      }
+    }
+  } catch (e) {
+    _prog.erro = (e as Error).message;
+  } finally {
+    _prog.rodando = false;
+    _prog.terminouEm = new Date().toISOString();
+  }
+  return _prog;
+}
+
 export const zoryaFolhaRouter = router({
   /** Recebe a folha lida do Zorya (lotes de pessoas) e guarda. Substitui o período enviado de cada pessoa. */
   importar: protectedProcedure.input(z.object({
@@ -67,32 +179,27 @@ export const zoryaFolhaRouter = router({
     })).min(1).max(60),
   })).mutation(async ({ input, ctx }) => {
     soAdmin(ctx);
-    if (!(await temTabela(true))) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Tabela de configuração indisponível." });
-    const atuais = await lerFolhas(input.pessoas.map((p) => p.idfuncionario));
-    const db = (await getDb())!;
-    const quem = (ctx as Ctx).systemUser?.nome ?? null;
-    let dias = 0;
-    for (const p of input.pessoas) {
-      const velho = atuais.get(p.idfuncionario);
-      // mantém o que está fora do período enviado; o período enviado vem inteiro do Zorya
-      const manter = Object.fromEntries(Object.entries(velho?.dias ?? {}).filter(([d]) => d < p.desde || d > p.ate));
-      const folha: Folha = {
-        atualizadoEm: new Date().toISOString(), nome: p.nome ?? velho?.nome,
-        desde: velho?.desde && velho.desde < p.desde ? velho.desde : p.desde, ate: velho?.ate && velho.ate > p.ate ? velho.ate : p.ate,
-        dias: { ...manter, ...p.dias },
-      };
-      dias += Object.keys(p.dias).length;
-      await db.execute(sql`INSERT INTO "configuracao" ("chave", "valor", "atualizadoEm", "atualizadoPor") VALUES (${PREFIXO + p.idfuncionario}, ${JSON.stringify(folha)}, now(), ${quem})
-        ON CONFLICT ("chave") DO UPDATE SET "valor" = EXCLUDED."valor", "atualizadoEm" = now(), "atualizadoPor" = EXCLUDED."atualizadoPor"`);
-    }
+    const dias = await gravarFolhas(input.pessoas, (ctx as Ctx).systemUser?.nome ?? null);
     return { pessoas: input.pessoas.length, dias };
+  }),
+
+  /** Puxa a folha pela API do Zorya. Período longo roda em segundo plano (acompanhe em status). */
+  sincronizar: protectedProcedure.input(z.object({ inicio: dataISO, fim: dataISO })).mutation(async ({ input, ctx }) => {
+    soAdmin(ctx);
+    if (input.fim < input.inicio) throw new TRPCError({ code: "BAD_REQUEST", message: "A data final é anterior à inicial." });
+    if (progressoFolha().rodando) throw new TRPCError({ code: "CONFLICT", message: "Já existe uma atualização da folha em andamento." });
+    const fim = input.fim > hojeBahia() ? hojeBahia() : input.fim;
+    const quem = (ctx as Ctx).systemUser?.nome ?? null;
+    const p = sincronizarFolha(input.inicio, fim, "manual", quem).catch((e) => console.error("[zorya] folha:", (e as Error).message));
+    if (somarDias(input.inicio, 62) >= fim) { await p; return progressoFolha(); }
+    return progressoFolha();
   }),
 
   /** Resumo do que está guardado. */
   status: protectedProcedure.query(async () => {
-    if (!(await temTabela())) return { pessoas: 0, dias: 0, atualizadoEm: null as string | null };
+    if (!(await temTabela())) return { pessoas: 0, dias: 0, atualizadoEm: null as string | null, progresso: progressoFolha() };
     const db = (await getDb())!;
     const [r] = (await db.execute(sql`SELECT count(*)::int AS n, max("atualizadoEm") AS quando FROM "configuracao" WHERE "chave" LIKE ${PREFIXO + "%"}`)) as unknown as { n: number; quando: unknown }[];
-    return { pessoas: Number(r?.n ?? 0), dias: 0, atualizadoEm: r?.quando ? (r.quando instanceof Date ? r.quando.toISOString() : String(r.quando)) : null };
+    return { pessoas: Number(r?.n ?? 0), dias: 0, atualizadoEm: r?.quando ? (r.quando instanceof Date ? r.quando.toISOString() : String(r.quando)) : null, progresso: progressoFolha() };
   }),
 });
