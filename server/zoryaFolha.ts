@@ -3,7 +3,8 @@
 // com a mesma chave das marcações: o sistema atualiza sozinho todo dia (últimos 40 dias) e dá para puxar o
 // histórico inteiro pela página /zorya/importar-folha. A importação colando dados copiados do Zorya continua lá.
 // Fica guardado por cadastro do Zorya (idfuncionario) na tabela "configuracao", só os dias que importam:
-// dias COM batida que têm algo registrado (abono, observação, feriado, folga, ausência).
+// dias COM batida que têm algo registrado (abono, observação, feriado, folga, ausência) e dias de trabalho
+// SEM nenhuma batida (falta, ou abono/atestado). Folga, descanso, férias, feriado e afastamento sem batida não entram.
 import { sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod/v4";
@@ -54,19 +55,35 @@ export function justificativa(d: DiaFolha | undefined): string | null {
   if (d.a === "dia") return `Dia abonado no Zorya${obs}`;
   if (d.a === "horas") return `Abonado parcialmente no Zorya (${d.h ?? "horas"})${obs}`;
   if (d.au?.trim()) return `${d.au.trim()}${obs}`;
+  if (/ABONAD/i.test(j)) return `Dia abonado no Zorya${obs}`;
   if (/FERIADO/i.test(j)) return `${j.replace(/\s+/g, " ")}${obs}`;
-  if (/FOLGA/i.test(j)) return `${j.replace(/\s+/g, " ")} (trabalhou na folga)${obs}`;
+  if (/FOLGA/i.test(j)) return `${j.replace(/\s+/g, " ")}${d.n === 0 ? "" : " (trabalhou na folga)"}${obs}`;
   if (/ATEST|F[ÉE]RIAS|AFAST|LICEN/i.test(j)) return `${j.replace(/\s+/g, " ")}${obs}`;
   if (obs) return `Observação no Zorya${obs}`;
   return null;
 }
 
+/** Dia que não é de trabalho na escala (sem batida, não entra no relatório). */
+const NAO_TRABALHA = /FOLGA|DESCANSO|DSR|F[ÉE]RIAS|FERIADO|AFAST|LICEN|SUSPEN|RECESSO|COMPENS/i;
+const ESPECIAL = /FOLGA|FERIADO|ABONAD|ATEST|F[ÉE]RIAS|AFAST|LICEN|SUSPEN/i;
+
+/** Vale guardar o dia? Com batida: só se tem algo registrado. Sem batida: só dia de trabalho (falta, abono, atestado). */
+export function guardarDia(d: DiaFolha): boolean {
+  const j = (d.j ?? "").trim();
+  if ((d.n ?? 0) > 0) return !!(d.o?.trim() || d.a || d.au?.trim() || ESPECIAL.test(j));
+  if (!j || NAO_TRABALHA.test(j)) return false;
+  return true;
+}
+
+/** Dia de trabalho em que a pessoa não bateu nenhum ponto e o RH não abonou/justificou no Zorya. */
+export function semNenhumPonto(d: DiaFolha | undefined): boolean {
+  return !!d && d.n === 0 && guardarDia(d) && !justificativa(d);
+}
+
 // ── Sincronização pela API oficial (GET /timesheet-days) ──
 type DiaApi = { date?: string; journeyName?: string; records?: unknown[]; note?: string; allowance?: boolean; partialAllowance?: boolean; allowanceHours?: string; medicalLicense?: boolean };
 type PessoaApi = { employeeId?: number | string; name?: string; days?: DiaApi[] };
-const ESPECIAL = /FOLGA|FERIADO|ABONAD|ATEST|F[ÉE]RIAS|AFAST|LICEN|SUSPEN/i;
-
-/** Só os dias COM batida que têm algo registrado no Zorya (abono, observação, atestado, feriado, folga…). */
+/** Dias com batida que têm algo registrado no Zorya, e dias de trabalho sem nenhuma batida (regra em guardarDia). */
 export function diasDaApi(dias: DiaApi[]): Record<string, DiaFolha> {
   const out: Record<string, DiaFolha> = {};
   for (const d of dias) {
@@ -74,14 +91,13 @@ export function diasDaApi(dias: DiaApi[]): Record<string, DiaFolha> {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) continue;
     const n = Array.isArray(d.records) ? d.records.length : 0;
     const j = (d.journeyName ?? "").trim(), o = (d.note ?? "").trim();
-    if (!n || !(o || d.allowance || d.partialAllowance || d.medicalLicense || ESPECIAL.test(j))) continue;
     const x: DiaFolha = { n };
     if (j) x.j = j.slice(0, 120);
     if (o) x.o = o.slice(0, 500);
     if (d.allowance) x.a = "dia";
     else if (d.partialAllowance) { x.a = "horas"; if (d.allowanceHours) x.h = String(d.allowanceHours).slice(0, 10); }
     if (d.medicalLicense) x.au = "Atestado médico";
-    out[data] = x;
+    if (guardarDia(x)) out[data] = x;
   }
   return out;
 }
@@ -102,12 +118,24 @@ async function buscarFolhaApi(token: string, employerId: string, inicio: string,
   } finally { clearTimeout(t); }
 }
 
+// Cadastros do Zorya guardados e o nome de cada um (para achar a folha de quem não bateu nada no mês)
+let _nomes: { quando: number; lista: { id: string; nome: string }[] } | null = null;
+export async function cadastrosGuardados(): Promise<{ id: string; nome: string }[]> {
+  if (_nomes && Date.now() - _nomes.quando < 10 * 60_000) return _nomes.lista;
+  if (!(await temTabela())) return [];
+  const db = (await getDb())!;
+  const linhas = (await db.execute(sql`SELECT substring("chave" from ${PREFIXO.length + 1}) AS id, ("valor"::jsonb ->> 'nome') AS nome FROM "configuracao" WHERE "chave" LIKE ${PREFIXO + "%"}`)) as unknown as { id: string; nome: string | null }[];
+  _nomes = { quando: Date.now(), lista: linhas.filter((l) => l.nome).map((l) => ({ id: l.id, nome: l.nome! })) };
+  return _nomes.lista;
+}
+
 /** Guarda a folha de várias pessoas, trocando só o período informado (o resto do histórico fica). */
 async function gravarFolhas(pessoas: { idfuncionario: string; nome?: string; desde: string; ate: string; dias: Record<string, DiaFolha> }[], quem: string | null) {
   if (!pessoas.length) return 0;
   if (!(await temTabela(true))) throw new Error("Tabela de configuração indisponível.");
   const atuais = await lerFolhas(pessoas.map((p) => p.idfuncionario));
   const db = (await getDb())!;
+  _nomes = null;
   let dias = 0;
   for (const p of pessoas) {
     const velho = atuais.get(p.idfuncionario);
@@ -179,7 +207,8 @@ export const zoryaFolhaRouter = router({
     })).min(1).max(60),
   })).mutation(async ({ input, ctx }) => {
     soAdmin(ctx);
-    const dias = await gravarFolhas(input.pessoas, (ctx as Ctx).systemUser?.nome ?? null);
+    const pessoas = input.pessoas.map((p) => ({ ...p, dias: Object.fromEntries(Object.entries(p.dias).filter(([, d]) => guardarDia(d))) }));
+    const dias = await gravarFolhas(pessoas, (ctx as Ctx).systemUser?.nome ?? null);
     return { pessoas: input.pessoas.length, dias };
   }),
 
