@@ -2,7 +2,7 @@
 // A jornada vem do cadastro (Registro de Empregado: jornadaEntrada/jornadaSaida/jornadaIntervalo);
 // quando estiver em branco, usa uma jornada estimada pelo histórico de batidas (marcada como "estimada").
 import { sql } from "drizzle-orm";
-import { batidasDoDia } from "../shared/zorya";
+import { batidasDoDia, repetidas } from "../shared/zorya";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod/v4";
 import { protectedProcedure, router } from "./_core/trpc";
@@ -29,6 +29,8 @@ async function ativos(): Promise<Ativo[]> {
 /** Batidas válidas guardadas, por colaborador e dia: Map<id, Map<data, horas[]>>. */
 /** Batidas lançadas manualmente (solicitação de ajuste aprovada no Zorya): "id|data|hora". */
 const _manuais = new Set<string>();
+/** Batidas que o Zorya conta mas vieram repetidas no mesmo minuto: "id|data" → horários repetidos. */
+const _repetidas = new Map<string, { hora: string; vezes: number }[]>();
 async function batidasGuardadas(inicio: string, fim: string, ids?: number[]): Promise<Map<number, Map<string, string[]>>> {
   const mapa = new Map<number, Map<string, string[]>>();
   const db = (await getDb())!;
@@ -49,7 +51,10 @@ async function batidasGuardadas(inicio: string, fim: string, ids?: number[]): Pr
     brutos.set(k, b);
   }
   for (const b of Array.from(brutos.values())) {
-    const { horas } = batidasDoDia(Array.from(b.porCad.entries()).map(([cadastro, hs]) => ({ cadastro, horas: hs })));
+    const escolha = batidasDoDia(Array.from(b.porCad.entries()).map(([cadastro, hs]) => ({ cadastro, horas: hs })));
+    const { horas } = escolha;
+    const rep = repetidas(escolha.cadastro ? b.porCad.get(escolha.cadastro) ?? [] : Array.from(b.porCad.values()).flat());
+    if (rep.length) _repetidas.set(`${b.id}|${b.data}`, rep); else _repetidas.delete(`${b.id}|${b.data}`);
     const p = mapa.get(b.id) ?? new Map<string, string[]>();
     p.set(b.data, horas);
     mapa.set(b.id, p);
@@ -87,7 +92,9 @@ export const jornadaRouter = router({
     const linhas = Array.from(info.values()).map((a) => {
       const j = mapa.get(a.id) ?? null;
       const dias = hist.get(a.id) as Map<string, string[]> | undefined;
-      const r = { dias: 0, foraJornada: 0, atrasos: 0, minAtraso: 0, adiantados: 0, saidasAntes: 0, minSaidaAntes: 0, saidasDepois: 0, minSaidaDepois: 0, incompletos: 0, ajustesManuais: 0, semEntrada: 0, semIntervalo: 0, semSaida: 0, intervaloLongo: 0, minTrabalhado: 0, minPrevisto: 0 };
+      const r = { dias: 0, foraJornada: 0, atrasos: 0, minAtraso: 0, adiantados: 0, saidasAntes: 0, minSaidaAntes: 0, saidasDepois: 0, minSaidaDepois: 0, incompletos: 0, ajustesManuais: 0, repetidas: 0, semEntrada: 0, semIntervalo: 0, semSaida: 0, intervaloLongo: 0, minTrabalhado: 0, minPrevisto: 0 };
+      // Batidas repetidas contam para todos (com ou sem jornada definida)
+      if (dias) for (const data of Array.from(dias.keys())) r.repetidas += (_repetidas.get(`${a.id}|${data}`) ?? []).length;
       if (dias && j) {
         for (const [data, horas] of Array.from(dias.entries())) {
           r.dias++;
@@ -120,7 +127,7 @@ export const jornadaRouter = router({
     const hoje = hojeBahia();
     const dias = Array.from(hist.entries()).sort((a, b) => b[0].localeCompare(a[0])).map(([data, horas]) => {
       const agoraMin = paraMin(new Date().toLocaleTimeString("pt-BR", { timeZone: "America/Bahia", hour: "2-digit", minute: "2-digit", hour12: false })) ?? 0;
-      return { data, horas: [...horas].sort(), manuais: horas.filter((h) => _manuais.has(`${input.colaboradorId}|${data}|${h}`)), avaliacao: j ? avaliarDia(j, horas, { passado: data < hoje, agoraMin }) : (null as Avaliacao | null) };
+      return { data, horas: [...horas].sort(), manuais: horas.filter((h) => _manuais.has(`${input.colaboradorId}|${data}|${h}`)), repetidas: _repetidas.get(`${input.colaboradorId}|${data}`) ?? [], avaliacao: j ? avaliarDia(j, horas, { passado: data < hoje, agoraMin }) : (null as Avaliacao | null) };
     });
     return { jornada: j, tolerancia: TOLERANCIA_MIN, dias };
   }),

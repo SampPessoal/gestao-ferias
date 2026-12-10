@@ -11,7 +11,7 @@ import { hojeBahia, somarDias } from "./juliaDia";
 import { buscarRegistros, configZorya, ligarColaboradores } from "./zorya";
 import { jornadasDosAtivos } from "./jornada";
 import { costumeDoPeriodo, faltandoNoDia, jornadaDoCadastro, juntarMadrugada, paraHora, type ItemCorrecao, type Jornada } from "../shared/jornada";
-import { batidasDoDia, normalizarNome, separarDataHora } from "../shared/zorya";
+import { batidasDoDia, normalizarNome, repetidas, separarDataHora, textoRepetida } from "../shared/zorya";
 
 /** Primeiro dia com batidas no Zorya (FREIRE começou em out/2017; as outras em nov/2017). */
 export const INICIO_ZORYA = "2017-10-01";
@@ -81,10 +81,12 @@ export const pontosCorrigirRouter = router({
       if (r.origem === 4) manuaisDia.set(d, (manuaisDia.get(d) ?? new Set<string>()).add(hora.slice(0, 5)));
     }
     // Repetidas no mesmo minuto contam uma vez; com dois cadastros no dia, vale um só (regra única em shared/zorya)
-    const porDia = new Map<string, { horas: Set<string>; manuais: Set<string> }>();
+    const porDia = new Map<string, { horas: Set<string>; manuais: Set<string>; repetidas: { hora: string; vezes: number }[] }>();
     for (const [d, porCad] of Array.from(brutos.entries())) {
       const r = batidasDoDia(Array.from(porCad.entries()).map(([cadastro, horas]) => ({ cadastro, horas })));
-      porDia.set(d, { horas: new Set(r.horas), manuais: new Set(Array.from(manuaisDia.get(d) ?? []).filter((h) => r.horas.includes(h))) });
+      // Repetidas que o Zorya conta (no cadastro que vale no dia): o RH precisa desconsiderar a cópia lá
+      const rep = repetidas(r.cadastro ? porCad.get(r.cadastro) ?? [] : Array.from(porCad.values()).flat());
+      porDia.set(d, { horas: new Set(r.horas), manuais: new Set(Array.from(manuaisDia.get(d) ?? []).filter((h) => r.horas.includes(h))), repetidas: rep });
     }
     const j: Jornada | null = input.jornada ? { ...input.jornada, fonte: "cadastro" } : null;
     // Horários de costume deste mês (pelos dias completos dele); sem dias completos, usa a jornada
@@ -96,6 +98,7 @@ export const pontosCorrigirRouter = router({
     for (const [d, horas] of Array.from(juntos.entries()).sort((a, b) => a[0].localeCompare(b[0]))) {
       const dow = new Date(`${d}T12:00:00Z`).getUTCDay();
       const itens = faltandoNoDia(costume, horas, { fimDeSemana: dow === 0 || dow === 6 });
+      for (const rp of porDia.get(d)?.repetidas ?? []) itens.push({ tipo: "repetida", texto: textoRepetida(rp), previsto: null });
       if (itens.length) dias.push({ data: d, horas: horas.map(mostrar), manuais: Array.from(porDia.get(d)?.manuais ?? []), itens });
     }
     const costumeTxt = costume ? `${paraHora(costume.E)} · ${paraHora(costume.L1)} · ${paraHora(costume.L2)} · ${paraHora(costume.S)}` : null;
