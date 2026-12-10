@@ -10,6 +10,7 @@ import { getDb } from "./db";
 import { hojeBahia, somarDias } from "./juliaDia";
 import { buscarRegistros, configZorya, ligarColaboradores } from "./zorya";
 import { jornadasDosAtivos } from "./jornada";
+import { justificativa, lerFolhas } from "./zoryaFolha";
 import { costumeDoPeriodo, ehNoturna, faltandoNoDia, jornadaDoCadastro, juntarMadrugada, juntarTurnoNoturno, paraHora, type ItemCorrecao, type Jornada } from "../shared/jornada";
 import { batidasDoDia, normalizarNome, repetidas, separarDataHora, textoRepetida } from "../shared/zorya";
 
@@ -60,7 +61,7 @@ export const pontosCorrigirRouter = router({
     // Turno da noite: a saída do último turno cai no dia seguinte, então busca um dia a mais
     const noturna = ehNoturna(input.jornada);
     const fimBusca = noturna ? somarDias(fim, 1) : fim;
-    if (fim < input.inicio) return { dias: [], diasComPonto: 0, costume: null as string | null, costumeFonte: null as "batidas" | "jornada" | null, nomeZorya: null as string | null };
+    if (fim < input.inicio) return { dias: [], justificados: [] as { data: string; horas: string[]; motivo: string; itens: ItemCorrecao[] }[], folha: null as { atualizadoEm: string; desde: string; ate: string } | null, diasComPonto: 0, costume: null as string | null, costumeFonte: null as "batidas" | "jornada" | null, nomeZorya: null as string | null };
 
     // Um empregador por chamada (o Zorya recusa vários juntos)
     const dados = [];
@@ -100,14 +101,24 @@ export const pontosCorrigirRouter = router({
       .filter(([d]) => d >= input.inicio && d <= fim));
     const costume = costumeDoPeriodo(Array.from(juntos.values()), j);
     const mostrar = (h: string) => (Number(h.slice(0, 2)) >= 24 ? `${String(Number(h.slice(0, 2)) - 24).padStart(2, "0")}${h.slice(2)} (+1 dia)` : h);
+    // O que o RH já registrou no Zorya (abono, feriado, folga, observação): o dia não é erro, vai para "justificados"
+    const cadastros = Array.from(new Set(meus.map((p) => p.idfuncionario)));
+    const folhas = await lerFolhas(cadastros).catch(() => new Map());
+    const noZorya = (d: string) => { for (const c of cadastros) { const x = folhas.get(c)?.dias?.[d]; if (x) return x; } return undefined; };
     const dias: { data: string; horas: string[]; manuais: string[]; itens: ItemCorrecao[] }[] = [];
+    const justificados: { data: string; horas: string[]; motivo: string; itens: ItemCorrecao[] }[] = [];
     for (const [d, horas] of Array.from(juntos.entries()).sort((a, b) => a[0].localeCompare(b[0]))) {
       const dow = new Date(`${d}T12:00:00Z`).getUTCDay();
       const itens = faltandoNoDia(costume, horas, { fimDeSemana: dow === 0 || dow === 6 });
-      for (const rp of porDia.get(d)?.repetidas ?? []) itens.push({ tipo: "repetida", texto: textoRepetida(rp), previsto: null });
-      if (itens.length) dias.push({ data: d, horas: horas.map(mostrar), manuais: Array.from(porDia.get(d)?.manuais ?? []), itens });
+      const motivo = itens.length ? justificativa(noZorya(d)) : null;
+      if (motivo) justificados.push({ data: d, horas: horas.map(mostrar), motivo, itens: [...itens] });
+      const restam = motivo ? [] : itens;
+      for (const rp of porDia.get(d)?.repetidas ?? []) restam.push({ tipo: "repetida", texto: textoRepetida(rp), previsto: null });
+      if (restam.length) dias.push({ data: d, horas: horas.map(mostrar), manuais: Array.from(porDia.get(d)?.manuais ?? []), itens: restam });
     }
+    const folhaInfo = cadastros.map((c) => folhas.get(c)).filter(Boolean).sort((a, b) => String(b!.atualizadoEm).localeCompare(String(a!.atualizadoEm)))[0] ?? null;
     const costumeTxt = costume ? `${paraHora(costume.E)} · ${paraHora(costume.L1)} · ${paraHora(costume.L2)} · ${paraHora(costume.S)}` : null;
-    return { dias, diasComPonto: porDia.size, costume: costumeTxt, costumeFonte: costume?.fonte ?? null, nomeZorya: meus[0]?.nome ?? null };
+    return { dias, justificados, folha: folhaInfo ? { atualizadoEm: folhaInfo.atualizadoEm, desde: folhaInfo.desde, ate: folhaInfo.ate } : null,
+      diasComPonto: porDia.size, costume: costumeTxt, costumeFonte: costume?.fonte ?? null, nomeZorya: meus[0]?.nome ?? null };
   }),
 });
