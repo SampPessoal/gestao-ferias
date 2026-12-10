@@ -169,6 +169,7 @@ import { zoryaRouter } from "./zorya";
 import { zoryaSyncRouter } from "./zoryaSync";
 import { zoryaHojeRouter } from "./zoryaHoje";
 import { zoryaFolhaRouter } from "./zoryaFolha";
+import { zoryaEspelhoRouter } from "./zoryaEspelho";
 import { pontosCorrigirRouter } from "./pontosCorrigir";
 import { jornadaRouter } from "./jornada";
 import { movimentacaoAuxilioNotebook, movimentacaoAuxilioCreche } from "../drizzle/schema";
@@ -1967,6 +1968,7 @@ export const appRouter = router({
   jornada: jornadaRouter,
   pontosCorrigir: pontosCorrigirRouter,
   zoryaFolha: zoryaFolhaRouter,
+  zoryaEspelho: zoryaEspelhoRouter,
   auxiliosBonus: router({
     lote: auxiliosLoteRouter,
     notebookAtivos: protectedProcedure
