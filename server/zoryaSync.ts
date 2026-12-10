@@ -10,7 +10,7 @@ import { protectedProcedure, router } from "./_core/trpc";
 import { getDb } from "./db";
 import { gravar, ler, temTabela } from "./configIA";
 import { buscarRegistros, configZorya, ligarColaboradores, type ZoryaColaborador } from "./zorya";
-import { normalizarNome, separarDataHora, batidasDoDia } from "../shared/zorya";
+import { normalizarNome, separarDataHora, batidasDoDia, repetidas } from "../shared/zorya";
 import { hojeBahia, somarDias } from "./juliaDia";
 import type { ItemPendencia, SecaoPendencia } from "./pendencias";
 
@@ -173,15 +173,18 @@ export function secaoPontoZorya(hoje: string, marcacoes: MarcacaoPendencia[]): S
     // Regra única: repetida no mesmo minuto conta 1 vez; com dois cadastros no Zorya, vale um só
     const porCad = new Map<string, string[]>();
     for (const m of lista) porCad.set(String(m.idfuncionario ?? ""), [...(porCad.get(String(m.idfuncionario ?? "")) ?? []), m.hora]);
-    const n = batidasDoDia(Array.from(porCad.entries()).map(([cadastro, horas]) => ({ cadastro, horas }))).horas.length;
+    const escolha = batidasDoDia(Array.from(porCad.entries()).map(([cadastro, horas]) => ({ cadastro, horas })));
+    const n = escolha.horas.length;
     if (n % 2 === 1) problemas.push(`${n} marcação(ões) — falta entrada ou saída`);
+    const rep = repetidas(escolha.cadastro ? porCad.get(escolha.cadastro) ?? [] : Array.from(porCad.values()).flat());
+    if (rep.length) problemas.push(`batida repetida às ${rep.map((r) => r.hora).join(", ")} (desconsiderar a cópia no Zorya)`);
     const fora = lista.filter((m) => m.dentrodoraio === false).map((m) => m.hora).sort();
     if (fora.length) problemas.push(`fora do raio às ${fora.join(", ")}`);
     if (!problemas.length) continue;
     itens.push({ ...(colaboradorId ? { id: colaboradorId } : {}), nome: bonito(nome ?? "Sem nome"), detalhe: `${data.slice(8, 10)}/${data.slice(5, 7)}: ${problemas.join("; ")}`, urgente: n % 2 === 1, quando: data });
   }
   itens.sort((a, b) => b.quando!.localeCompare(a.quando!) || a.nome.localeCompare(b.nome, "pt-BR"));
-  return { chave: "ponto", titulo: "Ponto para conferir (Zorya)", descricao: "Marcações ímpares ou fora do raio nos últimos 7 dias", link: "/zorya/registros-ponto", itens };
+  return { chave: "ponto", titulo: "Ponto para conferir (Zorya)", descricao: "Marcações ímpares, repetidas ou fora do raio nos últimos 7 dias", link: "/zorya/registros-ponto", itens };
 }
 
 export async function carregarSecaoPonto(hoje: string): Promise<SecaoPendencia | null> {

@@ -19,3 +19,10 @@ describe("batidas que valem no dia", () => {
     expect(batidasDoDia([{ cadastro: "10", horas: ["08:00"] }, { cadastro: "20", horas: ["08:01", "12:00", "13:00"] }]).cadastro).toBe("20"));
   it("batidas a menos de 10 min viram uma só ao juntar", () => expect(juntarProximas(["08:30", "08:32", "12:00", "12:05"])).toEqual(["08:30", "12:00"]));
 });
+
+import { repetidas } from "../shared/zorya";
+describe("batidas repetidas que o Zorya conta", () => {
+  it("acha a cópia (Bruno 16/11: 08:30 duas vezes)", () =>
+    expect(repetidas(["08:30:00", "08:30:12", "12:00", "13:00", "17:30"])).toEqual([{ hora: "08:30", vezes: 2 }]));
+  it("sem repetição não acusa nada", () => expect(repetidas(["08:00", "12:00", "13:00", "17:00"])).toEqual([]));
+});
