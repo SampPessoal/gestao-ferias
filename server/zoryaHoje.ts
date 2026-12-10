@@ -9,12 +9,13 @@ import { protectedProcedure, router } from "./_core/trpc";
 import { getDb } from "./db";
 import { buscarRegistros, configZorya, ligarColaboradores, type ZoryaColaborador } from "./zorya";
 import { hojeBahia, somarDias } from "./juliaDia";
-import { normalizarNome, separarDataHora } from "../shared/zorya";
+import { normalizarNome, separarDataHora, batidasDoDia } from "../shared/zorya";
 import { avaliarDia, paraMin, TOLERANCIA_MIN, type Avaliacao, type Jornada } from "../shared/jornada";
 import { jornadasDosAtivos } from "./jornada";
 
 export type Situacao = "trabalhando" | "intervalo" | "saiu" | "nao_bateu" | "ausente" | "nao_bate_ponto" | "entra_depois";
-export type Batida = { hora: string; tipo: string; origem: number; dentrodoraio: boolean | null; status: boolean; latitude: string | null; longitude: string | null; protocolo: string; datahora: string };
+export type Batida = { hora: string; tipo: string; origem: number; dentrodoraio: boolean | null; status: boolean; latitude: string | null; longitude: string | null; protocolo: string; datahora: string;
+  /** Conta no dia? (considerada no Zorya, não repetida no mesmo minuto e do cadastro que vale no dia) */ conta: boolean; cadastro: string };
 
 /** Nomeia as batidas válidas do dia e diz a situação da pessoa agora. */
 export function classificarDia(horas: string[]): { tipos: string[]; situacao: Exclude<Situacao, "nao_bateu" | "ausente"> | "nao_bateu" } {
@@ -133,7 +134,7 @@ export const zoryaHojeRouter = router({
         const { data, hora } = separarDataHora(r.datahora);
         if (data !== dia) continue;
         p.batidas.push({ hora, tipo: "", origem: Number(r.origem), dentrodoraio: typeof r.dentrodoraio === "boolean" ? r.dentrodoraio : null, status: r.status !== false,
-          latitude: r.latitude || null, longitude: r.longitude || null, protocolo: r.protocolo ?? "", datahora: r.datahora });
+          latitude: r.latitude || null, longitude: r.longitude || null, protocolo: r.protocolo ?? "", datahora: r.datahora, conta: false, cadastro: String(d.idfuncionario ?? "") });
       }
       pessoas.set(chave, p);
     }
@@ -141,13 +142,24 @@ export const zoryaHojeRouter = router({
     for (const p of Array.from(pessoas.values())) {
       p.batidas = p.batidas.filter((b) => { const k = `${b.datahora}|${b.protocolo}`; return vistos.has(k) ? false : (vistos.add(k), true); })
         .sort((a, b) => a.hora.localeCompare(b.hora));
-      const validas = p.batidas.filter((b) => b.status);
+      // Regra única: repetida no mesmo minuto conta 1 vez; com dois cadastros no Zorya, vale um só
+      const porCad = new Map<string, string[]>();
+      for (const b of p.batidas) if (b.status) porCad.set(b.cadastro, [...(porCad.get(b.cadastro) ?? []), b.hora]);
+      const escolha = batidasDoDia(Array.from(porCad.entries()).map(([cadastro, horas]) => ({ cadastro, horas })));
+      const usados = new Set<string>();
+      for (const b of p.batidas) {
+        const h = b.hora.slice(0, 5);
+        if (!b.status) { b.tipo = "Desconsiderada"; continue; }
+        if (escolha.cadastro && b.cadastro !== escolha.cadastro && !escolha.juntou) { b.tipo = "Outro cadastro no Zorya (não conta)"; continue; }
+        if (!escolha.horas.includes(h) || usados.has(h)) { b.tipo = "Repetida (não conta)"; continue; }
+        usados.add(h); b.conta = true;
+      }
+      const validas = p.batidas.filter((b) => b.conta);
       const { tipos, situacao } = classificarDia(validas.map((b) => b.hora));
       validas.forEach((b, i) => { b.tipo = tipos[i]; });
-      p.batidas.filter((b) => !b.status).forEach((b) => { b.tipo = "Desconsiderada"; });
       p.situacao = situacao;
       p.ultima = validas.length ? validas[validas.length - 1].hora : null;
-      p.alertas = p.batidas.filter((b) => b.status && (b.dentrodoraio === false || b.origem === 4)).length;
+      p.alertas = p.batidas.filter((b) => b.conta && (b.dentrodoraio === false || b.origem === 4)).length;
       if (p.colaboradorId) p.ausencia = ausencias.get(p.colaboradorId) ?? null;
       if (!p.batidas.length) pessoas.delete(p.chave); // no Zorya mas sem batida hoje: entra pelo cadastro abaixo
     }
@@ -167,7 +179,7 @@ export const zoryaHojeRouter = router({
     for (const p of Array.from(pessoas.values())) {
       const j = p.colaboradorId ? jornadas?.mapa.get(p.colaboradorId) ?? null : null;
       p.jornada = j;
-      const validas = p.batidas.filter((b) => b.status);
+      const validas = p.batidas.filter((b) => b.conta);
       p.avaliacao = j && validas.length ? avaliarDia(j, validas.map((b) => b.hora), { passado: !ehHoje, agoraMin }) : null;
       if (p.avaliacao && p.avaliacao.entrada?.status !== "fora_jornada") {
         validas.forEach((b, i) => { b.tipo = p.avaliacao!.rotulos[i] ?? b.tipo; });

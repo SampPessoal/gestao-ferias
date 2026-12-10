@@ -4,7 +4,7 @@ import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { contemTexto } from "@/lib/busca";
 import { useSystemAuth } from "@/hooks/useSystemAuth";
-import { dataBR, diaSemana, formatarMinutos, minutosTrabalhados, rotuloOrigem, separarDataHora } from "@/lib/zorya";
+import { dataBR, diaSemana, formatarMinutos, horasUnicas, minutosTrabalhados, rotuloOrigem, separarDataHora } from "@/lib/zorya";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -30,16 +30,22 @@ type Linha = {
   idfuncionario: string; matricula: string; nome: string; colaboradorId: number | null;
   empresa: string | null; setor: string | null; ativo?: boolean | null; registros: Marcacao[];
 };
-type MarcacaoDia = Marcacao & { hora: string };
+type MarcacaoDia = Marcacao & { hora: string; /** quantas vezes a mesma batida veio repetida (mesmo minuto) */ vezes: number };
 
 const hojeBahia = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Bahia" });
 const inicioDoMes = () => `${hojeBahia().slice(0, 8)}01`;
 
+/** Batidas por dia. A mesma batida repetida no mesmo minuto (ex.: ajuste lançado várias vezes) vira uma só, com "×N". */
 function agruparPorDia(registros: Marcacao[]) {
   const m = new Map<string, MarcacaoDia[]>();
   for (const r of registros) {
     const { data, hora } = separarDataHora(r.datahora);
-    m.set(data, [...(m.get(data) ?? []), { ...r, hora }]);
+    const lista = m.get(data) ?? [];
+    const igual = lista.find((x) => x.hora.slice(0, 5) === hora.slice(0, 5) && x.status === r.status && x.origem === r.origem);
+    if (igual) igual.vezes++;
+    else lista.push({ ...r, hora, vezes: 1 });
+    // Uma considerada e outra desconsiderada no mesmo minuto: a desconsiderada some (é a cópia)
+    m.set(data, lista.filter((x, _i, arr) => x.status || !arr.some((y) => y.status && y.hora.slice(0, 5) === x.hora.slice(0, 5))));
   }
   return Array.from(m.entries()).sort((a, b) => a[0].localeCompare(b[0]))
     .map(([data, lista]) => ({ data, lista: lista.sort((a, b) => a.hora.localeCompare(b.hora)) }));
@@ -53,12 +59,14 @@ function Chip({ r, onClick }: { r: MarcacaoDia; onClick: () => void }) {
       : r.origem === 4
         ? "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900"
         : "bg-sky-50 text-sky-800 border-sky-200 dark:bg-sky-950/40 dark:text-sky-200 dark:border-sky-900";
-  const dica = [rotuloOrigem(r.origem), r.dentrodoraio === false ? "fora do raio" : null, !r.status ? "desconsiderada" : null].filter(Boolean).join(" · ");
+  const dica = [rotuloOrigem(r.origem), r.dentrodoraio === false ? "fora do raio" : null, !r.status ? "desconsiderada" : null,
+    r.vezes > 1 ? `veio repetida ${r.vezes} vezes no Zorya (conta 1)` : null].filter(Boolean).join(" · ");
   return (
     <button type="button" onClick={onClick} title={dica}
       className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-mono font-semibold tabular-nums hover:ring-2 hover:ring-sky-300/60 transition ${cls}`}>
       {r.hora}
       {r.dentrodoraio === false && r.status && <MapPin className="w-3 h-3" />}
+      {r.vezes > 1 && <span className="font-sans text-[10px] font-medium opacity-70">×{r.vezes}</span>}
     </button>
   );
 }
@@ -129,8 +137,8 @@ export default function ZoryaRegistrosPonto() {
   const ROT_SIT = { todas: "Todas as marcações", fora: "Só fora do raio", manuais: "Só lançamentos manuais", desconsideradas: "Só desconsideradas" } as const;
   const resumoPessoa = (p: Linha) => {
     const dias = agruparPorDia(p.registros);
-    const min = dias.reduce((t, d) => t + (minutosTrabalhados(d.lista.filter((r) => r.status).map((r) => r.hora)) ?? 0), 0);
-    const incompletos = dias.filter((d) => d.lista.filter((r) => r.status).length % 2 === 1).length;
+    const min = dias.reduce((t, d) => t + (minutosTrabalhados(horasUnicas(d.lista.filter((r) => r.status).map((r) => r.hora))) ?? 0), 0);
+    const incompletos = dias.filter((d) => horasUnicas(d.lista.filter((r) => r.status).map((r) => r.hora)).length % 2 === 1).length;
     return { dias: dias.length, marcacoes: p.registros.length, min, incompletos,
       fora: p.registros.filter((r) => r.dentrodoraio === false && r.status).length,
       manuais: p.registros.filter((r) => r.origem === 4).length, desconsideradas: p.registros.filter((r) => !r.status).length };
@@ -357,7 +365,7 @@ export default function ZoryaRegistrosPonto() {
                               </TableRow></TableHeader>
                               <TableBody>
                                 {dias.map(({ data, lista: regs }) => {
-                                  const consideradas = regs.filter((r) => r.status).map((r) => r.hora);
+                                  const consideradas = horasUnicas(regs.filter((r) => r.status).map((r) => r.hora));
                                   const min = situacao === "todas" ? minutosTrabalhados(consideradas) : null;
                                   return (
                                     <TableRow key={data}>

@@ -185,7 +185,7 @@ function encaixar(hs: number[], alvo: number[]): { usados: number[]; custo: numb
 }
 
 /** O que falta bater num dia já encerrado (vazio = dia completo). */
-export function faltandoNoDia(c: Costume | null, horas: string[]): ItemCorrecao[] {
+export function faltandoNoDia(c: Costume | null, horas: string[], opts: { fimDeSemana?: boolean } = {}): ItemCorrecao[] {
   const hs = minutosDoDia(horas);
   const n = hs.length;
   if (n === 0 || n === 4) return [];
@@ -201,8 +201,9 @@ export function faltandoNoDia(c: Costume | null, horas: string[]): ItemCorrecao[
   const alvo = [c.E, c.L1, c.L2, c.S];
   const ops = encaixar(hs, alvo);
   const melhor = ops[0];
-  // 2 batidas começando no horário de entrada, num dia curto (até 6 h): meio expediente, não precisa de almoço
-  if (n === 2 && melhor.usados[0] === 0 && hs[1] - hs[0] <= 360) return [];
+  // 2 batidas começando no horário de entrada, num dia curto (até 6 h): meio expediente, não precisa de almoço.
+  // Em dia de semana só vale se a 2ª batida for a saída (não a saída para o almoço: aí esqueceu a volta e a saída).
+  if (n === 2 && melhor.usados[0] === 0 && hs[1] - hs[0] <= 360 && (melhor.usados[1] === 3 || opts.fimDeSemana)) return [];
   // Duas batidas seguidas com ~1 h entre elas (30 min a 2h30), longe da entrada = o almoço (mesmo fora do horário de costume)
   const iv = c.L2 - c.L1;
   const pares = [0, 1].filter((k) => k + 1 < n && hs[k + 1] - hs[k] >= 30 && hs[k + 1] - hs[k] <= 150 && hs[k] >= c.E + 120)

@@ -2,6 +2,7 @@
 // A jornada vem do cadastro (Registro de Empregado: jornadaEntrada/jornadaSaida/jornadaIntervalo);
 // quando estiver em branco, usa uma jornada estimada pelo histórico de batidas (marcada como "estimada").
 import { sql } from "drizzle-orm";
+import { batidasDoDia } from "../shared/zorya";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod/v4";
 import { protectedProcedure, router } from "./_core/trpc";
@@ -34,16 +35,24 @@ async function batidasGuardadas(inicio: string, fim: string, ids?: number[]): Pr
   const [t] = (await db.execute(sql`SELECT to_regclass('public."zoryaMarcacao"') IS NOT NULL AS existe`)) as unknown as { existe: boolean }[];
   if (!t?.existe) return mapa;
   const filtro = ids?.length ? sql` AND "colaboradorId" IN (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})` : sql``;
-  const linhas = (await db.execute(sql`SELECT "colaboradorId" AS id, to_char("data", 'YYYY-MM-DD') AS data, "hora", "origem"
+  const linhas = (await db.execute(sql`SELECT "colaboradorId" AS id, "idfuncionario" AS cad, to_char("data", 'YYYY-MM-DD') AS data, "hora", "origem"
     FROM "zoryaMarcacao" WHERE "colaboradorId" IS NOT NULL AND "status" = true AND "data" BETWEEN ${inicio}::date AND ${fim}::date${filtro}
-    ORDER BY "hora"`)) as unknown as { id: number; data: string; hora: string; origem: number | null }[];
+    ORDER BY "hora"`)) as unknown as { id: number; cad: string; data: string; hora: string; origem: number | null }[];
+  // Junta por pessoa › dia › cadastro do Zorya; depois aplica a regra única (repetidas contam 1 vez; recadastro vale um só)
+  const brutos = new Map<string, { id: number; data: string; porCad: Map<string, string[]> }>();
   for (const l of linhas) {
-    if (Number(l.origem) === 4) _manuais.add(`${l.id}|${l.data}|${l.hora}`);
-    const p = mapa.get(Number(l.id)) ?? new Map<string, string[]>();
-    const d = p.get(l.data) ?? [];
-    if (!d.includes(l.hora)) d.push(l.hora);
-    p.set(l.data, d);
-    mapa.set(Number(l.id), p);
+    const h = String(l.hora).slice(0, 5);
+    if (Number(l.origem) === 4) _manuais.add(`${l.id}|${l.data}|${h}`);
+    const k = `${l.id}|${l.data}`;
+    const b = brutos.get(k) ?? { id: Number(l.id), data: l.data, porCad: new Map<string, string[]>() };
+    b.porCad.set(String(l.cad), [...(b.porCad.get(String(l.cad)) ?? []), h]);
+    brutos.set(k, b);
+  }
+  for (const b of Array.from(brutos.values())) {
+    const { horas } = batidasDoDia(Array.from(b.porCad.entries()).map(([cadastro, hs]) => ({ cadastro, horas: hs })));
+    const p = mapa.get(b.id) ?? new Map<string, string[]>();
+    p.set(b.data, horas);
+    mapa.set(b.id, p);
   }
   return mapa;
 }

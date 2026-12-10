@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { AlertTriangle, Clock, Coffee, ExternalLink, LogIn, LogOut, MapPin, PenLine, RefreshCw, Search, UserCheck, UserMinus, UserX, CircleSlash, Fingerprint } from "lucide-react";
 
 type Situacao = "trabalhando" | "intervalo" | "saiu" | "nao_bateu" | "ausente" | "nao_bate_ponto" | "entra_depois";
-type Batida = { hora: string; tipo: string; origem: number; dentrodoraio: boolean | null; status: boolean; latitude: string | null; longitude: string | null; protocolo: string; datahora: string };
+type Batida = { hora: string; tipo: string; origem: number; dentrodoraio: boolean | null; status: boolean; latitude: string | null; longitude: string | null; protocolo: string; datahora: string; conta: boolean; cadastro: string };
 type Pessoa = { chave: string; colaboradorId: number | null; nome: string; empresa: string | null; setor: string | null; noRH: boolean;
   empregador: string | null; batidas: Batida[]; situacao: Situacao; ausencia: string | null; ultima: string | null; alertas: number;
   jornada?: Jornada | null; avaliacao?: Avaliacao | null };
@@ -63,9 +63,9 @@ export function SelosPontualidade({ a }: { a?: Avaliacao | null }) {
 }
 
 function ChipBatida({ b, onClick }: { b: Batida; onClick: () => void }) {
-  const fora = b.status && b.dentrodoraio === false;
-  const manual = b.status && b.origem === 4;
-  const cls = !b.status ? "line-through text-slate-400 border-slate-200 bg-slate-50"
+  const fora = b.conta && b.dentrodoraio === false;
+  const manual = b.conta && b.origem === 4;
+  const cls = !b.conta ? "line-through text-slate-400 border-slate-200 bg-slate-50"
     : fora ? "border-red-300 bg-red-50 text-red-700" : manual ? "border-amber-300 bg-amber-50 text-amber-800" : "border-slate-200 bg-white text-slate-800";
   return (
     <button type="button" onClick={onClick} title={`${b.tipo} · ${rotuloOrigem(b.origem)}${fora ? " · fora do raio" : ""}`}
@@ -102,7 +102,7 @@ export function ZoryaHoje() {
     // quem bateu por último primeiro; depois quem não bateu, por nome
     return l.sort((a, b) => (b.ultima ?? "").localeCompare(a.ultima ?? "") || a.nome.localeCompare(b.nome, "pt-BR"));
   }, [base, filtro]);
-  const feed = useMemo(() => base.flatMap((p) => p.batidas.filter((b) => b.status).map((b) => ({ p, b })))
+  const feed = useMemo(() => base.flatMap((p) => p.batidas.filter((b) => b.conta).map((b) => ({ p, b })))
     .sort((x, y) => y.b.hora.localeCompare(x.b.hora)).slice(0, 40), [base]);
   const empresas = useMemo(() => Array.from(new Set((q.data?.pessoas ?? []).map((p) => p.empresa ?? p.empregador).filter(Boolean) as string[])).sort(), [q.data]);
   const setores = useMemo(() => Array.from(new Set((q.data?.pessoas ?? []).filter((p) => empresa === "todas" || p.empresa === empresa).map((p) => p.setor).filter(Boolean) as string[])).sort(), [q.data, empresa]);
@@ -116,7 +116,7 @@ export function ZoryaHoje() {
   const TXT_SIT: Record<Situacao, string> = { trabalhando: "Trabalhando", intervalo: "Em intervalo", saiu: "Saiu", nao_bateu: "Não bateu",
     ausente: "Ausente", nao_bate_ponto: "Não bate ponto", entra_depois: "Entra mais tarde" };
   const sitTexto = (p: Pessoa) => p.situacao === "ausente" ? (p.ausencia ?? "Ausente") : p.situacao === "entra_depois" && p.jornada ? `Entra às ${p.jornada.entrada}` : TXT_SIT[p.situacao];
-  const batidasTexto = (p: Pessoa) => p.batidas.map((b) => `${b.hora}${!b.status ? " (desc.)" : b.origem === 4 ? " (manual)" : b.dentrodoraio === false ? " (fora do raio)" : ""}`).join("  ");
+  const batidasTexto = (p: Pessoa) => p.batidas.map((b) => `${b.hora}${!b.status ? " (desc.)" : !b.conta ? " (repetida)" : b.origem === 4 ? " (manual)" : b.dentrodoraio === false ? " (fora do raio)" : ""}`).join("  ");
   const filtrosTexto = [empresa !== "todas" ? empresa : "Todas as empresas", setor !== "todos" ? setor : "todos os setores", busca.trim() ? `busca "${busca.trim()}"` : ""].filter(Boolean).join(" · ");
   const resumoRel = [
     { rotulo: "Bateram", valor: contagem.bateram }, { rotulo: "Trabalhando", valor: contagem.trabalhando }, { rotulo: "Em intervalo", valor: contagem.intervalo },
@@ -140,7 +140,7 @@ export function ZoryaHoje() {
       Batidas: batidasTexto(p), Entrada: t.entrada, Saída: t.saida, Intervalo: t.intervalo, "Batida faltando": t.faltas, Situação: sitTexto(p) }; }) },
     { nome: "Batidas", linhas: lista.flatMap((p) => p.batidas.map((b) => ({ Data: dataBRr(dia), Hora: b.hora, Colaborador: bonito(p.nome), Setor: p.setor ?? "",
       Empresa: p.empresa ?? p.empregador ?? "", Tipo: b.tipo, Origem: rotuloOrigem(b.origem), "Dentro do raio": b.dentrodoraio === null ? "" : b.dentrodoraio ? "Sim" : "Não",
-      Considerada: b.status ? "Sim" : "Não", Latitude: b.latitude ?? "", Longitude: b.longitude ?? "", Protocolo: b.protocolo }))) },
+      Considerada: b.status ? "Sim" : "Não", Conta: b.conta ? "Sim" : `Não (${b.tipo})`, Latitude: b.latitude ?? "", Longitude: b.longitude ?? "", Protocolo: b.protocolo }))) },
   ]);
 
   return (
@@ -284,7 +284,7 @@ export function ZoryaHoje() {
             <dl className="grid grid-cols-[130px_1fr] gap-y-2 text-sm">
               <dt className="text-muted-foreground">Hora</dt><dd className="font-medium">{detalhe.b.hora} · {detalhe.b.tipo}</dd>
               <dt className="text-muted-foreground">Origem</dt><dd>{rotuloOrigem(detalhe.b.origem)}</dd>
-              <dt className="text-muted-foreground">Situação</dt><dd>{detalhe.b.status ? "Considerada" : "Desconsiderada"}</dd>
+              <dt className="text-muted-foreground">Situação</dt><dd>{!detalhe.b.status ? "Desconsiderada no Zorya" : detalhe.b.conta ? "Considerada" : detalhe.b.tipo}</dd>
               <dt className="text-muted-foreground">Dentro do raio</dt>
               <dd>{detalhe.b.dentrodoraio === null ? <span className="text-muted-foreground">Não se aplica</span> : detalhe.b.dentrodoraio ? "Sim" : <span className="text-red-600 font-medium">Não</span>}</dd>
               <dt className="text-muted-foreground">Localização</dt>
