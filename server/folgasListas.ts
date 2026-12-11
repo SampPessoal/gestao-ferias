@@ -1,0 +1,157 @@
+// Relação de Folgas › aba "Folgas a tirar": listas de pessoas que precisam tirar uma folga (ex.: Novembro Azul).
+// O RH cria a lista, escolhe as pessoas e vai marcando "Sim, já tirou"; quem tirou sai da lista (e, se pedido,
+// a folga já entra na aba "Folgas registradas"). Guardado na tabela "configuracao", uma linha por lista.
+import { TRPCError } from "@trpc/server";
+import { eq, inArray, sql } from "drizzle-orm";
+import { z } from "zod/v4";
+import { colaboradores, empresas, folgas, setores } from "../drizzle/schema";
+import { protectedProcedure, router } from "./_core/trpc";
+import { getDb } from "./db";
+
+const PREFIXO = "folgaLista:";
+const DATA = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida");
+
+export type PessoaLista = {
+  colaboradorId: number; status: "pendente" | "tirou" | "removido";
+  incluidoEm: string; incluidoPor: string | null;
+  data?: string | null; marcadoEm?: string | null; marcadoPor?: string | null; folgaId?: number | null;
+};
+export type ListaFolga = {
+  id: string; nome: string; prazo: string | null; obs: string | null;
+  criadoEm: string; criadoPor: string | null; pessoas: PessoaLista[];
+};
+
+async function db() {
+  const d = await getDb();
+  if (!d) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Banco de dados indisponível" });
+  return d;
+}
+const quem = (ctx: unknown) => (ctx as { user?: { name?: string } }).user?.name ?? null;
+
+async function lerTodas(): Promise<ListaFolga[]> {
+  const d = await db();
+  const linhas = (await d.execute(sql`SELECT "valor" FROM "configuracao" WHERE "chave" LIKE ${PREFIXO + "%"}`)) as unknown as { valor: string }[];
+  const out: ListaFolga[] = [];
+  for (const l of linhas) { try { out.push(JSON.parse(l.valor) as ListaFolga); } catch { /* linha estragada: ignora */ } }
+  return out;
+}
+async function ler(id: string): Promise<ListaFolga> {
+  const d = await db();
+  const [l] = (await d.execute(sql`SELECT "valor" FROM "configuracao" WHERE "chave" = ${PREFIXO + id}`)) as unknown as { valor: string }[];
+  if (!l) throw new TRPCError({ code: "NOT_FOUND", message: "Lista não encontrada" });
+  return JSON.parse(l.valor) as ListaFolga;
+}
+async function gravar(l: ListaFolga, por: string | null) {
+  const d = await db();
+  await d.execute(sql`INSERT INTO "configuracao" ("chave", "valor", "atualizadoEm", "atualizadoPor") VALUES (${PREFIXO + l.id}, ${JSON.stringify(l)}, now(), ${por})
+    ON CONFLICT ("chave") DO UPDATE SET "valor" = EXCLUDED."valor", "atualizadoEm" = now(), "atualizadoPor" = EXCLUDED."atualizadoPor"`);
+}
+
+/** Junta pessoas novas na lista (quem já está pendente ou já tirou não entra de novo; quem foi tirado volta). */
+export function juntarPessoas(l: ListaFolga, ids: number[], por: string | null, agora: string): ListaFolga {
+  const pessoas = [...l.pessoas];
+  for (const id of Array.from(new Set(ids))) {
+    const i = pessoas.findIndex((p) => p.colaboradorId === id);
+    if (i < 0) pessoas.push({ colaboradorId: id, status: "pendente", incluidoEm: agora, incluidoPor: por });
+    else if (pessoas[i].status === "removido") pessoas[i] = { colaboradorId: id, status: "pendente", incluidoEm: agora, incluidoPor: por };
+  }
+  return { ...l, pessoas };
+}
+
+/** Resumo para a tela: quem falta (só ativos), quem já tirou e se a lista acabou. */
+export function resumir(l: ListaFolga, ativos: Set<number>) {
+  const pendentes = l.pessoas.filter((p) => p.status === "pendente" && ativos.has(p.colaboradorId));
+  const tiraram = l.pessoas.filter((p) => p.status === "tirou");
+  return { pendentes: pendentes.length, tiraram: tiraram.length, total: pendentes.length + tiraram.length, concluida: pendentes.length === 0 };
+}
+
+const ids = z.array(z.number().int().positive()).min(1, "Escolha pelo menos um colaborador").max(500);
+const cabecalho = { nome: z.string().trim().min(1, "Dê um nome à lista").max(100), prazo: DATA.optional().nullable(), obs: z.string().trim().max(500).optional().nullable() };
+
+export const folgasListasRouter = router({
+  /** Todas as listas, com nome/empresa/setor das pessoas. Inativos somem das listas. */
+  list: protectedProcedure.query(async () => {
+    const d = await db();
+    const listas = await lerTodas();
+    const todos = Array.from(new Set(listas.flatMap((l) => l.pessoas.map((p) => p.colaboradorId))));
+    const info = todos.length ? await d.select({
+      id: colaboradores.id, nome: colaboradores.nome, status: colaboradores.status, empresaNome: empresas.nome, setorNome: setores.nome,
+    }).from(colaboradores).leftJoin(empresas, eq(colaboradores.empresaId, empresas.id)).leftJoin(setores, eq(colaboradores.setorId, setores.id))
+      .where(inArray(colaboradores.id, todos)) : [];
+    const porId = new Map(info.map((c) => [c.id, c]));
+    const ativos = new Set(info.filter((c) => c.status === "ativo").map((c) => c.id));
+    return listas.map((l) => ({
+      id: l.id, nome: l.nome, prazo: l.prazo, obs: l.obs, criadoEm: l.criadoEm, criadoPor: l.criadoPor, ...resumir(l, ativos),
+      pessoas: l.pessoas.filter((p) => p.status !== "removido" && (p.status === "tirou" || ativos.has(p.colaboradorId))).map((p) => {
+        const c = porId.get(p.colaboradorId);
+        return { ...p, nome: c?.nome ?? "—", empresaNome: c?.empresaNome ?? null, setorNome: c?.setorNome ?? null };
+      }).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")),
+    })).sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
+  }),
+
+  criar: protectedProcedure.input(z.object({ ...cabecalho, colaboradorIds: ids })).mutation(async ({ input, ctx }) => {
+    const agora = new Date().toISOString(); const por = quem(ctx);
+    const base: ListaFolga = { id: Date.now().toString(36), nome: input.nome, prazo: input.prazo ?? null, obs: input.obs || null, criadoEm: agora, criadoPor: por, pessoas: [] };
+    const l = juntarPessoas(base, input.colaboradorIds, por, agora);
+    await gravar(l, por);
+    return { id: l.id };
+  }),
+
+  editar: protectedProcedure.input(z.object({ id: z.string().min(1), ...cabecalho })).mutation(async ({ input, ctx }) => {
+    const l = await ler(input.id);
+    await gravar({ ...l, nome: input.nome, prazo: input.prazo ?? null, obs: input.obs || null }, quem(ctx));
+    return { success: true };
+  }),
+
+  adicionar: protectedProcedure.input(z.object({ id: z.string().min(1), colaboradorIds: ids })).mutation(async ({ input, ctx }) => {
+    const l = await ler(input.id);
+    await gravar(juntarPessoas(l, input.colaboradorIds, quem(ctx), new Date().toISOString()), quem(ctx));
+    return { success: true };
+  }),
+
+  /** "Sim, já tirou": sai da lista; com registrar, a folga entra também na aba Folgas registradas. */
+  tirou: protectedProcedure.input(z.object({ id: z.string().min(1), colaboradorId: z.number().int(), data: DATA, registrar: z.boolean() })).mutation(async ({ input, ctx }) => {
+    const l = await ler(input.id); const por = quem(ctx);
+    const i = l.pessoas.findIndex((p) => p.colaboradorId === input.colaboradorId);
+    if (i < 0) throw new TRPCError({ code: "NOT_FOUND", message: "Essa pessoa não está na lista" });
+    let folgaId: number | null = null;
+    if (input.registrar) {
+      const d = await db();
+      const [nova] = await d.insert(folgas).values({
+        colaboradorId: input.colaboradorId, tipo: "outros", titulo: l.nome.slice(0, 100), dataInicio: input.data, dataFim: input.data, dias: 1,
+        motivo: `Lista de folgas a tirar: ${l.nome}`, registradoPor: por,
+      }).returning({ id: folgas.id });
+      folgaId = nova?.id ?? null;
+    }
+    l.pessoas[i] = { ...l.pessoas[i], status: "tirou", data: input.data, marcadoEm: new Date().toISOString(), marcadoPor: por, folgaId };
+    await gravar(l, por);
+    return { success: true, folgaId };
+  }),
+
+  /** Desfaz o "já tirou": volta para a lista e apaga a folga que tinha sido registrada junto. */
+  desfazer: protectedProcedure.input(z.object({ id: z.string().min(1), colaboradorId: z.number().int() })).mutation(async ({ input, ctx }) => {
+    const l = await ler(input.id);
+    const i = l.pessoas.findIndex((p) => p.colaboradorId === input.colaboradorId && p.status === "tirou");
+    if (i < 0) return { success: true };
+    const fid = l.pessoas[i].folgaId;
+    if (fid) { const d = await db(); await d.delete(folgas).where(eq(folgas.id, fid)); }
+    l.pessoas[i] = { ...l.pessoas[i], status: "pendente", data: null, marcadoEm: null, marcadoPor: null, folgaId: null };
+    await gravar(l, quem(ctx));
+    return { success: true };
+  }),
+
+  /** Tira alguém que entrou por engano (não conta como folga tirada). */
+  remover: protectedProcedure.input(z.object({ id: z.string().min(1), colaboradorId: z.number().int() })).mutation(async ({ input, ctx }) => {
+    const l = await ler(input.id);
+    l.pessoas = l.pessoas.map((p) => (p.colaboradorId === input.colaboradorId && p.status === "pendente" ? { ...p, status: "removido" as const } : p));
+    await gravar(l, quem(ctx));
+    return { success: true };
+  }),
+
+  /** Apaga a lista inteira (as folgas já registradas continuam na aba Folgas registradas). */
+  excluir: protectedProcedure.input(z.object({ id: z.string().min(1) })).mutation(async ({ input }) => {
+    const d = await db();
+    await d.execute(sql`DELETE FROM "configuracao" WHERE "chave" = ${PREFIXO + input.id}`);
+    return { success: true };
+  }),
+});

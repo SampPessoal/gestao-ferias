@@ -4,6 +4,7 @@ import { planosColaboradorProcedure } from "./planosColaborador";
 import { aniversariantesProcedure } from "./aniversarios";
 import { aniversarioFotosRouter } from "./aniversarioFotos";
 import { folgasRouter } from "./folgas";
+import { folgasListasRouter } from "./folgasListas";
 import { juliaProcedure } from "./julia";
 import { juliaFeriasRouter } from "./juliaFerias";
 import { juliaAcaoRouter } from "./juliaComandos";
@@ -1344,6 +1345,7 @@ export const appRouter = router({
   juliaAcao: juliaAcaoRouter,
   juliaFaturas: juliaFaturasRouter,
   folgas: folgasRouter,
+  folgasListas: folgasListasRouter,
   aniversariantes: aniversariantesProcedure,
   aniversarioFotos: aniversarioFotosRouter,
   planosColaborador: planosColaboradorProcedure,
