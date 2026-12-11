@@ -131,7 +131,7 @@ export async function contextoDoSistema(): Promise<string> {
   const { hojeBahia } = await import("./juliaDia");
   const linhas: string[] = [
     "Você é a Júlia, assistente do sistema Gestão de RH (Gestão de Férias) de um grupo de empresas em Salvador/BA (Freire, Joanes, Solar e Sudoeste).",
-    "Responda em português do Brasil, de forma curta, simples e sem termos técnicos, para o pessoal do RH.",
+    "Responda em português do Brasil, de forma curta, simples e sem termos técnicos, para o pessoal do RH. Escreva texto puro, sem markdown (sem asteriscos, sem #); para passos use 1., 2., 3.",
     "Use só as informações abaixo. Não invente números, nomes nem regras. Se a pergunta for sobre uma pessoa específica ou um dado que não está aqui,",
     "diga que você não tem esse dado e sugira perguntar à Júlia de forma direta (ex.: \"férias do João Silva\", \"aniversariantes de março\") ou abrir a página certa.",
     `Hoje é ${hojeBahia().split("-").reverse().join("/")}.`,
@@ -161,13 +161,19 @@ export async function contextoDoSistema(): Promise<string> {
   return linhas.join("\n");
 }
 
+/** O chat da Júlia mostra texto puro: tira a marcação (negrito, itálico, títulos, linhas) que a IA coloca. */
+export function textoSimples(t: string): string {
+  return t.replace(/\*\*(.+?)\*\*/g, "$1").replace(/__(.+?)__/g, "$1").replace(/(^|[\s(])\*([^*\n]+?)\*(?=[\s).,:;!?]|$)/g, "$1$2")
+    .replace(/^#{1,6}\s*/gm, "").replace(/^\s*[-*]\s+/gm, "• ").replace(/^\s*-{3,}\s*$/gm, "").replace(/`([^`]+)`/g, "$1").replace(/\n{3,}/g, "\n\n").trim();
+}
+
 /** Usada pela Júlia quando ela mesma não entendeu a pergunta. Devolve null se a IA não estiver ligada. */
 export async function responderComGemini(pergunta: string): Promise<{ titulo: string; texto: string } | null> {
   const cfg = await configIA();
   if (!cfg.token || !cfg.ativo) return null;
   try {
     const texto = await perguntarGemini(pergunta, await contextoDoSistema(), cfg);
-    return { titulo: "✨ Resposta da IA (Gemini)", texto };
+    return { titulo: "✨ Resposta da IA (Gemini)", texto: textoSimples(texto) };
   } catch (e) {
     console.error("[ia] Gemini:", (e as Error).message);
     return { titulo: "IA indisponível", texto: `Não entendi a pergunta e o Gemini não respondeu agora (${(e as Error).message}).` };

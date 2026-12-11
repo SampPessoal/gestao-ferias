@@ -43,3 +43,10 @@ describe("Júlia — folgas a tirar", () => {
     expect(await tentarNovidades("registrar folga novembro azul do Gledson dia 31/12", CS)).toBeNull();
   });
 });
+
+import { textoSimples } from "./configIA";
+describe("texto da IA no chat", () => {
+  it("tira a marcação", () => {
+    expect(textoSimples("**Passo a passo:**\n1. Acesse **Relação de Folgas**\n---\n- *\"registrar folga\"*")).toBe("Passo a passo:\n1. Acesse Relação de Folgas\n\n• \"registrar folga\"");
+  });
+});
