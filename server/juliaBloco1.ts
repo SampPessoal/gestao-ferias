@@ -285,9 +285,9 @@ async function cmdExame(t: string, cs: Colab[]): Promise<RespostaB1 | null> {
 
 // ── 7. Totais do mês ──
 async function cmdTotais(t: string, cs: Colab[]): Promise<RespostaB1 | null> {
-  if (!/\b(quanto|total|totais|gasto|gasta|custo|custa|soma)\b/.test(t)) return null;
+  if (!/\b(quanto|total|totais|gasto|gasta|gastamos|gastam|gastando|custo|custa|custam|soma)\b/.test(t)) return null;
   // Se a pergunta cita uma pessoa, é sobre ela (ex.: "quanto o Igor paga de plano") — não é total geral
-  const pal = palavrasDoNome(t.replace(/\b(quanto|total|totais|gasto|gasta|gastamos|custo|custa|soma|paga|pagamos|empresa|mes|mensal|com|no|na|de|do|da|plano|saude|odonto|odontologico|seguro|vida|vr|vt|vale)\b/g, " "));
+  const pal = palavrasDoNome(t.replace(/\b(quanto|total|totais|gasto|gasta|gastamos|gastam|gastando|custo|custa|custam|soma|paga|pagamos|empresa|mes|mensal|com|no|na|de|do|da|plano|saude|odonto|odontologico|seguro|vida|vr|vt|vale)\b/g, " "));
   if (pal.length && acharPorNome(pal, cs).length) return null;
   const ativos = cs.filter((c) => c.status === "ativo");
   const linhas: { rotulo: string; valor: string }[] = [];

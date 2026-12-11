@@ -348,6 +348,7 @@ export async function responderJulia(perguntaOriginal: string, ctxJulia?: unknow
 
 async function responderJuliaBase(pergunta: string, ctxJulia?: unknown): Promise<RespostaJulia> {
   const t = normalizar(pergunta);
+  if (/^(ajuda|help|menu|comandos|o que voce faz|o que voce sabe fazer)$/.test(t)) return (await import("./juliaConhecimento")).textoAjuda();
   if (!t || /^(oi|ola|bom dia|boa tarde|boa noite|ajuda|help|menu)\b/.test(t) && t.split(" ").length <= 3) {
     return { texto: "Oi! Eu sou a Júlia, assistente do sistema. Pergunte sobre um colaborador (nascimento, admissão, cargo, plano, benefícios, férias, folgas) ou peça listas como aniversariantes e férias do mês.", sugestoes: AJUDA };
   }

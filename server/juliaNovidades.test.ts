@@ -60,3 +60,19 @@ describe("texto da IA no chat", () => {
     expect(textoSimples("**Passo a passo:**\n1. Acesse **Relação de Folgas**\n---\n- *\"registrar folga\"*")).toBe("Passo a passo:\n1. Acesse Relação de Folgas\n\n• \"registrar folga\"");
   });
 });
+
+import { feriasAtrasadas } from "./juliaNovidades";
+describe("férias atrasadas", () => {
+  const cs = [
+    { id: 1, nome: "ANA", status: "ativo", saldo: 30, dataLimite: "2026-11-01", empresa: "SOLAR" },
+    { id: 2, nome: "BIA", status: "ativo", saldo: 10, dataLimite: "2027-01-15", empresa: "SOLAR" },
+    { id: 3, nome: "CAU", status: "ativo", saldo: 0, dataLimite: "2026-10-01", empresa: "SOLAR" },
+    { id: 4, nome: "DUDA", status: "ativo", saldo: 30, dataLimite: "2027-06-01", empresa: "SOLAR" },
+  ] as unknown as Colab[];
+  it("lista quem passou e quem vence em 60 dias (com saldo)", () => {
+    const r = feriasAtrasadas("quem esta com ferias atrasadas", cs, "2026-12-11")!;
+    expect(r.tabela!.linhas.map((l) => l[0])).toEqual(["Ana", "Bia"]);
+    expect(r.texto).toMatch(/^1 já passaram/);
+  });
+  it("não pega pergunta comum de férias", () => expect(feriasAtrasadas("quem esta de ferias hoje", cs)).toBeNull());
+});
