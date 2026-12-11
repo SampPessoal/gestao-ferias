@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { and, eq, gte, lte } from "drizzle-orm";
+import { and, eq, gte, lte, sql } from "drizzle-orm";
 import { z } from "zod/v4";
 import { colaboradores, empresas, folgas, setores } from "../drizzle/schema";
 import { protectedProcedure, router } from "./_core/trpc";
@@ -21,6 +21,30 @@ async function db() {
   return d;
 }
 
+// ── Meia folga: detalhes guardados na tabela "configuracao" (chave folgaMeia:<id>), sem mexer na tabela de folgas ──
+const HORA = z.string().regex(/^\d{2}:\d{2}$/, "Hora inválida");
+export const meiaSchema = z.object({ periodo: z.enum(["manha", "tarde"]), inicio: HORA.optional().nullable(), fim: HORA.optional().nullable() });
+export type MeiaFolga = z.infer<typeof meiaSchema>;
+const CHAVE_MEIA = "folgaMeia:";
+export async function gravarMeia(folgaId: number, meia: MeiaFolga | null | undefined, por: string | null) {
+  const d = await db();
+  if (!meia) { await d.execute(sql`DELETE FROM "configuracao" WHERE "chave" = ${CHAVE_MEIA + folgaId}`); return; }
+  await d.execute(sql`INSERT INTO "configuracao" ("chave", "valor", "atualizadoEm", "atualizadoPor") VALUES (${CHAVE_MEIA + folgaId}, ${JSON.stringify(meia)}, now(), ${por})
+    ON CONFLICT ("chave") DO UPDATE SET "valor" = EXCLUDED."valor", "atualizadoEm" = now(), "atualizadoPor" = EXCLUDED."atualizadoPor"`);
+}
+export async function lerMeias(ids: number[]): Promise<Map<number, MeiaFolga>> {
+  const out = new Map<number, MeiaFolga>();
+  if (!ids.length) return out;
+  const d = await db();
+  try {
+    const linhas = (await d.execute(sql`SELECT "chave", "valor" FROM "configuracao" WHERE "chave" IN (${sql.join(ids.map((i) => sql`${CHAVE_MEIA + i}`), sql`, `)})`)) as unknown as { chave: string; valor: string }[];
+    for (const l of linhas) { try { out.set(Number(l.chave.slice(CHAVE_MEIA.length)), JSON.parse(l.valor)); } catch { /* ignora */ } }
+  } catch { /* sem a tabela configuracao: sem meias folgas */ }
+  return out;
+}
+/** Texto da meia folga: "Meia folga (tarde, 13:00–18:00)". */
+export const textoMeia = (m: MeiaFolga) => `Meia folga (${m.periodo === "manha" ? "manhã" : "tarde"}${m.inicio && m.fim ? `, ${m.inicio}–${m.fim}` : ""})`;
+
 const DATA = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida");
 /** Dias corridos entre as datas, contando as duas pontas. */
 export function diasEntre(inicio: string, fim: string): number {
@@ -35,8 +59,11 @@ const dados = z.object({
   dataInicio: DATA,
   dataFim: DATA,
   motivo: z.string().max(2000).optional().nullable(),
+  meia: meiaSchema.optional().nullable(),
 }).refine((d) => d.dataFim >= d.dataInicio, { message: "A data final não pode ser antes da inicial", path: ["dataFim"] })
-  .refine((d) => d.tipo !== "outros" || !!d.titulo?.trim(), { message: "Informe o título da folga", path: ["titulo"] });
+  .refine((d) => d.tipo !== "outros" || !!d.titulo?.trim(), { message: "Informe o título da folga", path: ["titulo"] })
+  .refine((d) => !d.meia || d.dataFim === d.dataInicio, { message: "Meia folga é de um dia só", path: ["dataFim"] })
+  .refine((d) => !d.meia?.inicio || !d.meia?.fim || d.meia.fim > d.meia.inicio, { message: "O horário final da meia folga deve ser depois do inicial", path: ["meia"] });
 
 export const folgasRouter = router({
   /** Folgas do ano (e do mês, se informado), com nome, empresa e setor do colaborador. */
@@ -57,7 +84,8 @@ export const folgasRouter = router({
         .leftJoin(setores, eq(colaboradores.setorId, setores.id))
         // folga que toca o período (começa antes do fim e termina depois do início)
         .where(and(lte(folgas.dataInicio, fimMes), gte(folgas.dataFim, ini)));
-      return rows.sort((a, b) => a.dataInicio.localeCompare(b.dataInicio) || (a.colaboradorNome ?? "").localeCompare(b.colaboradorNome ?? "", "pt-BR"));
+      const meias = await lerMeias(rows.map((r) => r.id));
+      return rows.map((r) => ({ ...r, meia: meias.get(r.id) ?? null })).sort((a, b) => a.dataInicio.localeCompare(b.dataInicio) || (a.colaboradorNome ?? "").localeCompare(b.colaboradorNome ?? "", "pt-BR"));
     })),
 
   create: protectedProcedure.input(dados).mutation(({ input, ctx }) => comTabela(async () => {
@@ -69,22 +97,25 @@ export const folgasRouter = router({
       motivo: input.motivo?.trim() || null,
       registradoPor: (ctx.user as { name?: string } | undefined)?.name ?? null,
     }).returning({ id: folgas.id });
+    if (input.meia && novo) await gravarMeia(novo.id, input.meia, (ctx.user as { name?: string } | undefined)?.name ?? null);
     return novo;
   })),
 
-  update: protectedProcedure.input(z.object({ id: z.number().int(), dados })).mutation(({ input }) => comTabela(async () => {
+  update: protectedProcedure.input(z.object({ id: z.number().int(), dados })).mutation(({ input, ctx }) => comTabela(async () => {
     const d = await db(); const v = input.dados;
     await d.update(folgas).set({
       colaboradorId: v.colaboradorId, tipo: v.tipo, titulo: v.tipo === "outros" ? v.titulo!.trim() : null,
       dataInicio: v.dataInicio, dataFim: v.dataFim, dias: diasEntre(v.dataInicio, v.dataFim),
       motivo: v.motivo?.trim() || null, updatedAt: new Date(),
     }).where(eq(folgas.id, input.id));
+    await gravarMeia(input.id, v.meia ?? null, (ctx.user as { name?: string } | undefined)?.name ?? null);
     return { success: true };
   })),
 
   delete: protectedProcedure.input(z.object({ id: z.number().int() })).mutation(({ input }) => comTabela(async () => {
     const d = await db();
     await d.delete(folgas).where(eq(folgas.id, input.id));
+    await gravarMeia(input.id, null, null).catch(() => undefined);
     return { success: true };
   })),
 });

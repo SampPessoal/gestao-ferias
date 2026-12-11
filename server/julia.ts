@@ -268,11 +268,13 @@ async function respostaFolgas(c: Colab): Promise<RespostaJulia> {
   try {
     const fs = await db.select().from(folgas).where(eq(folgas.colaboradorId, c.id));
     fs.sort((a, b) => b.dataInicio.localeCompare(a.dataInicio));
-    const rot = (f: typeof fs[number]) => (f.tipo === "compensatoria" ? "Compensatória" : f.tipo === "normal" ? "Normal" : f.titulo || "Outros");
+    const { lerMeias, textoMeia } = await import("./folgas");
+    const meias = await lerMeias(fs.map((f) => f.id));
+    const rot = (f: typeof fs[number]) => (f.tipo === "compensatoria" ? "Compensatória" : f.tipo === "normal" ? "Normal" : f.titulo || "Outros") + (meias.get(f.id) ? ` · ${textoMeia(meias.get(f.id)!)}` : "");
     return {
       titulo: nomeBonito(c.nome),
       texto: fs.length ? `${fs.length} folga(s) registrada(s):` : "Nenhuma folga registrada.",
-      tabela: fs.length ? { colunas: ["Data", "Dias", "Tipo", "Motivo"], linhas: fs.map((f) => [f.dataInicio === f.dataFim ? br(f.dataInicio) : `${br(f.dataInicio)} a ${br(f.dataFim)}`, String(f.dias), rot(f), f.motivo ?? "—"]) } : undefined,
+      tabela: fs.length ? { colunas: ["Data", "Dias", "Tipo", "Motivo"], linhas: fs.map((f) => [f.dataInicio === f.dataFim ? br(f.dataInicio) : `${br(f.dataInicio)} a ${br(f.dataFim)}`, meias.get(f.id) ? "½" : String(f.dias), rot(f), f.motivo ?? "—"]) } : undefined,
     };
   } catch {
     return { texto: "A Relação de Folgas ainda não está disponível." };

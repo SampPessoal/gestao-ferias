@@ -136,7 +136,7 @@ async function comandoDesconto(t: string, cs: Colab[]): Promise<RespostaComAcao 
 }
 
 // ── Registrar folga ──
-export function comandoFolga(t: string, cs: Colab[]): RespostaComAcao | null {
+export async function comandoFolga(t: string, cs: Colab[]): Promise<RespostaComAcao | null> {
   if (!/\b(registr|lanc|marc|da|dar|coloc)\w*\b.*\bfolgas?\b/.test(t)) return null;
   const datas = Array.from(t.matchAll(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?\b/g)).map((d) => {
     const ano = d[3] ? Number(d[3]) : new Date().getFullYear();
@@ -145,17 +145,20 @@ export function comandoFolga(t: string, cs: Colab[]): RespostaComAcao | null {
   if (!datas.length) return { texto: "Qual o dia da folga? Ex.: \"registrar folga compensatória do Igor dia 05/12\" ou \"de 05/12 a 06/12\"." };
   const tipo = /compensat/.test(t) ? "compensatoria" : /\boutros?\b|premio|aniversario|doacao/.test(t) ? "outros" : "normal";
   const titulo = tipo === "outros" ? (/premio/.test(t) ? "Prêmio" : /aniversario/.test(t) ? "Aniversário" : /doacao/.test(t) ? "Doação de sangue" : "Outros") : null;
-  const p = umaPessoa(nomeNoComando(t, [/\b(registrar|registra|registre|lancar|lanca|lance|marcar|marca|marque|dar|da|de|colocar|coloca)\b/g, /\bfolgas?\b/g, /\b(compensatoria|normal|outros?|premio|aniversario|doacao|sangue)\b/g, /\b(dia|dias|em|no|na|a|ate)\b/g]), cs);
+  const p = umaPessoa(nomeNoComando(t, [/\b(meia|meio periodo|manha|tarde|das|as|ate|trabalh\w*|veio|vem|folgou|folgar|folga a|e|\d{1,2}h|\d{1,2}:\d{2})\b/g, /\b(registrar|registra|registre|lancar|lanca|lance|marcar|marca|marque|dar|da|de|colocar|coloca)\b/g, /\bfolgas?\b/g, /\b(compensatoria|normal|outros?|premio|aniversario|doacao|sangue)\b/g, /\b(dia|dias|em|no|na|a|ate)\b/g]), cs);
   if (p.erro) return p.erro;
   const c = p.c!;
-  const ini = datas[0], fim = datas[1] && datas[1] >= ini ? datas[1] : ini;
-  const rot = tipo === "compensatoria" ? "Compensatória" : tipo === "normal" ? "Normal" : titulo!;
+  const { meiaDoTexto } = await import("./juliaNovidades");
+  const meia = meiaDoTexto(t);
+  const ini = datas[0], fim = meia ? ini : datas[1] && datas[1] >= ini ? datas[1] : ini;
+  const rot = (tipo === "compensatoria" ? "Compensatória" : tipo === "normal" ? "Normal" : titulo!) + (meia ? ` · meia folga (${meia.periodo === "manha" ? "manhã" : "tarde"} ${meia.inicio}–${meia.fim})` : "");
   return {
     titulo: `Registrar folga de ${nomeBonito(c.nome)}`,
     texto: "Folga é só controle do RH (não mexe no VR/VT). Nada foi gravado ainda.",
     acao: {
       tipo: "folga", titulo: "Nova folga", colunas: ["Colaborador", "Data", "Dias", "Tipo"],
-      itens: [{ id: c.id, nome: nomeBonito(c.nome), cols: [nomeBonito(c.nome), ini === fim ? br(ini) : `${br(ini)} a ${br(fim)}`, String(diasEntre(ini, fim)), rot], dados: { inicio: ini, fim, tipoFolga: tipo, titulo } }],
+      itens: [{ id: c.id, nome: nomeBonito(c.nome), cols: [nomeBonito(c.nome), ini === fim ? br(ini) : `${br(ini)} a ${br(fim)}`, meia ? "½" : String(diasEntre(ini, fim)), rot],
+        dados: { inicio: ini, fim, tipoFolga: tipo, titulo, ...(meia ? { meia: 1, periodo: meia.periodo, horaInicio: meia.inicio, horaFim: meia.fim } : {}) } }],
     },
   };
 }
@@ -239,7 +242,7 @@ async function conferirSistema(cs: Colab[]): Promise<RespostaComAcao> {
 export async function tentarComando(textoOriginal: string, cs: Colab[]): Promise<RespostaComAcao | null> {
   const t = normCmd(textoOriginal);
   if (/\b(confer|verific|checa|chequ|audit|revis)\w*\b.*\b(sistema|tudo|geral|dados|cadastros?)\b|\btudo certo\b|\besta tudo (certo|em ordem)\b/.test(t)) return conferirSistema(cs);
-  return (await comandoDesconto(t, cs)) ?? comandoFolga(t, cs) ?? comandoSeguro(t, cs) ?? comandoValor(t, cs);
+  return (await comandoDesconto(t, cs)) ?? (await comandoFolga(t, cs)) ?? comandoSeguro(t, cs) ?? comandoValor(t, cs);
 }
 
 // ── Executar (depois do Confirmar) ──
@@ -282,7 +285,11 @@ export const juliaAcaoRouter = router({
             await upsertAusencia(it.id, Number(d.ano), Number(d.mes), Number(d.dias), String(d.obs ?? ""));
           } else if (input.tipo === "folga") {
             const ini = String(d.inicio), fim = String(d.fim);
-            await db.insert(folgas).values({ colaboradorId: it.id, tipo: String(d.tipoFolga), titulo: d.titulo ? String(d.titulo) : null, dataInicio: ini, dataFim: fim, dias: diasEntre(ini, fim), motivo: "Registrada pela Júlia", registradoPor: (ctx as any).systemUser?.nome ?? null });
+            const [nova] = await db.insert(folgas).values({ colaboradorId: it.id, tipo: String(d.tipoFolga), titulo: d.titulo ? String(d.titulo) : null, dataInicio: ini, dataFim: fim, dias: diasEntre(ini, fim), motivo: "Registrada pela Júlia", registradoPor: (ctx as any).systemUser?.nome ?? null }).returning({ id: folgas.id });
+            if (Number(d.meia) === 1 && nova) {
+              const { gravarMeia } = await import("./folgas");
+              await gravarMeia(nova.id, { periodo: d.periodo === "manha" ? "manha" : "tarde", inicio: d.horaInicio ? String(d.horaInicio) : null, fim: d.horaFim ? String(d.horaFim) : null }, (ctx as any).systemUser?.nome ?? null);
+            }
           } else if (input.tipo === "seguroIncluir") {
             await updateSeguroVida(it.id, { temSeguroVida: true, valorSeguroVida: d.valor ? String(d.valor) : null });
           } else if (input.tipo === "seguroTirar") {

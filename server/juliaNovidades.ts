@@ -18,7 +18,7 @@ const VERBO_REMOVER = /\b(tirar|tira|tire|remov\w*|exclu\w*|retir\w*|apag\w*)\b/
 const JA_TIROU = /\bja tir(ou|aram|ei)\b|\btirou (a |sua )?folga\b|\btiraram (a |as )?folgas?\b/;
 const DOMINIO = /\bfolgas? a tirar\b|\blistas? de folgas?\b|\b(precisa\w*|falta\w*|tem que|tera que|devem?|deve) tirar (a |as |uma )?folgas?\b|\bainda nao tir\w*\b/;
 // Palavras do próprio comando (não são nome de pessoa nem de lista)
-const PALAVRAS_CMD = /\b(registr|lanc|coloc|inclu|adicion|cri|bot|ponh|insir|inser|cadastr|acrescent|anot|mont|tirar|tira|tire|remov|exclu|retir|apag|julia|por favor|pf|favor|marc|confirm)\w*\b|\b(folgas? a tirar|listas? de folgas?|lista|folgas?|ja|tirou|tiraram|precisa\w*|falta\w*|tem que|devem?|deve|na|no|nas|nos|da|do|das|dos|de|a|o|as|os|em|para|pra|com|que|quem|e|uma|um|colaborador\w*|pessoas?|seguintes?|abaixo|dia|hoje|ontem|nova|novo)\b/g;
+const PALAVRAS_CMD = /\b(meia folga|meio periodo|meio turno|manha|tarde|inteiras?|meias?)\b|\b(registr|lanc|coloc|inclu|adicion|cri|bot|ponh|insir|inser|cadastr|acrescent|anot|mont|tirar|tira|tire|remov|exclu|retir|apag|julia|por favor|pf|favor|marc|confirm)\w*\b|\b(folgas? a tirar|listas? de folgas?|lista|folgas?|ja|tirou|tiraram|precisa\w*|falta\w*|tem que|devem?|deve|na|no|nas|nos|da|do|das|dos|de|a|o|as|os|em|para|pra|com|que|quem|e|uma|um|colaborador\w*|pessoas?|seguintes?|abaixo|dia|hoje|ontem|nova|novo)\b/g;
 
 function dataDoTexto(t: string): string {
   const hoje = hojeBahia();
@@ -26,6 +26,17 @@ function dataDoTexto(t: string): string {
   const m = /\b(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?\b/.exec(t);
   return m ? `${m[3] ?? hoje.slice(0, 4)}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : hoje;
 }
+
+/** Meia folga no pedido: período (manhã/tarde) e horário ("das 13h às 18h", "13:00 às 18:00"). */
+export function meiaDoTexto(t: string, forcar = false): { periodo: "manha" | "tarde"; inicio: string; fim: string } | null {
+  if (!forcar && !/\bmeia folga\b|\bmeio periodo\b|\bmeio turno\b/.test(t)) return null;
+  const periodo: "manha" | "tarde" = /\b(de |pela |na |a )?manha\b/.test(t) && !/\b(trabalh\w* (de |pela |na )manha|veio (de |pela )manha)\b/.test(t) ? "manha" : "tarde";
+  const hh = (h: string, m?: string) => `${h.padStart(2, "0")}:${(m ?? "00").padStart(2, "0")}`;
+  const m = /\b(?:das?\s+)?(\d{1,2})(?:[:h](\d{2}))?\s*h?\s*(?:as|a|ate)\s+(\d{1,2})(?:[:h](\d{2}))?\s*h?\b/.exec(t.replace(/\d{1,2}\/\d{1,2}(\/\d{4})?/g, " "));
+  const padrao = periodo === "manha" ? ["08:00", "12:00"] : ["13:00", "18:00"];
+  return { periodo, inicio: m ? hh(m[1], m[2]) : padrao[0], fim: m ? hh(m[3], m[4]) : padrao[1] };
+}
+const textoMeiaCurto = (m: { periodo: string; inicio: string; fim: string }) => `meia folga (${m.periodo === "manha" ? "manhã" : "tarde"} ${m.inicio}–${m.fim})`;
 
 /** Acha várias pessoas citadas, separadas por vírgula ou "e". */
 export function acharVarias(trecho: string, cs: Colab[]): { achados: Colab[]; naoAchei: string[]; duvida: string[] } {
@@ -78,18 +89,22 @@ async function folgasATirar(t: string, cs: Colab[]): Promise<R | null> {
     const { achados, naoAchei, duvida } = acharVarias(semLista, cs);
     if (!achados.length) return { texto: naoAchei.length ? `Não encontrei colaborador ativo com "${naoAchei.join('", "')}".` : "Quem já tirou? Ex.: \"o Gledson já tirou a folga do Novembro Azul dia 28/11\"." };
     const data = dataDoTexto(t);
+    const meiaPedida = meiaDoTexto(t);
     const itens: Acao["itens"] = []; const fora: string[] = [];
     for (const c of achados) {
       const candidatas = (citada ? [citada] : listas).filter((l) => pendentesDe(l).some((p) => p.colaboradorId === c.id));
       if (candidatas.length !== 1) { fora.push(candidatas.length ? `${nomeBonito(c.nome)}: está em mais de uma lista (${candidatas.map((l) => l.nome).join(", ")}) — diga qual` : `${nomeBonito(c.nome)}: não está pendente em ${citada ? `"${citada.nome}"` : "nenhuma lista"}`); continue; }
       const l = candidatas[0];
-      itens.push({ id: c.id, nome: nomeBonito(c.nome), cols: [nomeBonito(c.nome), l.nome, br(data)], dados: { lista: l.id, nomeLista: l.nome, data, registrar: 1 } });
+      const era = l.pessoas.find((p) => p.colaboradorId === c.id);
+      const meia = meiaPedida ?? (era?.meia ? meiaDoTexto(t, true) : null);
+      itens.push({ id: c.id, nome: nomeBonito(c.nome), cols: [nomeBonito(c.nome), l.nome, br(data), meia ? textoMeiaCurto(meia) : "folga inteira"],
+        dados: { lista: l.id, nomeLista: l.nome, data, registrar: 1, ...(meia ? { meia: 1, periodo: meia.periodo, horaInicio: meia.inicio, horaFim: meia.fim } : {}) } });
     }
     fora.push(...naoAchei.map((n) => `${n}: não encontrei`), ...duvida.map((d) => `${d}: mais de uma pessoa, use o nome completo`));
     if (!itens.length) return { texto: fora.join(" · ") };
     return {
       titulo: "Folgas a tirar — já tirou", texto: `Ao confirmar, ${itens.length === 1 ? "a pessoa sai" : "as pessoas saem"} da lista e a folga entra também em Folgas registradas. Nada foi gravado ainda.`,
-      acao: { tipo: "folgaListaTirou", titulo: "Marcar como já tirou", colunas: ["Colaborador", "Lista", "Dia da folga"], itens, foraDoAlcance: fora.length ? fora : undefined },
+      acao: { tipo: "folgaListaTirou", titulo: "Marcar como já tirou", colunas: ["Colaborador", "Lista", "Dia da folga", "Folga"], itens, foraDoAlcance: fora.length ? fora : undefined },
     };
   }
 
@@ -120,13 +135,14 @@ async function folgasATirar(t: string, cs: Colab[]): Promise<R | null> {
       ...naoAchei.map((n) => `${n}: não encontrei colaborador ativo`),
       ...duvida.map((d) => `${d}: mais de uma pessoa, use o nome completo`),
     ];
+    const meiaTodos = /\bmeia folga\b|\bmeias folgas\b/.test(t);
     if (!novos.length) return { texto: fora.length ? fora.join(" · ") : `Quem eu coloco na lista ${nome}? Ex.: "registrar nas folgas a tirar do ${nome}: Gledson, Ramon e Davi".` };
     return {
       titulo: citada ? `Incluir na lista ${nome}` : `Criar a lista ${nome}`,
       texto: `${citada ? `A lista "${nome}" já existe; vou incluir` : `Vou criar a lista "${nome}" em Relação de Folgas › Folgas a tirar com`} ${novos.length} pessoa(s). Nada foi gravado ainda.`,
       acao: {
-        tipo: "folgaListaIncluir", titulo: citada ? "Incluir na lista" : "Nova lista de folgas", colunas: ["Colaborador", "Empresa", "Setor", "Lista"],
-        itens: novos.map((c) => ({ id: c.id, nome: nomeBonito(c.nome), cols: [nomeBonito(c.nome), c.empresa ?? "—", c.setor ?? "—", nome], dados: { nomeLista: nome } })),
+        tipo: "folgaListaIncluir", titulo: citada ? "Incluir na lista" : "Nova lista de folgas", colunas: ["Colaborador", "Empresa", "Setor", "Lista", "Folga"],
+        itens: novos.map((c) => ({ id: c.id, nome: nomeBonito(c.nome), cols: [nomeBonito(c.nome), c.empresa ?? "—", c.setor ?? "—", nome, meiaTodos ? "Meia folga" : "Folga inteira"], dados: { nomeLista: nome, meia: meiaTodos ? 1 : 0 } })),
         foraDoAlcance: fora.length ? fora : undefined,
       },
     };
@@ -135,11 +151,11 @@ async function folgasATirar(t: string, cs: Colab[]): Promise<R | null> {
   // Consulta: "quem falta tirar folga do Novembro Azul?", "folgas a tirar"
   const abertas = (citada ? [citada] : listas).map((l) => ({ l, pend: pendentesDe(l), tiraram: l.pessoas.filter((p) => p.status === "tirou").length })).filter((x) => citada || x.pend.length);
   if (!abertas.length) return { titulo: "Folgas a tirar", texto: citada ? `Ninguém falta tirar folga da lista "${citada.nome}".` : "Não há ninguém pendente nas listas de folgas a tirar.", sugestoes: ["Como registrar folgas a tirar?"] };
-  const linhas = abertas.flatMap(({ l, pend }) => pend.map((p) => { const c = porId.get(p.colaboradorId); return [l.nome, nomeBonito(c?.nome ?? "—"), c?.empresa ?? "—", c?.setor ?? "—", l.prazo ? br(l.prazo) : "—"]; }));
+  const linhas = abertas.flatMap(({ l, pend }) => pend.map((p) => { const c = porId.get(p.colaboradorId); return [l.nome, nomeBonito(c?.nome ?? "—"), p.meia ? "Meia folga" : "Folga inteira", c?.empresa ?? "—", c?.setor ?? "—", l.prazo ? br(l.prazo) : "—"]; }));
   return {
     titulo: citada ? `Folgas a tirar — ${citada.nome}` : "Folgas a tirar",
-    texto: abertas.map(({ l, pend, tiraram }) => `${l.nome}: faltam ${pend.length} · já tiraram ${tiraram}`).join(" · "),
-    tabela: linhas.length ? { colunas: ["Lista", "Colaborador", "Empresa", "Setor", "Tirar até"], linhas } : undefined,
+    texto: abertas.map(({ l, pend, tiraram }) => `${l.nome}: faltam ${pend.length} (${pend.filter((p) => !p.meia).length} inteira(s), ${pend.filter((p) => p.meia).length} meia(s)) · já tiraram ${tiraram}`).join(" · "),
+    tabela: linhas.length ? { colunas: ["Lista", "Colaborador", "Folga", "Empresa", "Setor", "Tirar até"], linhas } : undefined,
     sugestoes: abertas[0]?.pend[0] ? [`${nomeBonito(porId.get(abertas[0].pend[0].colaboradorId)?.nome ?? "").split(" ")[0]} já tirou a folga do ${abertas[0].l.nome} hoje`] : undefined,
   };
 }
@@ -190,13 +206,14 @@ export async function executarNovidades(tipo: string, itens: { id: number; dados
   if (tipo === "folgaListaIncluir") {
     const nome = String(itens[0]?.dados.nomeLista ?? "").trim();
     if (!nome) return { ok: 0, erros: ["nome da lista vazio"] };
-    await F.incluirNaLista(nome, itens.map((i) => i.id), por);
+    await F.incluirNaLista(nome, itens.map((i) => i.id), por, itens.filter((i) => Number(i.dados.meia) === 1).map((i) => i.id));
     return { ok: itens.length, erros: [] };
   }
   let ok = 0; const erros: string[] = [];
   for (const it of itens) {
     try {
-      if (tipo === "folgaListaTirou") await F.marcarTirou(String(it.dados.lista), it.id, String(it.dados.data), Number(it.dados.registrar) === 1, por);
+      if (tipo === "folgaListaTirou") await F.marcarTirou(String(it.dados.lista), it.id, String(it.dados.data), Number(it.dados.registrar) === 1, por,
+        Number(it.dados.meia) === 1 ? { periodo: it.dados.periodo === "manha" ? "manha" : "tarde", inicio: it.dados.horaInicio ? String(it.dados.horaInicio) : null, fim: it.dados.horaFim ? String(it.dados.horaFim) : null } : null);
       else if (tipo === "folgaListaRemover") await F.removerDaLista(String(it.dados.lista), it.id, por);
       else throw new Error("tipo desconhecido");
       ok++;

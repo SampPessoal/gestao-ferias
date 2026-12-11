@@ -38,6 +38,16 @@ describe("Júlia — folgas a tirar", () => {
     const inc = await tentarNovidades("incluir a Daniela e o Gledson na lista novembro azul", CS);
     expect(inc?.acao?.itens.map((i) => i.id)).toEqual([4]);
   });
+  it("meia folga nas listas", async () => {
+    LISTAS = [{ id: "x1", nome: "Novembro Azul", prazo: null, obs: null, criadoEm: "2026-11-03", criadoPor: null,
+      pessoas: [{ colaboradorId: 1, status: "pendente", meia: true }, { colaboradorId: 2, status: "pendente" }] }];
+    const inc = await tentarNovidades("incluir a Daniela na lista novembro azul com meia folga", CS);
+    expect(inc?.acao?.itens[0].dados).toMatchObject({ nomeLista: "Novembro Azul", meia: 1 });
+    const t = await tentarNovidades("o Gledson já tirou a folga do novembro azul dia 28/11", CS);
+    expect(t?.acao?.itens[0].dados).toMatchObject({ meia: 1, periodo: "tarde", horaInicio: "13:00", horaFim: "18:00" });
+    const t2 = await tentarNovidades("o Ramon já tirou a folga do novembro azul hoje", CS);
+    expect(t2?.acao?.itens[0].dados.meia).toBeUndefined();
+  });
   it("folga comum com data não vira lista", async () => {
     expect(await tentarNovidades("registrar folga compensatória do Igor dia 05/12", CS)).toBeNull();
     expect(await tentarNovidades("registrar folga novembro azul do Gledson dia 31/12", CS)).toBeNull();
