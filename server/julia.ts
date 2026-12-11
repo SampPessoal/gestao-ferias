@@ -330,6 +330,9 @@ export async function responderJulia(perguntaOriginal: string, ctxJulia?: unknow
   const { tentarNovidades } = await import("./juliaNovidades");
   const novo = await tentarNovidades(perguntaOriginal, await carregarColaboradores());
   if (novo) return novo;
+  const { tentarTelas } = await import("./juliaTelas");
+  const tela = await tentarTelas(perguntaOriginal, await carregarColaboradores());
+  if (tela) return tela;
   const { tentarPontoMais } = await import("./juliaPontoMais");
   const pm = await tentarPontoMais(perguntaOriginal, await carregarColaboradores(), ctxJulia);
   if (pm) return pm;
