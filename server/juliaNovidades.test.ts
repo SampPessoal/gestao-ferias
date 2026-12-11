@@ -76,3 +76,12 @@ describe("férias atrasadas", () => {
   });
   it("não pega pergunta comum de férias", () => expect(feriasAtrasadas("quem esta de ferias hoje", cs)).toBeNull());
 });
+
+describe("já folgou / dar baixa", () => {
+  it("entende 'já folgou ontem, dar baixa no Novembro Azul'", async () => {
+    LISTAS = [{ id: "x1", nome: "Novembro Azul", prazo: null, obs: null, criadoEm: "2026-11-03", criadoPor: null, pessoas: [{ colaboradorId: 4, status: "pendente" }] }];
+    const r = await tentarNovidades("a Daniela Vilas ja folgou ontem, pode dar baixa no novembro azul", CS);
+    expect(r?.acao?.tipo).toBe("folgaListaTirou");
+    expect(r?.acao?.itens[0].id).toBe(4);
+  });
+});

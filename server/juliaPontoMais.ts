@@ -96,8 +96,10 @@ async function folhaZorya(t: string, ctx: unknown): Promise<R | null> {
 
 // ── Pontos a corrigir de uma pessoa ──
 async function pontosACorrigir(t: string, cs: Colab[], ctx: unknown): Promise<R | null> {
-  if (!/\bpontos? a corrigir\b|\bpontos? (incompletos?|esquecidos?)\b|\besqueceu de bater\b|\bdias? sem (nenhum )?ponto\b|\bnao bateu (nenhum )?ponto\b.*\b(em|de|desde|no mes)\b/.test(t)) return null;
-  const p = pessoa(t, /\b(pontos?|a|corrigir|incompletos?|esquecidos?|esqueceu|bater|dias?|sem|nenhum|nao|bateu|desde|comeco|inicio|sempre|mes|passado|anterior|este|ano)\b/g, cs);
+  const periodo = /\b(mes|janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|desde|20\d{2}|\d{1,2}\/\d{1,2} a)\b/.test(t);
+  if (!/\bpontos? a corrigir\b|\bpontos? (incompletos?|esquecidos?)\b|\besqueceu de bater\b|\bdias? sem (nenhum )?ponto\b/.test(t)
+    && !(periodo && /\bnao bateu (nenhum )?ponto\b|\bfalt\w* (de )?(bater|batida|ponto)\b|\bponto faltando\b|\bbatidas? faltando\b/.test(t))) return null;
+  const p = pessoa(t, /\b(pontos?|a|corrigir|incompletos?|esquecidos?|esqueceu|bater|batidas?|dias?|sem|nenhum|nao|bateu|desde|comeco|inicio|sempre|mes|passado|anterior|este|ano|falt\w*|anda|mostra|mostre|quem|me|ver)\b/g, cs);
   if (p.erro) return p.erro;
   if (!p.c) return { titulo: "Pontos a corrigir", texto: "De quem? Ex.: \"pontos a corrigir do Davi em novembro\" ou \"pontos a corrigir do Marcos desde 2023\". Na tela: Zorya › Registros de Ponto › aba Pontos a corrigir." };
   const per = periodoCitado(t);
