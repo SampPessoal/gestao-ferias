@@ -66,7 +66,23 @@ const titulo = (s: string) => s.replace(/(^|\s)\S/g, (l) => l.toUpperCase());
 
 export async function tentarNovidades(pergunta: string, cs: Colab[]): Promise<R | null> {
   const t = norm(pergunta);
-  return (await folgasATirar(t, cs)) ?? (await folhaDePonto(t, cs));
+  return feriasAtrasadas(t, cs) ?? (await folgasATirar(t, cs)) ?? (await folhaDePonto(t, cs));
+}
+
+// ── Férias atrasadas / vencidas / perto da data limite (mesmo critério do Dashboard: data limite da CLT) ──
+export function feriasAtrasadas(t: string, cs: Colab[], hoje = hojeBahia()): R | null {
+  if (!/\bferias\b/.test(t) || !/\b(atrasad\w*|vencid\w*|vencend\w*|urgent\w*|estourad\w*|passou|passaram|limite|critic\w*)\b/.test(t)) return null;
+  if (/\b(relatorio|excel|planilha)\b/.test(t)) return null;
+  const iso = (d: unknown) => (d instanceof Date ? d.toISOString().slice(0, 10) : typeof d === "string" && /^\d{4}-\d{2}-\d{2}/.test(d) ? d.slice(0, 10) : null);
+  const ate = somarDias(hoje, 60);
+  const l = cs.filter((c) => c.status === "ativo" && (c.saldo ?? 0) > 0 && iso(c.dataLimite) && iso(c.dataLimite)! <= ate)
+    .map((c) => ({ c, lim: iso(c.dataLimite)! })).sort((a, b) => a.lim.localeCompare(b.lim));
+  const passou = l.filter((x) => x.lim < hoje);
+  return {
+    titulo: "Férias atrasadas ou perto da data limite",
+    texto: l.length ? `${passou.length} já passaram da data limite e ${l.length - passou.length} vencem nos próximos 60 dias (com saldo para tirar).` : "Ninguém com férias atrasadas nem vencendo nos próximos 60 dias. ✓",
+    tabela: l.length ? { colunas: ["Colaborador", "Empresa", "Saldo", "Data limite", "Situação"], linhas: l.map(({ c, lim }) => [nomeBonito(c.nome), c.empresa ?? "—", `${c.saldo} dia(s)`, br(lim), lim < hoje ? "⚠ passou da data limite" : "vence em breve"]) } : undefined,
+  };
 }
 
 // ── Folgas a tirar ──

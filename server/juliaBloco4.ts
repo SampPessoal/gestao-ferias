@@ -178,16 +178,16 @@ async function cmdFeriados(texto: string, t: string): Promise<R4 | null> {
 
 // ── Usuários do sistema ──
 async function cmdUsuarios(t: string, ctx: any): Promise<R4 | null> {
-  if (!/\b(usuarios?|acesso|login|administrador(es)?|admins?|senhas?)\b/.test(t) || /\b(como funciona|o que e|para que serve)\b/.test(t)) return null;
+  if (!/\b(usuarios?|acesso|login|administrador(a|es|as)?|admins?|senhas?)\b/.test(t) || /\b(como funciona|o que e|para que serve)\b/.test(t)) return null;
   if (/\bsenhas?\b/.test(t) || /\b(criar|cria|crie|cadastrar|cadastra|novo)\b.*\busuarios?\b/.test(t)) {
     return { texto: "Por segurança, criar usuário e trocar senha só pela tela Cadastros (menu Gestão › Cadastros) — senha não passa pelo chat. Eu posso listar os usuários, mudar a permissão (administrador/usuário) e ativar ou desativar alguém." };
   }
   const db = (await getDb())!;
   const us = await db.select({ id: systemUsers.id, nome: systemUsers.nome, email: systemUsers.email, role: systemUsers.role, ativo: systemUsers.ativo }).from(systemUsers);
-  const role = /\b(administrador|admin)\b/.test(t) && /\b(tornar|torna|virar|vira|mudar para|passar para|promover|promove|dar)\b/.test(t) ? "admin" : /\b(usuario comum|so usuario|rebaixar|rebaixa|tirar o admin|tirar administrador)\b|\bpara usuario\b/.test(t) ? "usuario" : null;
+  const role = /\b(administrador(a)?|admin)\b/.test(t) && /\b(tornar|torna|virar|vira|mudar para|passar para|promover|promove|dar)\b/.test(t) ? "admin" : /\b(usuario comum|so usuario|rebaixar|rebaixa|tirar o admin|tirar administrador)\b|\bpara usuario\b/.test(t) ? "usuario" : null;
   const ativar = /\b(reativar|reativa|ativar|ativa)\b/.test(t) ? true : /\b(desativar|desativa|bloquear|bloqueia|inativar|inativa)\b/.test(t) ? false : null;
   if (role || ativar !== null) {
-    const pal = palavrasDoNome(t.replace(/\b(tornar|torna|virar|vira|mudar|muda|passar|passa|promover|promove|dar|rebaixar|rebaixa|tirar|reativar|reativa|ativar|ativa|desativar|desativa|bloquear|bloqueia|inativar|inativa|administrador|admin|usuarios?|comum|so|para|o|a|de|do|da|acesso)\b/g, " "));
+    const pal = palavrasDoNome(t.replace(/\b(tornar|torna|virar|vira|mudar|muda|passar|passa|promover|promove|dar|rebaixar|rebaixa|tirar|reativar|reativa|ativar|ativa|desativar|desativa|bloquear|bloqueia|inativar|inativa|administrador(?:a|es|as)?|admin|usuarios?|comum|so|para|o|a|de|do|da|acesso)\b/g, " "));
     const a = acharPorNome(pal, us.map((u) => ({ ...u, status: "ativo" })));
     if (a.length !== 1) return { texto: a.length ? `Achei ${a.length} usuários: ${a.map((u) => u.nome).join(", ")}.` : `Não achei usuário "${pal.join(" ")}".` };
     const u = a[0];
