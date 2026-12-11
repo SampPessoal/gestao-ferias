@@ -7,12 +7,17 @@ import { z } from "zod/v4";
 import { colaboradores, empresas, folgas, setores } from "../drizzle/schema";
 import { protectedProcedure, router } from "./_core/trpc";
 import { getDb } from "./db";
+import { gravarMeia, meiaSchema, type MeiaFolga } from "./folgas";
 
 const PREFIXO = "folgaLista:";
 const DATA = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida");
 
 export type PessoaLista = {
   colaboradorId: number; status: "pendente" | "tirou" | "removido";
+  /** Precisa tirar meia folga (senão, folga inteira). */
+  meia?: boolean;
+  /** Quando tirou meia folga: período e horário. */
+  periodo?: "manha" | "tarde" | null; horaInicio?: string | null; horaFim?: string | null;
   incluidoEm: string; incluidoPor: string | null;
   data?: string | null; marcadoEm?: string | null; marcadoPor?: string | null; folgaId?: number | null;
 };
@@ -48,12 +53,14 @@ export async function gravar(l: ListaFolga, por: string | null) {
 }
 
 /** Junta pessoas novas na lista (quem já está pendente ou já tirou não entra de novo; quem foi tirado volta). */
-export function juntarPessoas(l: ListaFolga, ids: number[], por: string | null, agora: string): ListaFolga {
+export function juntarPessoas(l: ListaFolga, ids: number[], por: string | null, agora: string, meias: number[] = []): ListaFolga {
   const pessoas = [...l.pessoas];
+  const meia = new Set(meias);
   for (const id of Array.from(new Set(ids))) {
     const i = pessoas.findIndex((p) => p.colaboradorId === id);
-    if (i < 0) pessoas.push({ colaboradorId: id, status: "pendente", incluidoEm: agora, incluidoPor: por });
-    else if (pessoas[i].status === "removido") pessoas[i] = { colaboradorId: id, status: "pendente", incluidoEm: agora, incluidoPor: por };
+    const nova: PessoaLista = { colaboradorId: id, status: "pendente", incluidoEm: agora, incluidoPor: por, ...(meia.has(id) ? { meia: true } : {}) };
+    if (i < 0) pessoas.push(nova);
+    else if (pessoas[i].status === "removido") pessoas[i] = nova;
   }
   return { ...l, pessoas };
 }
@@ -66,7 +73,7 @@ export function resumir(l: ListaFolga, ativos: Set<number>) {
 }
 
 /** Marca que a pessoa já tirou a folga da lista; com registrar, lança também em Folgas registradas. */
-export async function marcarTirou(listaId: string, colaboradorId: number, data: string, registrar: boolean, por: string | null): Promise<number | null> {
+export async function marcarTirou(listaId: string, colaboradorId: number, data: string, registrar: boolean, por: string | null, meia?: MeiaFolga | null): Promise<number | null> {
   const l = await ler(listaId);
   const i = l.pessoas.findIndex((p) => p.colaboradorId === colaboradorId);
   if (i < 0) throw new TRPCError({ code: "NOT_FOUND", message: "Essa pessoa não está na lista" });
@@ -78,19 +85,21 @@ export async function marcarTirou(listaId: string, colaboradorId: number, data: 
       motivo: `Lista de folgas a tirar: ${l.nome}`, registradoPor: por,
     }).returning({ id: folgas.id });
     folgaId = nova?.id ?? null;
+    if (folgaId && meia) await gravarMeia(folgaId, meia, por);
   }
-  l.pessoas[i] = { ...l.pessoas[i], status: "tirou", data, marcadoEm: new Date().toISOString(), marcadoPor: por, folgaId };
+  l.pessoas[i] = { ...l.pessoas[i], status: "tirou", data, marcadoEm: new Date().toISOString(), marcadoPor: por, folgaId,
+    ...(meia ? { periodo: meia.periodo, horaInicio: meia.inicio ?? null, horaFim: meia.fim ?? null } : {}) };
   await gravar(l, por);
   return folgaId;
 }
 
 /** Acha a lista pelo nome (sem acento/maiúscula) ou cria uma nova; junta as pessoas. */
-export async function incluirNaLista(nome: string, colaboradorIds: number[], por: string | null): Promise<ListaFolga> {
+export async function incluirNaLista(nome: string, colaboradorIds: number[], por: string | null, meias: number[] = []): Promise<ListaFolga> {
   const chave = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
   const agora = new Date().toISOString();
   const existente = (await lerTodas()).find((l) => chave(l.nome) === chave(nome));
   const base: ListaFolga = existente ?? { id: Date.now().toString(36), nome: nome.trim(), prazo: null, obs: null, criadoEm: agora, criadoPor: por, pessoas: [] };
-  const l = juntarPessoas(base, colaboradorIds, por, agora);
+  const l = juntarPessoas(base, colaboradorIds, por, agora, meias);
   await gravar(l, por);
   return l;
 }
@@ -126,10 +135,10 @@ export const folgasListasRouter = router({
     })).sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
   }),
 
-  criar: protectedProcedure.input(z.object({ ...cabecalho, colaboradorIds: ids })).mutation(async ({ input, ctx }) => {
+  criar: protectedProcedure.input(z.object({ ...cabecalho, colaboradorIds: ids, meias: z.array(z.number().int()).max(500).optional() })).mutation(async ({ input, ctx }) => {
     const agora = new Date().toISOString(); const por = quem(ctx);
     const base: ListaFolga = { id: Date.now().toString(36), nome: input.nome, prazo: input.prazo ?? null, obs: input.obs || null, criadoEm: agora, criadoPor: por, pessoas: [] };
-    const l = juntarPessoas(base, input.colaboradorIds, por, agora);
+    const l = juntarPessoas(base, input.colaboradorIds, por, agora, input.meias ?? []);
     await gravar(l, por);
     return { id: l.id };
   }),
@@ -140,15 +149,15 @@ export const folgasListasRouter = router({
     return { success: true };
   }),
 
-  adicionar: protectedProcedure.input(z.object({ id: z.string().min(1), colaboradorIds: ids })).mutation(async ({ input, ctx }) => {
+  adicionar: protectedProcedure.input(z.object({ id: z.string().min(1), colaboradorIds: ids, meias: z.array(z.number().int()).max(500).optional() })).mutation(async ({ input, ctx }) => {
     const l = await ler(input.id);
-    await gravar(juntarPessoas(l, input.colaboradorIds, quem(ctx), new Date().toISOString()), quem(ctx));
+    await gravar(juntarPessoas(l, input.colaboradorIds, quem(ctx), new Date().toISOString(), input.meias ?? []), quem(ctx));
     return { success: true };
   }),
 
   /** "Sim, já tirou": sai da lista; com registrar, a folga entra também na aba Folgas registradas. */
-  tirou: protectedProcedure.input(z.object({ id: z.string().min(1), colaboradorId: z.number().int(), data: DATA, registrar: z.boolean() })).mutation(async ({ input, ctx }) => {
-    const folgaId = await marcarTirou(input.id, input.colaboradorId, input.data, input.registrar, quem(ctx));
+  tirou: protectedProcedure.input(z.object({ id: z.string().min(1), colaboradorId: z.number().int(), data: DATA, registrar: z.boolean(), meia: meiaSchema.optional().nullable() })).mutation(async ({ input, ctx }) => {
+    const folgaId = await marcarTirou(input.id, input.colaboradorId, input.data, input.registrar, quem(ctx), input.meia);
     return { success: true, folgaId };
   }),
 
@@ -159,7 +168,16 @@ export const folgasListasRouter = router({
     if (i < 0) return { success: true };
     const fid = l.pessoas[i].folgaId;
     if (fid) { const d = await db(); await d.delete(folgas).where(eq(folgas.id, fid)); }
-    l.pessoas[i] = { ...l.pessoas[i], status: "pendente", data: null, marcadoEm: null, marcadoPor: null, folgaId: null };
+    if (fid) await gravarMeia(fid, null, null).catch(() => undefined);
+    l.pessoas[i] = { ...l.pessoas[i], status: "pendente", data: null, marcadoEm: null, marcadoPor: null, folgaId: null, periodo: null, horaInicio: null, horaFim: null };
+    await gravar(l, quem(ctx));
+    return { success: true };
+  }),
+
+  /** Troca entre folga inteira e meia folga para quem ainda precisa tirar. */
+  trocarTipo: protectedProcedure.input(z.object({ id: z.string().min(1), colaboradorId: z.number().int(), meia: z.boolean() })).mutation(async ({ input, ctx }) => {
+    const l = await ler(input.id);
+    l.pessoas = l.pessoas.map((p) => (p.colaboradorId === input.colaboradorId && p.status === "pendente" ? { ...p, meia: input.meia } : p));
     await gravar(l, quem(ctx));
     return { success: true };
   }),

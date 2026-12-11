@@ -52,13 +52,22 @@ describe("Júlia — VR/VT", () => {
 });
 
 describe("Júlia — folga e seguro", () => {
-  it("registrar folga compensatória com data", () => {
-    const r = comandoFolga(q("registrar folga compensatória do Igor Santos dia 05/12"), cs)!;
+  it("registrar folga compensatória com data", async () => {
+    const r = (await comandoFolga(q("registrar folga compensatória do Igor Santos dia 05/12"), cs))!;
     expect(r.acao!.itens[0].dados).toMatchObject({ tipoFolga: "compensatoria", inicio: `${new Date().getFullYear()}-12-05` });
   });
-  it("folga de vários dias", () => {
-    const r = comandoFolga(q("marcar folga do Igor Santos de 05/12/2026 a 06/12/2026"), cs)!;
+  it("folga de vários dias", async () => {
+    const r = (await comandoFolga(q("marcar folga do Igor Santos de 05/12/2026 a 06/12/2026"), cs))!;
     expect(r.acao!.itens[0].cols[2]).toBe("2");
+  });
+  it("meia folga à tarde com horário", async () => {
+    const r = (await comandoFolga(q("registrar meia folga do Igor Santos dia 05/12 à tarde das 13h às 17h30"), cs))!;
+    expect(r.acao!.itens[0].dados).toMatchObject({ meia: 1, periodo: "tarde", horaInicio: "13:00", horaFim: "17:30" });
+    expect(r.acao!.itens[0].cols[2]).toBe("½");
+  });
+  it("meia folga de manhã sem horário usa o padrão", async () => {
+    const r = (await comandoFolga(q("registrar meia folga do Igor Santos dia 05/12 de manhã"), cs))!;
+    expect(r.acao!.itens[0].dados).toMatchObject({ meia: 1, periodo: "manha", horaInicio: "08:00", horaFim: "12:00" });
   });
   it("incluir no seguro usa o valor da empresa", () => {
     const r = comandoSeguro(q("incluir a Lorena Lindsey no seguro"), cs)!;

@@ -27,7 +27,13 @@ type Folga = {
   id: number; colaboradorId: number; tipo: Tipo; titulo: string | null; dataInicio: string; dataFim: string; dias: number;
   motivo: string | null; registradoPor: string | null; colaboradorNome: string | null;
   empresaId: number | null; empresaNome: string | null; setorId: number | null; setorNome: string | null;
+  meia: Meia | null;
 };
+type Meia = { periodo: "manha" | "tarde"; inicio?: string | null; fim?: string | null };
+const HORARIO_PADRAO = { manha: ["08:00", "12:00"], tarde: ["13:00", "18:00"] } as const;
+const textoMeia = (m: Meia) => `${m.periodo === "manha" ? "Manhã" : "Tarde"}${m.inicio && m.fim ? ` · ${m.inicio}–${m.fim}` : ""}`;
+const diasDa = (f: Pick<Folga, "dias" | "meia">) => (f.meia ? 0.5 : f.dias);
+const fmtDias = (n: number) => (Number.isInteger(n) ? String(n) : String(n).replace(".", ","));
 const br = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
 const brCurto = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 const periodo = (f: Folga) => f.dataInicio === f.dataFim ? brCurto(f.dataInicio) : `${brCurto(f.dataInicio)} a ${brCurto(f.dataFim)}`;
@@ -42,9 +48,11 @@ function EtiquetaTipo({ f }: { f: Pick<Folga, "tipo" | "titulo"> }) {
   return <Badge variant="secondary" className={`border-0 font-medium ${cls}`}>{rotuloTipo(f)}</Badge>;
 }
 
-type Form = { id?: number; colaboradorId: number | null; colaboradorNome: string; tipo: Tipo; titulo: string; dataInicio: string; dataFim: string; motivo: string };
+type Form = { id?: number; colaboradorId: number | null; colaboradorNome: string; tipo: Tipo; titulo: string; dataInicio: string; dataFim: string; motivo: string;
+  meia: boolean; periodo: "manha" | "tarde"; horaInicio: string; horaFim: string };
 const hojeISO = () => new Date().toISOString().slice(0, 10);
-const formVazio = (): Form => ({ colaboradorId: null, colaboradorNome: "", tipo: "compensatoria", titulo: "", dataInicio: hojeISO(), dataFim: hojeISO(), motivo: "" });
+const formVazio = (): Form => ({ colaboradorId: null, colaboradorNome: "", tipo: "compensatoria", titulo: "", dataInicio: hojeISO(), dataFim: hojeISO(), motivo: "",
+  meia: false, periodo: "tarde", horaInicio: HORARIO_PADRAO.tarde[0], horaFim: HORARIO_PADRAO.tarde[1] });
 
 export default function RelacaoFolgas() {
   const hoje = new Date();
@@ -83,7 +91,8 @@ export default function RelacaoFolgas() {
     for (const f of lista) { const k = Number(f.dataInicio.slice(5, 7)); m.set(k, [...(m.get(k) ?? []), f]); }
     return Array.from(m.entries()).sort((a, b) => b[0] - a[0]);
   }, [lista]);
-  const totalDias = lista.reduce((a, f) => a + f.dias, 0);
+  const totalDias = lista.reduce((a, f) => a + diasDa(f), 0);
+  const meias = lista.filter((f) => f.meia).length;
   const contaTipo = (t: Tipo) => lista.filter((f) => f.tipo === t).length;
 
   const invalidar = () => utils.folgas.list.invalidate();
@@ -95,16 +104,21 @@ export default function RelacaoFolgas() {
     if (!form) return;
     if (!form.colaboradorId) return toast.error("Escolha o colaborador");
     if (form.tipo === "outros" && !form.titulo.trim()) return toast.error("Informe o título da folga");
-    if (form.dataFim < form.dataInicio) return toast.error("A data final não pode ser antes da inicial");
-    const dados = { colaboradorId: form.colaboradorId, tipo: form.tipo, titulo: form.tipo === "outros" ? form.titulo : null, dataInicio: form.dataInicio, dataFim: form.dataFim, motivo: form.motivo || null };
+    if (!form.meia && form.dataFim < form.dataInicio) return toast.error("A data final não pode ser antes da inicial");
+    if (form.meia && form.horaInicio && form.horaFim && form.horaFim <= form.horaInicio) return toast.error("O horário final da meia folga deve ser depois do inicial");
+    const dados = { colaboradorId: form.colaboradorId, tipo: form.tipo, titulo: form.tipo === "outros" ? form.titulo : null, dataInicio: form.dataInicio,
+      dataFim: form.meia ? form.dataInicio : form.dataFim, motivo: form.motivo || null,
+      meia: form.meia ? { periodo: form.periodo, inicio: form.horaInicio || null, fim: form.horaFim || null } : null };
     if (form.id) updateM.mutate({ id: form.id, dados }); else createM.mutate(dados);
   };
-  const editar = (f: Folga) => { setForm({ id: f.id, colaboradorId: f.colaboradorId, colaboradorNome: f.colaboradorNome ?? "", tipo: f.tipo, titulo: f.titulo ?? "", dataInicio: f.dataInicio, dataFim: f.dataFim, motivo: f.motivo ?? "" }); setBuscaColab(""); };
+  const editar = (f: Folga) => { setForm({ id: f.id, colaboradorId: f.colaboradorId, colaboradorNome: f.colaboradorNome ?? "", tipo: f.tipo, titulo: f.titulo ?? "", dataInicio: f.dataInicio, dataFim: f.dataFim, motivo: f.motivo ?? "",
+    meia: !!f.meia, periodo: f.meia?.periodo ?? "tarde", horaInicio: f.meia?.inicio ?? HORARIO_PADRAO[f.meia?.periodo ?? "tarde"][0], horaFim: f.meia?.fim ?? HORARIO_PADRAO[f.meia?.periodo ?? "tarde"][1] }); setBuscaColab(""); };
 
   const exportar = () => {
     const linhas = lista.map((f) => ({
       Colaborador: f.colaboradorNome, Empresa: f.empresaNome, Setor: f.setorNome,
-      Início: br(f.dataInicio), Fim: br(f.dataFim), Dias: f.dias, Tipo: rotuloTipo(f), Motivo: f.motivo ?? "", "Registrado por": f.registradoPor ?? "",
+      Início: br(f.dataInicio), Fim: br(f.dataFim), Dias: diasDa(f), Duração: f.meia ? "Meia folga" : "Folga inteira", "Período / horário": f.meia ? textoMeia(f.meia) : "",
+      Tipo: rotuloTipo(f), Motivo: f.motivo ?? "", "Registrado por": f.registradoPor ?? "",
     }));
     const ws = XLSX.utils.json_to_sheet(linhas); const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Folgas");
@@ -216,8 +230,8 @@ export default function RelacaoFolgas() {
           </div>
         </CardContent></Card>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          {[["Folgas", String(lista.length)], ["Compensatórias", String(contaTipo("compensatoria"))], ["Normais", String(contaTipo("normal"))], ["Outros", String(contaTipo("outros"))]].map(([l, v]) => (
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+          {[["Folgas", String(lista.length)], ["Compensatórias", String(contaTipo("compensatoria"))], ["Normais", String(contaTipo("normal"))], ["Outros", String(contaTipo("outros"))], ["Meias folgas", String(meias)]].map(([l, v]) => (
             <Card key={l}><CardContent className="p-4"><p className="text-xs text-muted-foreground">{l}</p><p className="text-2xl font-bold mt-1">{v}</p></CardContent></Card>
           ))}
         </div>
@@ -225,8 +239,8 @@ export default function RelacaoFolgas() {
         <Card className="overflow-hidden">
           <div className="px-5 py-3 border-b bg-muted/40 text-sm text-muted-foreground">
             {buscando
-              ? `Buscando “${busca.trim()}” em ${ano} · ${pessoas.size} colaborador${pessoas.size !== 1 ? "es" : ""} · ${lista.length} folga${lista.length !== 1 ? "s" : ""} · ${totalDias} dia${totalDias !== 1 ? "s" : ""}`
-              : `${mes === "all" ? `Ano de ${ano}` : `${MESES[Number(mes) - 1]} de ${ano}`} · ${lista.length} folga${lista.length !== 1 ? "s" : ""} · ${totalDias} dia${totalDias !== 1 ? "s" : ""}`}
+              ? `Buscando “${busca.trim()}” em ${ano} · ${pessoas.size} colaborador${pessoas.size !== 1 ? "es" : ""} · ${lista.length} folga${lista.length !== 1 ? "s" : ""} · ${fmtDias(totalDias)} dia${totalDias !== 1 ? "s" : ""}`
+              : `${mes === "all" ? `Ano de ${ano}` : `${MESES[Number(mes) - 1]} de ${ano}`} · ${lista.length} folga${lista.length !== 1 ? "s" : ""} · ${fmtDias(totalDias)} dia${totalDias !== 1 ? "s" : ""}`}
           </div>
           {listaQ.isLoading ? <div className="p-4"><Skeleton className="h-40 w-full" /></div> : lista.length === 0 ? (
             <CardContent className="py-10 text-center text-muted-foreground">Nenhuma folga {buscando ? "encontrada para essa busca" : "registrada neste período"}.</CardContent>
@@ -255,8 +269,13 @@ export default function RelacaoFolgas() {
                         <TableCell>{f.empresaNome ?? "—"}</TableCell>
                         <TableCell>{f.setorNome ?? "—"}</TableCell>
                         <TableCell className="whitespace-nowrap">{periodo(f)}</TableCell>
-                        <TableCell className="text-center">{f.dias}</TableCell>
-                        <TableCell><EtiquetaTipo f={f} /></TableCell>
+                        <TableCell className="text-center">{f.meia ? "½" : f.dias}</TableCell>
+                        <TableCell>
+                          <div className="flex flex-col items-start gap-1">
+                            <EtiquetaTipo f={f} />
+                            {f.meia && <Badge variant="secondary" className="border-0 font-medium bg-violet-100 text-violet-800 dark:bg-violet-900/40 dark:text-violet-200">Meia folga · {textoMeia(f.meia)}</Badge>}
+                          </div>
+                        </TableCell>
                         <TableCell className="max-w-[260px] whitespace-normal break-words text-sm text-muted-foreground">{f.motivo || "—"}</TableCell>
                         <TableCell className="text-sm text-muted-foreground">{f.registradoPor ?? "—"}</TableCell>
                         <Acoes f={f} />
@@ -311,10 +330,37 @@ export default function RelacaoFolgas() {
                   <Input placeholder="Ex.: Prêmio, aniversário, doação de sangue…" maxLength={100} value={form.titulo} onChange={(e) => setForm({ ...form, titulo: e.target.value })} />
                 </div>
               )}
+              <div className="space-y-1">
+                <Label>Duração</Label>
+                <div className="grid grid-cols-2 gap-2" role="radiogroup">
+                  <Button type="button" role="radio" aria-checked={!form.meia} variant={!form.meia ? "default" : "outline"} onClick={() => setForm({ ...form, meia: false })}>Folga inteira</Button>
+                  <Button type="button" role="radio" aria-checked={form.meia} variant={form.meia ? "default" : "outline"} onClick={() => setForm({ ...form, meia: true, dataFim: form.dataInicio })}>Meia folga</Button>
+                </div>
+              </div>
+              {form.meia ? (<>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1"><Label>Dia</Label><Input type="date" value={form.dataInicio} onChange={(e) => setForm({ ...form, dataInicio: e.target.value, dataFim: e.target.value })} /></div>
+                  <div className="space-y-1">
+                    <Label>Folga em qual período?</Label>
+                    <div className="grid grid-cols-2 gap-2">
+                      {(["manha", "tarde"] as const).map((p) => (
+                        <Button key={p} type="button" variant={form.periodo === p ? "default" : "outline"}
+                          onClick={() => setForm({ ...form, periodo: p, horaInicio: HORARIO_PADRAO[p][0], horaFim: HORARIO_PADRAO[p][1] })}>{p === "manha" ? "Manhã" : "Tarde"}</Button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1"><Label>Folga das</Label><Input type="time" value={form.horaInicio} onChange={(e) => setForm({ ...form, horaInicio: e.target.value })} /></div>
+                  <div className="space-y-1"><Label>até</Label><Input type="time" value={form.horaFim} onChange={(e) => setForm({ ...form, horaFim: e.target.value })} /></div>
+                </div>
+                <p className="text-xs text-muted-foreground">Ex.: trabalhou de manhã e folgou à tarde → período Tarde, das 13:00 às 18:00.</p>
+              </>) : (
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1"><Label>De</Label><Input type="date" value={form.dataInicio} onChange={(e) => setForm({ ...form, dataInicio: e.target.value, dataFim: form.dataFim < e.target.value ? e.target.value : form.dataFim })} /></div>
                 <div className="space-y-1"><Label>Até</Label><Input type="date" value={form.dataFim} min={form.dataInicio} onChange={(e) => setForm({ ...form, dataFim: e.target.value })} /></div>
               </div>
+              )}
               <div className="space-y-1">
                 <Label>Motivo / observação (opcional)</Label>
                 <Textarea rows={2} placeholder="Ex.: compensação do sábado 08/11" value={form.motivo} onChange={(e) => setForm({ ...form, motivo: e.target.value })} />
@@ -333,7 +379,7 @@ export default function RelacaoFolgas() {
           <AlertDialogHeader>
             <AlertDialogTitle>Excluir esta folga?</AlertDialogTitle>
             <AlertDialogDescription>
-              {excluir && <>Folga de <strong>{excluir.colaboradorNome}</strong> em {periodo(excluir)} ({rotuloTipo(excluir)}). Essa ação não pode ser desfeita.</>}
+              {excluir && <>{excluir.meia ? "Meia folga" : "Folga"} de <strong>{excluir.colaboradorNome}</strong> em {periodo(excluir)} ({rotuloTipo(excluir)}). Essa ação não pode ser desfeita.</>}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
