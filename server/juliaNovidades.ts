@@ -15,7 +15,7 @@ const escapar = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const VERBO_INCLUIR = /\b(registr|lanc|coloc|inclu|adicion|cri|bot|ponh|insir|inser|cadastr|acrescent|anot|mont)\w*\b/;
 const VERBO_REMOVER = /\b(tirar|tira|tire|remov\w*|exclu\w*|retir\w*|apag\w*)\b/;
-const JA_TIROU = /\bja tir(ou|aram|ei)\b|\btirou (a |sua )?folga\b|\btiraram (a |as )?folgas?\b/;
+const JA_TIROU = /\bja tir(ou|aram|ei)\b|\btirou (a |sua )?folga\b|\btiraram (a |as )?folgas?\b|\b(ja )?folg(ou|aram)\b|\b(dar|da|de|deu|dando) baixa\b/;
 const DOMINIO = /\bfolgas? a tirar\b|\blistas? de folgas?\b|\b(precisa\w*|falta\w*|tem que|tera que|devem?|deve) tirar (a |as |uma )?folgas?\b|\bainda nao tir\w*\b/;
 // Palavras do próprio comando (não são nome de pessoa nem de lista)
 const PALAVRAS_CMD = /\b(meia folga|meio periodo|meio turno|manha|tarde|inteiras?|meias?)\b|\b(registr|lanc|coloc|inclu|adicion|cri|bot|ponh|insir|inser|cadastr|acrescent|anot|mont|tirar|tira|tire|remov|exclu|retir|apag|julia|por favor|pf|favor|marc|confirm)\w*\b|\b(folgas? a tirar|listas? de folgas?|lista|folgas?|ja|tirou|tiraram|precisa\w*|falta\w*|tem que|devem?|deve|na|no|nas|nos|da|do|das|dos|de|a|o|as|os|em|para|pra|com|que|quem|e|uma|um|colaborador\w*|pessoas?|seguintes?|abaixo|dia|hoje|ontem|nova|novo)\b/g;
@@ -87,11 +87,11 @@ export function feriasAtrasadas(t: string, cs: Colab[], hoje = hojeBahia()): R |
 
 // ── Folgas a tirar ──
 async function folgasATirar(t: string, cs: Colab[]): Promise<R | null> {
-  if (!/\bfolgas?\b|\blistas?\b|\btir(ou|aram)\b/.test(t)) return null;
+  if (!/\bfolg\w*\b|\blistas?\b|\btir(ou|aram)\b|\bbaixa\b/.test(t)) return null;
   const { lerTodas } = await import("./folgasListas");
   const listas = await lerTodas().catch(() => []);
   const citada = [...listas].sort((a, b) => b.nome.length - a.nome.length).find((l) => new RegExp(`\\b${escapar(norm(l.nome))}\\b`).test(t));
-  const doDominio = DOMINIO.test(t) || (!!citada && /\bfolgas?\b|\blista\b|\btir(ou|aram)\b/.test(t));
+  const doDominio = DOMINIO.test(t) || (!!citada && /\bfolg\w*\b|\blista\b|\btir(ou|aram)\b|\bbaixa\b/.test(t));
   if (!doDominio) return null;
   // "registrar folga Novembro Azul do Fulano dia 31/12" é folga comum (aba Folgas registradas), não a lista
   if (!DOMINIO.test(t) && !/\blista\b/.test(t) && !JA_TIROU.test(t) && /\b\d{1,2}\/\d{1,2}\b/.test(t)) return null;
