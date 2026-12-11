@@ -148,7 +148,8 @@ async function calendario(t: string): Promise<R | null> {
   let ini: string, fim: string, rotulo: string;
   if (/\bhoje\b/.test(t)) { ini = fim = hoje; rotulo = "hoje"; }
   else if (/\bamanha\b/.test(t)) { ini = fim = somarDias(hoje, 1); rotulo = "amanhã"; }
-  else if (/\b(esta|essa|nesta|nessa) semana\b|\bda semana\b/.test(t)) { ini = hoje; fim = somarDias(hoje, 6); rotulo = "nos próximos 7 dias"; }
+  else if (/\b(esta|essa|nesta|nessa|desta|dessa) semana\b|\bda semana\b|\bsemana atual\b/.test(t)) { ini = hoje; fim = somarDias(hoje, 6); rotulo = "nos próximos 7 dias"; }
+  else if (/\b(proxima|semana que vem)\b/.test(t) && /\bsemana\b/.test(t)) { ini = somarDias(hoje, 7); fim = somarDias(hoje, 13); rotulo = "na próxima semana"; }
   else { const m = mesCitado(t); ini = `${m.ano}-${String(m.mes).padStart(2, "0")}-01`; fim = new Date(Date.UTC(m.ano, m.mes, 0)).toISOString().slice(0, 10); rotulo = `em ${m.rotulo}`; }
   const { getEventos } = await import("./db");
   const meses = new Set([ini.slice(0, 7), fim.slice(0, 7)]);
