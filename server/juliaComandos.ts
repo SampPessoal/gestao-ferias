@@ -9,7 +9,7 @@ import { diasEntre } from "./folgas";
 import { acharPorNome, type Colab, mesNaPergunta, nomeBonito, normalizar, palavrasDoNome, type RespostaJulia } from "./julia";
 import { moda, tipoVR } from "./juliaConhecimento";
 
-export type TipoAcao = "vr" | "vt" | "desconto" | "folga" | "seguroIncluir" | "seguroTirar" | "editar" | "status" | "cancelarFerias" | "atestado" | "abono" | "exame" | "planoIncluir" | "planoExcluir" | "planoTrocar" | "odontoIncluir" | "odontoExcluir" | "odontoTrocar" | "seguroValor" | "movBonus" | "movBonusPago" | "movNotebook" | "movCreche" | "movSeguro" | "movVT" | "folgaEditar" | "folgaExcluir" | "depIncluir" | "depExcluir" | "setorCriar" | "setorRenomear" | "feriadoCriar" | "feriadoExcluir" | "usuarioAlterar" | "desfazer" | "folgaListaIncluir" | "folgaListaTirou" | "folgaListaRemover";
+export type TipoAcao = "vr" | "vt" | "desconto" | "folga" | "seguroIncluir" | "seguroTirar" | "editar" | "status" | "cancelarFerias" | "atestado" | "abono" | "exame" | "planoIncluir" | "planoExcluir" | "planoTrocar" | "odontoIncluir" | "odontoExcluir" | "odontoTrocar" | "seguroValor" | "movBonus" | "movBonusPago" | "movNotebook" | "movCreche" | "movSeguro" | "movVT" | "folgaEditar" | "folgaExcluir" | "depIncluir" | "depExcluir" | "setorCriar" | "setorRenomear" | "feriadoCriar" | "feriadoExcluir" | "usuarioAlterar" | "desfazer" | "folgaListaIncluir" | "folgaListaTirou" | "folgaListaRemover" | "jornada";
 export type AcaoJulia = {
   tipo: TipoAcao; titulo: string; colunas: string[];
   itens: { id: number; nome: string; cols: string[]; dados: Record<string, string | number | null> }[];
@@ -255,7 +255,7 @@ export const PLANO_DISPENSADO = ["raine andrade dos santos", "alexandre silva so
 
 export const juliaAcaoRouter = router({
   executar: protectedProcedure
-    .input(z.object({ tipo: z.enum(["vr", "vt", "desconto", "folga", "seguroIncluir", "seguroTirar", "editar", "status", "cancelarFerias", "atestado", "abono", "exame", "planoIncluir", "planoExcluir", "planoTrocar", "odontoIncluir", "odontoExcluir", "odontoTrocar", "seguroValor", "movBonus", "movBonusPago", "movNotebook", "movCreche", "movSeguro", "movVT", "folgaEditar", "folgaExcluir", "depIncluir", "depExcluir", "setorCriar", "setorRenomear", "feriadoCriar", "feriadoExcluir", "usuarioAlterar", "desfazer", "folgaListaIncluir", "folgaListaTirou", "folgaListaRemover"]), itens: z.array(itemSchema).min(1).max(400) }))
+    .input(z.object({ tipo: z.enum(["vr", "vt", "desconto", "folga", "seguroIncluir", "seguroTirar", "editar", "status", "cancelarFerias", "atestado", "abono", "exame", "planoIncluir", "planoExcluir", "planoTrocar", "odontoIncluir", "odontoExcluir", "odontoTrocar", "seguroValor", "movBonus", "movBonusPago", "movNotebook", "movCreche", "movSeguro", "movVT", "folgaEditar", "folgaExcluir", "depIncluir", "depExcluir", "setorCriar", "setorRenomear", "feriadoCriar", "feriadoExcluir", "usuarioAlterar", "desfazer", "folgaListaIncluir", "folgaListaTirou", "folgaListaRemover", "jornada"]), itens: z.array(itemSchema).min(1).max(400) }))
     .mutation(async ({ input, ctx }) => {
       const role = (ctx as any).systemUser?.role ?? ((ctx as any).user?.role === "admin" ? "admin" : "usuario");
       if (role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Só administradores." });
@@ -264,6 +264,12 @@ export const juliaAcaoRouter = router({
       let ok = 0; const erros: string[] = [];
       if (input.tipo === "desfazer") {
         throw new TRPCError({ code: "PRECONDITION_FAILED", message: "O desfazer ainda está em validação." });
+      }
+      if (input.tipo === "jornada") {
+        const { executarJornada } = await import("./juliaPontoMais");
+        const r = await executarJornada(input.itens, ctx);
+        if (r.ok) (await import("./julia")).esquecerMemoriaJulia();
+        return r;
       }
       if (input.tipo === "folgaListaIncluir" || input.tipo === "folgaListaTirou" || input.tipo === "folgaListaRemover") {
         const { executarNovidades } = await import("./juliaNovidades");
