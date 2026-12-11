@@ -460,12 +460,25 @@ export const juliaProcedure = protectedProcedure
       const ia = await responderComGemini(input.pergunta);
       if (ia && ia.titulo !== "IA indisponível") return ia;
     }
-    if (role === "admin") return anotarSeNaoEntendeu(input.pergunta, await responderJulia(input.pergunta, ctx), ctx);
-    // Usuários: só consultas, relatórios e explicações (sem alterações, sem CPF)
     const { bloqueadoParaUsuario, paraUsuario } = await import("./juliaUsuario");
-    const bloqueio = bloqueadoParaUsuario(input.pergunta);
-    if (bloqueio) return bloqueio;
-    return anotarSeNaoEntendeu(input.pergunta, paraUsuario(await responderJulia(input.pergunta, ctx), input.pergunta), ctx);
+    // Admin: tudo; usuários: só consultas, relatórios e explicações (sem alterações, sem CPF)
+    const responder = async (frase: string): Promise<RespostaJulia> => {
+      if (role === "admin") return responderJulia(frase, ctx);
+      const bloqueio = bloqueadoParaUsuario(frase);
+      if (bloqueio) return bloqueio as RespostaJulia;
+      return paraUsuario(await responderJulia(frase, ctx), frase) as RespostaJulia;
+    };
+    const r = await responder(input.pergunta);
+    // Não reconheceu (ou faltou um dado): o Gemini reescreve no jeito que a Júlia entende e ela tenta de novo
+    const { vale_traduzir, traduzirPedido } = await import("./juliaTradutor");
+    if (vale_traduzir(r)) {
+      const nova = await traduzirPedido(input.pergunta, await carregarColaboradores()).catch(() => null);
+      if (nova) {
+        const r2 = await responder(nova);
+        if (!vale_traduzir(r2)) return { ...r2, texto: `Entendi assim: "${nova}".${r2.texto ? ` ${r2.texto}` : ""}` };
+      }
+    }
+    return anotarSeNaoEntendeu(input.pergunta, r, ctx);
   });
 
 /** Pergunta de "como faço" (explicação), não um comando nem uma consulta de dados. */
