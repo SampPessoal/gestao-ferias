@@ -22,7 +22,7 @@ export function somarPor<T>(lista: T[], empresa: (x: T) => string | null | undef
   return m;
 }
 
-async function fixos() {
+export async function fixos() {
   const db = (await getDb())!;
   const [saude, odonto, seguro, nb, cr, folha] = await Promise.all([
     db.select({ empresa: planoSaude.empresa, v: planoSaude.mensalidade }).from(planoSaude).where(eq(planoSaude.ativo, true)),
@@ -44,7 +44,7 @@ async function fixos() {
   };
 }
 
-async function vrvt(ano: number, mes: number) {
+export async function vrvt(ano: number, mes: number) {
   const p = await getPlanilhaVRVT(ano, mes);
   return {
     vr: somarPor(p.setores, (s) => s.empresaNome, (s) => s.totalVrQ1 + s.totalVrQ2),
@@ -53,7 +53,7 @@ async function vrvt(ano: number, mes: number) {
   };
 }
 
-async function bonusPagos(ano: number, mes: number) {
+export async function bonusPagos(ano: number, mes: number) {
   const db = (await getDb())!;
   const ini = `${ano}-${String(mes).padStart(2, "0")}-01`;
   const fim = new Date(Date.UTC(ano, mes, 0)).toISOString().slice(0, 10);
