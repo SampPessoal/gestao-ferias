@@ -15,6 +15,8 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { FolgasATirar, useFolgasPendentes } from "@/components/FolgasATirar";
 import { toast } from "sonner";
 import * as XLSX from "xlsx";
 import { CalendarCheck, Download, Pencil, Plus, Search, Trash2 } from "lucide-react";
@@ -55,6 +57,9 @@ export default function RelacaoFolgas() {
   const [form, setForm] = useState<Form | null>(null);
   const [buscaColab, setBuscaColab] = useState("");
   const [excluir, setExcluir] = useState<Folga | null>(null);
+  const [aba, setAba] = useState("registradas");
+  const [novaLista, setNovaLista] = useState(false);
+  const pendentes = useFolgasPendentes();
 
   const buscando = busca.trim().length > 0;
   // Buscando um nome: ano inteiro (todas as folgas da pessoa); senão, só o mês escolhido
@@ -134,13 +139,27 @@ export default function RelacaoFolgas() {
               <p className="text-sm mt-1" style={{ color: "oklch(0.65 0.008 240)" }}>Folgas registradas por mês — controle do setor (não altera VR/VT)</p>
             </div>
           </div>
-          <Button onClick={() => { setForm(formVazio()); setBuscaColab(""); }} disabled={tabelaAusente} className="gap-2 shrink-0 font-semibold"
-            style={{ background: "oklch(0.48 0.20 252)", color: "oklch(0.13 0.07 254)", border: "none" }}>
-            <Plus className="w-4 h-4" />Registrar Folga
-          </Button>
+          {aba === "atirar" ? (
+            <Button onClick={() => setNovaLista(true)} className="gap-2 shrink-0 font-semibold"
+              style={{ background: "oklch(0.48 0.20 252)", color: "oklch(0.13 0.07 254)", border: "none" }}>
+              <Plus className="w-4 h-4" />Nova lista de folgas
+            </Button>
+          ) : (
+            <Button onClick={() => { setForm(formVazio()); setBuscaColab(""); }} disabled={tabelaAusente} className="gap-2 shrink-0 font-semibold"
+              style={{ background: "oklch(0.48 0.20 252)", color: "oklch(0.13 0.07 254)", border: "none" }}>
+              <Plus className="w-4 h-4" />Registrar Folga
+            </Button>
+          )}
         </div>
       </div>
 
+      <Tabs value={aba} onValueChange={setAba} className="space-y-4">
+        <TabsList>
+          <TabsTrigger value="registradas">Folgas registradas</TabsTrigger>
+          <TabsTrigger value="atirar" className="gap-1.5">Folgas a tirar{pendentes > 0 && <span className="rounded-full bg-red-600 text-white text-[10px] font-bold px-1.5 min-w-[18px] leading-[18px]">{pendentes}</span>}</TabsTrigger>
+        </TabsList>
+        <TabsContent value="atirar"><FolgasATirar novaLista={novaLista} setNovaLista={setNovaLista} /></TabsContent>
+        <TabsContent value="registradas" className="space-y-6">
       {tabelaAusente ? (
         <Card><CardContent className="py-10 text-center space-y-2">
           <p className="font-semibold">A aba Relação de Folgas ainda está sendo preparada.</p>
@@ -250,6 +269,8 @@ export default function RelacaoFolgas() {
           )}
         </Card>
       </>)}
+        </TabsContent>
+      </Tabs>
 
       <Dialog open={form !== null} onOpenChange={(o) => { if (!o) setForm(null); }}>
         <DialogContent className="max-w-lg">
