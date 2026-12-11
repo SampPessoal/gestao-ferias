@@ -324,6 +324,10 @@ async function listaFeriasDoMes(mes: number, cs: Colab[]): Promise<RespostaJulia
 export async function responderJulia(perguntaOriginal: string, ctxJulia?: unknown): Promise<RespostaJulia> {
   // Vocabulário aberto: abreviações, sinônimos, pedidos livres e erros de digitação
   // Ponto (Zorya) antes do vocabulário, para "ponto" não virar nome de pessoa
+  // Novidades (Folgas a tirar, Folha de ponto) antes do ponto e das folgas comuns
+  const { tentarNovidades } = await import("./juliaNovidades");
+  const novo = await tentarNovidades(perguntaOriginal, await carregarColaboradores());
+  if (novo) return novo;
   const { tentarPonto } = await import("./juliaPonto");
   const ponto = await tentarPonto(perguntaOriginal, await carregarColaboradores());
   if (ponto) return ponto;
@@ -440,6 +444,16 @@ export const juliaProcedure = protectedProcedure
       const { responderComGemini } = await import("./configIA");
       return (await responderComGemini(direto[2])) ?? { texto: "A IA (Gemini) ainda não está ligada. Um administrador pode configurar em Configurações." };
     }
+    // Só chamou a Júlia ("Júlia", "oi Júlia", "Júlia?")
+    if (/^\s*(oi|ola|ei|e ai|bom dia|boa tarde|boa noite)?[\s,!]*j[uú]lia[\s,!?.]*$/i.test(input.pergunta)) {
+      return { texto: "Oi! Tô aqui. Pode pedir: consultas de colaboradores, folgas a tirar, folha de ponto, relatórios, cards de aniversário… Diga \"ajuda\" para ver tudo o que eu sei fazer.", sugestoes: ["Ajuda", "Folgas a tirar", "Ponto de hoje", "Aniversariantes de dezembro"] };
+    }
+    // "Como faço…?", "onde fica…?", "passo a passo…": a IA explica com o mapa do sistema e os comandos da Júlia
+    if (ehComoFazer(input.pergunta)) {
+      const { responderComGemini } = await import("./configIA");
+      const ia = await responderComGemini(input.pergunta);
+      if (ia && ia.titulo !== "IA indisponível") return ia;
+    }
     if (role === "admin") return anotarSeNaoEntendeu(input.pergunta, await responderJulia(input.pergunta, ctx), ctx);
     // Usuários: só consultas, relatórios e explicações (sem alterações, sem CPF)
     const { bloqueadoParaUsuario, paraUsuario } = await import("./juliaUsuario");
@@ -447,6 +461,12 @@ export const juliaProcedure = protectedProcedure
     if (bloqueio) return bloqueio;
     return anotarSeNaoEntendeu(input.pergunta, paraUsuario(await responderJulia(input.pergunta, ctx), input.pergunta), ctx);
   });
+
+/** Pergunta de "como faço" (explicação), não um comando nem uma consulta de dados. */
+export function ehComoFazer(p: string): boolean {
+  const t = normalizar(p);
+  return /^(como (eu |que |a gente |se |posso |devo |faco|faz|fazer|registr|lanc|cri|usa|uso|funciona)|onde (fica|eu|vejo|encontro|acho)|qual (e )?o passo|passo a passo|me (ensina|explica)|o que (significa|quer dizer)|para que serve|pra que serve)/.test(t);
+}
 
 /** Quando a Júlia não entende: guarda a pergunta (para o RH ensinar depois) e, se a IA estiver ligada,
  *  pede a resposta ao Gemini (só com informações do sistema e números gerais, sem dados pessoais). */

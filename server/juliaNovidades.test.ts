@@ -1,0 +1,45 @@
+import { describe, expect, it, vi } from "vitest";
+vi.mock("./folgasListas", () => ({ lerTodas: async () => LISTAS }));
+import { acharVarias, nomeDaNovaLista, tentarNovidades } from "./juliaNovidades";
+import type { Colab } from "./julia";
+
+const c = (id: number, nome: string, status = "ativo") => ({ id, nome, status, empresa: "SOLAR", setor: "Implantação" } as unknown as Colab);
+const CS = [c(1, "GLEDSON SANTIAGO"), c(2, "RAMON PARAGUASSU RANGEL CARDOSO"), c(3, "DAVI SANTOS"), c(4, "DANIELA VILAS BOAS"), c(5, "MARCOS MOTA")];
+let LISTAS: any[] = [];
+
+describe("Júlia — folgas a tirar", () => {
+  it("nome da nova lista", () => {
+    expect(nomeDaNovaLista("registrar nas folgas a tirar do novembro azul: gledson, ramon")).toBe("novembro azul");
+    expect(nomeDaNovaLista("cria a lista outubro rosa com a daniela e o marcos")).toBe("outubro rosa");
+    expect(nomeDaNovaLista('cria a lista "Dia do RH" com o davi')).toBe("Dia do RH");
+  });
+  it("acha várias pessoas separadas por vírgula e 'e'", () => {
+    const r = acharVarias("gledson, ramon paraguassu e davi santos, fulano inexistente", CS);
+    expect(r.achados.map((x) => x.id)).toEqual([1, 2, 3]);
+    expect(r.naoAchei).toEqual(["fulano inexistente"]);
+  });
+  it("cria a lista com prévia", async () => {
+    LISTAS = [];
+    const r = await tentarNovidades("Júlia, registra nas folgas a tirar do Novembro Azul: Gledson, Ramon e Davi", CS);
+    expect(r?.acao?.tipo).toBe("folgaListaIncluir");
+    expect(r?.acao?.itens.map((i) => i.id)).toEqual([1, 2, 3]);
+    expect(r?.acao?.itens[0].dados.nomeLista).toBe("Novembro Azul");
+  });
+  it("já tirou / tirar da lista / consulta numa lista existente", async () => {
+    LISTAS = [{ id: "x1", nome: "Novembro Azul", prazo: null, obs: null, criadoEm: "2026-11-03", criadoPor: null,
+      pessoas: [{ colaboradorId: 1, status: "pendente" }, { colaboradorId: 2, status: "pendente" }, { colaboradorId: 3, status: "tirou" }] }];
+    const t = await tentarNovidades("o Gledson já tirou a folga do novembro azul dia 28/11", CS);
+    expect(t?.acao?.tipo).toBe("folgaListaTirou");
+    expect(t?.acao?.itens[0].dados).toMatchObject({ lista: "x1", data: `${new Date().getFullYear()}-11-28` });
+    const rm = await tentarNovidades("tirar o Ramon da lista Novembro Azul", CS);
+    expect(rm?.acao?.tipo).toBe("folgaListaRemover");
+    const q = await tentarNovidades("quem falta tirar folga do novembro azul?", CS);
+    expect(q?.tabela?.linhas.length).toBe(2);
+    const inc = await tentarNovidades("incluir a Daniela e o Gledson na lista novembro azul", CS);
+    expect(inc?.acao?.itens.map((i) => i.id)).toEqual([4]);
+  });
+  it("folga comum com data não vira lista", async () => {
+    expect(await tentarNovidades("registrar folga compensatória do Igor dia 05/12", CS)).toBeNull();
+    expect(await tentarNovidades("registrar folga novembro azul do Gledson dia 31/12", CS)).toBeNull();
+  });
+});
