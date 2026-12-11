@@ -117,7 +117,7 @@ export async function perguntarGemini(pergunta: string, contexto: string, cfg?: 
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: contexto }] },
       contents: [{ role: "user", parts: [{ text: pergunta.slice(0, 1000) }] }],
-      generationConfig: { temperature: 0.3, maxOutputTokens: 800 },
+      generationConfig: { temperature: 0.3, maxOutputTokens: 2048 },
     }),
   }) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
   const texto = r.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("").trim();
@@ -141,6 +141,10 @@ export async function contextoDoSistema(): Promise<string> {
     "",
     "REGRAS DO RH:",
     ...REGRAS_TEXTO.flatMap((r) => [`${r.titulo}:`, ...r.linhas.map(([a, b]) => `  - ${a}: ${b}`)]),
+    "",
+    "COMO PEDIR À JÚLIA (comandos que ela entende; quem pergunta \"como faço\" deve receber o passo a passo na tela e o comando pronto para pedir à Júlia):",
+    ...(await import("./juliaConhecimento")).textoAjuda().linhas!.map((l) => `- ${l.rotulo}: ${l.valor}`),
+    "Toda alteração pedida à Júlia mostra uma prévia e só é gravada quando a pessoa clica em Confirmar.",
   ];
   try {
     const db = (await getDb())!;

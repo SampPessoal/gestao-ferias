@@ -28,20 +28,20 @@ async function db() {
 }
 const quem = (ctx: unknown) => (ctx as { user?: { name?: string } }).user?.name ?? null;
 
-async function lerTodas(): Promise<ListaFolga[]> {
+export async function lerTodas(): Promise<ListaFolga[]> {
   const d = await db();
   const linhas = (await d.execute(sql`SELECT "valor" FROM "configuracao" WHERE "chave" LIKE ${PREFIXO + "%"}`)) as unknown as { valor: string }[];
   const out: ListaFolga[] = [];
   for (const l of linhas) { try { out.push(JSON.parse(l.valor) as ListaFolga); } catch { /* linha estragada: ignora */ } }
   return out;
 }
-async function ler(id: string): Promise<ListaFolga> {
+export async function ler(id: string): Promise<ListaFolga> {
   const d = await db();
   const [l] = (await d.execute(sql`SELECT "valor" FROM "configuracao" WHERE "chave" = ${PREFIXO + id}`)) as unknown as { valor: string }[];
   if (!l) throw new TRPCError({ code: "NOT_FOUND", message: "Lista não encontrada" });
   return JSON.parse(l.valor) as ListaFolga;
 }
-async function gravar(l: ListaFolga, por: string | null) {
+export async function gravar(l: ListaFolga, por: string | null) {
   const d = await db();
   await d.execute(sql`INSERT INTO "configuracao" ("chave", "valor", "atualizadoEm", "atualizadoPor") VALUES (${PREFIXO + l.id}, ${JSON.stringify(l)}, now(), ${por})
     ON CONFLICT ("chave") DO UPDATE SET "valor" = EXCLUDED."valor", "atualizadoEm" = now(), "atualizadoPor" = EXCLUDED."atualizadoPor"`);
@@ -63,6 +63,43 @@ export function resumir(l: ListaFolga, ativos: Set<number>) {
   const pendentes = l.pessoas.filter((p) => p.status === "pendente" && ativos.has(p.colaboradorId));
   const tiraram = l.pessoas.filter((p) => p.status === "tirou");
   return { pendentes: pendentes.length, tiraram: tiraram.length, total: pendentes.length + tiraram.length, concluida: pendentes.length === 0 };
+}
+
+/** Marca que a pessoa já tirou a folga da lista; com registrar, lança também em Folgas registradas. */
+export async function marcarTirou(listaId: string, colaboradorId: number, data: string, registrar: boolean, por: string | null): Promise<number | null> {
+  const l = await ler(listaId);
+  const i = l.pessoas.findIndex((p) => p.colaboradorId === colaboradorId);
+  if (i < 0) throw new TRPCError({ code: "NOT_FOUND", message: "Essa pessoa não está na lista" });
+  let folgaId: number | null = null;
+  if (registrar) {
+    const d = await db();
+    const [nova] = await d.insert(folgas).values({
+      colaboradorId, tipo: "outros", titulo: l.nome.slice(0, 100), dataInicio: data, dataFim: data, dias: 1,
+      motivo: `Lista de folgas a tirar: ${l.nome}`, registradoPor: por,
+    }).returning({ id: folgas.id });
+    folgaId = nova?.id ?? null;
+  }
+  l.pessoas[i] = { ...l.pessoas[i], status: "tirou", data, marcadoEm: new Date().toISOString(), marcadoPor: por, folgaId };
+  await gravar(l, por);
+  return folgaId;
+}
+
+/** Acha a lista pelo nome (sem acento/maiúscula) ou cria uma nova; junta as pessoas. */
+export async function incluirNaLista(nome: string, colaboradorIds: number[], por: string | null): Promise<ListaFolga> {
+  const chave = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+  const agora = new Date().toISOString();
+  const existente = (await lerTodas()).find((l) => chave(l.nome) === chave(nome));
+  const base: ListaFolga = existente ?? { id: Date.now().toString(36), nome: nome.trim(), prazo: null, obs: null, criadoEm: agora, criadoPor: por, pessoas: [] };
+  const l = juntarPessoas(base, colaboradorIds, por, agora);
+  await gravar(l, por);
+  return l;
+}
+
+/** Tira da lista quem entrou por engano (não conta como folga tirada). */
+export async function removerDaLista(listaId: string, colaboradorId: number, por: string | null) {
+  const l = await ler(listaId);
+  l.pessoas = l.pessoas.map((p) => (p.colaboradorId === colaboradorId && p.status === "pendente" ? { ...p, status: "removido" as const } : p));
+  await gravar(l, por);
 }
 
 const ids = z.array(z.number().int().positive()).min(1, "Escolha pelo menos um colaborador").max(500);
@@ -111,20 +148,7 @@ export const folgasListasRouter = router({
 
   /** "Sim, já tirou": sai da lista; com registrar, a folga entra também na aba Folgas registradas. */
   tirou: protectedProcedure.input(z.object({ id: z.string().min(1), colaboradorId: z.number().int(), data: DATA, registrar: z.boolean() })).mutation(async ({ input, ctx }) => {
-    const l = await ler(input.id); const por = quem(ctx);
-    const i = l.pessoas.findIndex((p) => p.colaboradorId === input.colaboradorId);
-    if (i < 0) throw new TRPCError({ code: "NOT_FOUND", message: "Essa pessoa não está na lista" });
-    let folgaId: number | null = null;
-    if (input.registrar) {
-      const d = await db();
-      const [nova] = await d.insert(folgas).values({
-        colaboradorId: input.colaboradorId, tipo: "outros", titulo: l.nome.slice(0, 100), dataInicio: input.data, dataFim: input.data, dias: 1,
-        motivo: `Lista de folgas a tirar: ${l.nome}`, registradoPor: por,
-      }).returning({ id: folgas.id });
-      folgaId = nova?.id ?? null;
-    }
-    l.pessoas[i] = { ...l.pessoas[i], status: "tirou", data: input.data, marcadoEm: new Date().toISOString(), marcadoPor: por, folgaId };
-    await gravar(l, por);
+    const folgaId = await marcarTirou(input.id, input.colaboradorId, input.data, input.registrar, quem(ctx));
     return { success: true, folgaId };
   }),
 
