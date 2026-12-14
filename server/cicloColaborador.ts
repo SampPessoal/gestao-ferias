@@ -12,6 +12,7 @@ import {
   getAuxilioCrecheAtivos, getAuxilioNotebookAtivos, getDb, toggleStatusColaborador, updateBeneficio, updateSeguroVida,
 } from "./db";
 import { hojeBahia } from "./juliaDia";
+import { MOTIVOS_DESLIGAMENTO, type MotivoDesligamento } from "../shared/desligamento";
 
 type Ctx = { systemUser?: { id?: number; nome?: string; role?: string } | null; user?: { id?: number; name?: string; role?: string } | null };
 function soAdmin(ctx: unknown) {
@@ -156,13 +157,20 @@ export const cicloColaboradorRouter = router({
   /** Inativa e tira de tudo (planos, seguro, auxílios saem das listas sozinhos). Nada vai para a Movimentação do Mês;
    *  fica só um lembrete do que a pessoa tinha (no Histórico e na ficha dela). */
   desligar: protectedProcedure
-    .input(z.object({ id: z.number().int().positive(), dataDemissao: DATA }))
+    .input(z.object({
+      id: z.number().int().positive(), dataDemissao: DATA,
+      motivo: z.enum(MOTIVOS_DESLIGAMENTO.map((m) => m.valor) as [MotivoDesligamento, ...MotivoDesligamento[]]).nullable().optional(),
+      obs: z.string().max(1000).nullable().optional(),
+    }))
     .mutation(async ({ input, ctx }) => {
       soAdmin(ctx);
       const antes = await beneficiosDoColaborador(input.id);
       if (antes.status !== "ativo") throw new TRPCError({ code: "BAD_REQUEST", message: "Esse colaborador já está inativo." });
       const tinha = resumoDoQueTinha(antes);
       await desligarDeTudo(ctx, input.id, antes.nome, tinha, input.dataDemissao);
+      // Abre o checklist de desligamento (motivo + tarefas: equipamentos, acessos, exame, entrevista, rescisão)
+      const { abrirChecklist } = await import("./desligamento");
+      await abrirChecklist(input.id, input.dataDemissao, input.motivo ?? null, input.obs?.trim() || null, autor(ctx).createdByNome ?? null).catch((e) => console.error("[desligamento] checklist:", e));
       return { tinha };
     }),
 

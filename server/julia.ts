@@ -327,6 +327,9 @@ export async function responderJulia(perguntaOriginal: string, ctxJulia?: unknow
   // Vocabulário aberto: abreviações, sinônimos, pedidos livres e erros de digitação
   // Ponto (Zorya) antes do vocabulário, para "ponto" não virar nome de pessoa
   // Novidades (Folgas a tirar, Folha de ponto) antes do ponto e das folgas comuns
+  const { tentarGestao } = await import("./juliaGestao");
+  const gestao = await tentarGestao(perguntaOriginal, await carregarColaboradores());
+  if (gestao) return gestao;
   const { tentarNovidades } = await import("./juliaNovidades");
   const novo = await tentarNovidades(perguntaOriginal, await carregarColaboradores());
   if (novo) return novo;

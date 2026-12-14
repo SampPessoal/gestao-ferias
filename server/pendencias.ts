@@ -197,6 +197,17 @@ export async function carregarPendencias(): Promise<{ hoje: string; secoes: Seca
   // Ponto do Zorya (só aparece quando a sincronização automática já guardou marcações)
   const ponto = await comLimite("ponto (Zorya)", import("./zoryaSync").then((m) => m.carregarSecaoPonto(hoje)), null, falhas, 10_000);
   if (ponto) secoes.push(ponto);
+  // Checklist de desligamento aberto (inativados nos últimos 60 dias)
+  const deslig = await comLimite("desligamentos", import("./desligamento").then((m) => m.checklistsAbertos()), null, falhas, 10_000);
+  if (deslig) {
+    const { rotuloMotivo } = await import("../shared/desligamento");
+    secoes.push({
+      chave: "desligamento", titulo: "Checklist de desligamento",
+      descricao: "Inativados nos últimos 60 dias com tarefa aberta ou sem motivo",
+      link: "/colaboradores",
+      itens: deslig.map((x) => ({ id: x.id, nome: nomeBonito(x.nome), detalhe: [x.data ? `saiu ${br(x.data)}` : "", x.motivo ? rotuloMotivo(x.motivo) : "sem motivo", x.abertas.length ? `falta: ${x.abertas.join(", ")}` : ""].filter(Boolean).join(" · "), quando: x.data ?? "" })),
+    });
+  }
   // Vigia da jornada (risco trabalhista): hora extra > 2h, descanso < 11h, sem almoço, banco de horas alto
   const vigia = await comLimite("vigia da jornada", import("./vigiaJornada").then(async (m) => ({ m, r: await m.vigiarJornadas() })), null, falhas, 25_000);
   if (vigia) {

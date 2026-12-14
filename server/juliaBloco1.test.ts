@@ -23,7 +23,7 @@ describe("Júlia — Bloco 1", () => {
   });
   it("desligar e reativar", () => {
     const d = cmdStatus(normalizar("desligar o Igor Santos em 30/11/2026"), cs)!;
-    expect(d.acao!.itens[0].dados).toEqual({ status: "inativo", data: "2026-11-30" });
+    expect(d.acao!.itens[0].dados).toEqual({ status: "inativo", data: "2026-11-30", motivo: null });
     const r = cmdStatus(normalizar("reativar o Edson Alexandrino"), cs)!;
     expect(r.acao!.itens[0].dados.status).toBe("ativo");
     expect(cmdStatus(normalizar("relatório dos desligados"), cs)).toBeNull();

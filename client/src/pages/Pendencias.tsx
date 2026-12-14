@@ -1,7 +1,7 @@
 // Pendências do mês: o que precisa de atenção do RH, numa tela só.
 import { useState } from "react";
 import { Link } from "wouter";
-import { AlertTriangle, ArrowRight, Mail, Send, Cake, CheckCircle2, ChevronDown, ClipboardCheck, ClipboardList, Gift, Palmtree, Stethoscope, UserX, UserCog, RefreshCw, Fingerprint, Hourglass, ShieldAlert } from "lucide-react";
+import { AlertTriangle, ArrowRight, Mail, Send, Cake, CheckCircle2, ChevronDown, ClipboardCheck, ClipboardList, Gift, Palmtree, Stethoscope, UserX, UserCog, RefreshCw, Fingerprint, Hourglass, ShieldAlert, LogOut } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -57,9 +57,10 @@ const ICONES: Record<string, { icon: typeof Cake; cor: string }> = {
   ponto: { icon: Fingerprint, cor: "#0284c7" },
   experiencia: { icon: Hourglass, cor: "#ea580c" },
   jornada: { icon: ShieldAlert, cor: "#b91c1c" },
+  desligamento: { icon: LogOut, cor: "#9a3412" },
 };
 // Ordem de importância na tela
-const ORDEM = ["desligados", "experiencia", "exames", "ferias", "ponto", "jornada", "bonus", "fotos", "cadastro", "atestados"];
+const ORDEM = ["desligados", "desligamento", "experiencia", "exames", "ferias", "ponto", "jornada", "bonus", "fotos", "cadastro", "atestados"];
 
 export default function Pendencias() {
   const { data, isLoading, refetch, isFetching } = trpc.pendencias.listar.useQuery(undefined, { staleTime: 60_000 });

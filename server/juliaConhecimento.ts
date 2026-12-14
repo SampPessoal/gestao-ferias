@@ -160,6 +160,7 @@ export const MANUAL_JULIA: [string, string][] = [
   ["Folha de ponto (Zorya)", "\"folha de ponto do Ramon de novembro\", \"banco de horas do Ramon\", \"horas extras do Gledson mês passado\" — mesmos números do Zorya"],
   ["Folha do Zorya", "\"atualizar a folha do Zorya\" (abonos, observações, faltas dos últimos 40 dias), \"folha do Zorya\" (quando foi a última atualização)"],
   ["Pendências", "\"pendências\", \"o que está pendente?\""],
+  ["Desligamento", "\"desligar Fulano por pedido de demissão\" (motivos: pedido, sem justa causa, justa causa, fim da experiência, acordo, fim do estágio), \"checklist de desligamento\", \"checklist de desligamento do Fulano\", \"motivos de desligamento\""],
   ["Vigia da jornada", "\"vigia da jornada\", \"riscos trabalhistas\", \"quem ficou sem almoço?\", \"vigia da jornada do Fulano\" (últimos 30 dias: hora extra acima de 2h, descanso menor que 11h, sem 1h de almoço, banco de horas acima de 40h)"],
   ["Contrato de experiência", "\"quem está em experiência?\", \"contratos de experiência vencendo\" (avisa 15 dias antes dos 45 e dos 90 dias)"],
   ["Planilha VR/VT", "\"planilha de dezembro\", \"planilha VR/VT da Sudoeste em dezembro\", \"quanto o Igor recebe de VR em dezembro\", \"planilha do Igor Santos\" — mesmos números da tela"],

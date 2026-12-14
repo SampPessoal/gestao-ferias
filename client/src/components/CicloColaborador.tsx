@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { InputMoeda } from "@/components/InputMoeda";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { MOTIVOS_DESLIGAMENTO, type MotivoDesligamento } from "@shared/desligamento";
 import { Skeleton } from "@/components/ui/skeleton";
 
 const hojeISO = () => {
@@ -33,13 +34,15 @@ export function DialogDesligar({ id, aberto, onClose, onFeito }: { id: number; a
   const utils = trpc.useUtils();
   const { data: b, isLoading } = trpc.ciclo.beneficios.useQuery({ id }, { enabled: aberto });
   const [data, setData] = useState(hojeISO());
-  useEffect(() => { if (aberto) setData(hojeISO()); }, [aberto]);
+  const [motivo, setMotivo] = useState<MotivoDesligamento | "">("");
+  const [obs, setObs] = useState("");
+  useEffect(() => { if (aberto) { setData(hojeISO()); setMotivo(""); setObs(""); } }, [aberto]);
   const m = trpc.ciclo.desligar.useMutation({
     onSuccess: () => {
       toast.success("Colaborador inativado e retirado de todos os benefícios.");
       utils.colaboradores.byId.invalidate({ id }); utils.colaboradores.list.invalidate();
       utils.dashboard.stats.invalidate(); utils.dashboard.statusPorEmpresa.invalidate(); utils.dashboard.statusPorSetor.invalidate();
-      utils.pendencias.listar.invalidate(); utils.ciclo.oQueTinha.invalidate({ id });
+      utils.pendencias.listar.invalidate(); utils.ciclo.oQueTinha.invalidate({ id }); utils.desligamento.ver.invalidate({ id });
       onFeito?.(); onClose();
     },
     onError: (e) => toast.error(e.message || "Não foi possível inativar."),
@@ -64,12 +67,20 @@ export function DialogDesligar({ id, aberto, onClose, onFeito }: { id: number; a
               <span className="text-sm flex-1">Data de demissão</span>
               <Input type="date" className="w-44 h-9" value={data} onChange={(e) => setData(e.target.value)} />
             </div>
+            <div className="flex items-center gap-3">
+              <span className="text-sm flex-1">Motivo</span>
+              <select className="w-56 h-9 rounded-md border bg-background px-2 text-sm" value={motivo} onChange={(e) => setMotivo(e.target.value as MotivoDesligamento | "")}>
+                <option value="">Escolha…</option>
+                {MOTIVOS_DESLIGAMENTO.map((m) => <option key={m.valor} value={m.valor}>{m.rotulo}</option>)}
+              </select>
+            </div>
+            <Input className="h-9" placeholder="Observação do desligamento (opcional)" maxLength={1000} value={obs} onChange={(e) => setObs(e.target.value)} />
             <div className="rounded-lg border px-3 py-2.5">
               <p className="text-sm font-semibold mb-1.5">{itens.length ? "Vai sair de tudo:" : "Não tem nenhum benefício ativo."}</p>
               {itens.length > 0 && <ul className="space-y-1">{itens.map((t) => <li key={t} className="flex items-start gap-2 text-sm"><CheckCircle2 className="w-4 h-4 text-orange-500 mt-0.5 shrink-0" /> {t}</li>)}</ul>}
             </div>
             <p className="text-xs text-muted-foreground">
-              Nada é lançado na Movimentação do Mês. Na ficha dele fica só um lembrete do que ele tinha. Se precisar, dá para desfazer no Histórico de alterações.
+              Nada é lançado na Movimentação do Mês. Na ficha dele fica um lembrete do que ele tinha e o checklist do desligamento (equipamentos, acessos, exame, entrevista de saída, rescisão). Se precisar, dá para desfazer no Histórico de alterações.
             </p>
             {b.bonus.length > 0 && (
               <p className="text-xs rounded-lg border border-amber-200 bg-amber-50 text-amber-800 px-3 py-2">
@@ -78,7 +89,7 @@ export function DialogDesligar({ id, aberto, onClose, onFeito }: { id: number; a
             )}
             <div className="flex gap-2 justify-end pt-1">
               <Button variant="outline" size="sm" onClick={onClose}>Cancelar</Button>
-              <Button size="sm" className="bg-orange-600 hover:bg-orange-500 text-white" disabled={m.isPending || !data} onClick={() => m.mutate({ id, dataDemissao: data })}>
+              <Button size="sm" className="bg-orange-600 hover:bg-orange-500 text-white" disabled={m.isPending || !data || !motivo} onClick={() => m.mutate({ id, dataDemissao: data, motivo: motivo || null, obs: obs.trim() || null })}>
                 {m.isPending ? "Inativando..." : "Inativar e tirar de tudo"}
               </Button>
             </div>
