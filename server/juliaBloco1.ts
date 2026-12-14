@@ -1,5 +1,6 @@
 // Júlia — Bloco 1: editar colaborador, inativar/reativar, férias por comando e cancelamento,
 // atestados, abonos, exames periódicos e totais do mês. Alterações sempre com prévia + Confirmar.
+import { rotuloMotivo, type MotivoDesligamento } from "../shared/desligamento";
 import { metadeEmpresa } from "../shared/seguroVida";
 import { and, eq, gte, lte } from "drizzle-orm";
 import { abonos, atestados, empresas, historicoFerias, planoOdontologico, setores } from "../drizzle/schema";
@@ -88,11 +89,22 @@ export async function cmdEditar(texto: string, t: string, cs: Colab[]): Promise<
 }
 
 // ── 2. Inativar / reativar ──
+const MOTIVO_PALAVRAS = /\b(por )?(pedido de demissao|pediu (as contas|demissao)|pedido|sem justa causa|justa causa|fim (do )?(contrato )?(de )?experiencia|acordo|fim (do )?estagio|termino (do |de )?(contrato de )?(experiencia|estagio))\b/g;
+export function motivoDoTexto(t: string): MotivoDesligamento | null {
+  if (/\bsem justa causa\b/.test(t)) return "sem_justa_causa";
+  if (/\bjusta causa\b/.test(t)) return "justa_causa";
+  if (/\b(pedido de demissao|pediu (as contas|demissao)|a pedido)\b/.test(t)) return "pedido";
+  if (/\b(fim|termino)\b.*\bexperiencia\b/.test(t)) return "fim_experiencia";
+  if (/\b(fim|termino)\b.*\bestagio\b/.test(t)) return "fim_estagio";
+  if (/\bacordo\b/.test(t)) return "acordo";
+  return null;
+}
 export function cmdStatus(t: string, cs: Colab[]): RespostaB1 | null {
-  const inat = /\b(inativ|deslig|demit|desativ)\w*\b/.test(t) && !/\brelatorio|quem|lista|diferenca\b/.test(t);
+  const inat = /\b(inativ|deslig|demit|desativ)\w*\b/.test(t) && !/\brelatorio|quem|lista|diferenca\b/.test(t) && !/\b(checklist|desligamentos|motivos|entrevista|tarefas)\b/.test(t);
   const reat = /\breativ\w*\b/.test(t);
   if (!inat && !reat) return null;
-  const p = pessoa(t, cs, [/\b(inativ|deslig|demit|desativ|reativ)\w*\b/g, /\b(o|a|colaborador|colaboradora|em|no dia|dia|data)\b/g], !reat ? true : false);
+  const motivo = inat ? motivoDoTexto(t) : null;
+  const p = pessoa(t, cs, [MOTIVO_PALAVRAS, /\b(inativ|deslig|demit|desativ|reativ)\w*\b/g, /\b(o|a|colaborador|colaboradora|em|no dia|dia|data|por|motivo)\b/g], !reat ? true : false);
   if (p.erro) return p.erro;
   const c = p.c!;
   if (reat && c.status === "ativo") return { texto: `${nomeBonito(c.nome)} já está ativo.` };
@@ -104,9 +116,9 @@ export function cmdStatus(t: string, cs: Colab[]): RespostaB1 | null {
     "confira o odontológico e a Movimentação do Mês",
   ].filter(Boolean) : ["volta para as listas, VR/VT e alterações", "planos e seguro precisam ser incluídos de novo, se for o caso"];
   return {
-    titulo: `${inat ? "Desligar" : "Reativar"} ${nomeBonito(c.nome)}`, texto: `${inat ? `Desligamento em ${br(data)}. ` : ""}Nada foi gravado ainda.`,
+    titulo: `${inat ? "Desligar" : "Reativar"} ${nomeBonito(c.nome)}`, texto: `${inat ? `Desligamento em ${br(data)} · motivo: ${motivo ? rotuloMotivo(motivo) : "não informado (diga, por exemplo, \"por pedido de demissão\")"}. ` : ""}Nada foi gravado ainda.`,
     linhas: avisos.map((a) => ({ rotulo: "•", valor: a })),
-    acao: { tipo: "status" as any, titulo: inat ? "Desligar" : "Reativar", colunas: ["Colaborador", "Empresa", "Situação nova"], itens: [item(c, [nomeBonito(c.nome), c.empresa ?? "", inat ? `Desligado em ${br(data)}` : "Ativo"], { status: inat ? "inativo" : "ativo", data: inat ? data : null })] },
+    acao: { tipo: "status" as any, titulo: inat ? "Desligar" : "Reativar", colunas: ["Colaborador", "Empresa", "Situação nova"], itens: [item(c, [nomeBonito(c.nome), c.empresa ?? "", inat ? `Desligado em ${br(data)}` : "Ativo"], { status: inat ? "inativo" : "ativo", data: inat ? data : null, motivo })] },
   };
 }
 
@@ -339,6 +351,8 @@ export async function executarBloco1(tipo: string, id: number, d: Record<string,
     if (d.status === "inativo") {
       const { inativarPlanoDoColaborador } = await import("./planoSaudeExclusao"); await inativarPlanoDoColaborador(id);
       const { updateSeguroVida } = await import("./db"); await updateSeguroVida(id, { temSeguroVida: false, valorSeguroVida: null });
+      const { abrirChecklist } = await import("./desligamento");
+      await abrirChecklist(id, d.data ? String(d.data) : null, (d.motivo as MotivoDesligamento | null) ?? null, null, ctx?.systemUser?.nome ?? null).catch(() => {});
     }
   } else if (tipo === "cancelarFerias") {
     await deleteHistoricoFerias(Number(d.historicoId), ctx.systemUser?.id ?? undefined, ctx.systemUser?.nome ?? undefined, String(d.motivo ?? "Cancelado pela Júlia"));
