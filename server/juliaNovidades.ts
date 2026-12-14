@@ -179,6 +179,9 @@ async function folgasATirar(t: string, cs: Colab[]): Promise<R | null> {
 // ── Folha de ponto (Zorya) ──
 async function folhaDePonto(t: string, cs: Colab[]): Promise<R | null> {
   if (!/\bfolha de ponto\b|\bespelho( de ponto)?\b|\bbanco de horas\b|\bhoras? extras?\b|\bsaldo de horas\b|\bhoras trabalhadas\b/.test(t)) return null;
+  // Riscos (hora extra acima de 2h, banco de horas alto…) são do Vigia da jornada
+  const { PEDE_VIGIA } = await import("./juliaPontoMais");
+  if (PEDE_VIGIA.test(t)) return null;
   const pal = palavrasDoNome(t.replace(/\b(folha|ponto|espelho|banco|horas?|extras?|saldo|trabalhadas|mes|passado|anterior|zorya)\b/g, " "));
   const a = pal.length ? acharPorNome(pal, cs) : [];
   if (!a.length) return { titulo: "Folha de ponto", texto: "De quem? Ex.: \"folha de ponto do Ramon de novembro\". Na tela: Zorya › Registros de Ponto › aba Folha de ponto." };

@@ -3,6 +3,7 @@
 //  • Jornadas e pontualidade: atrasos de uma pessoa ou ranking no mês, jornada cadastrada e alterar jornada (prévia + Confirmar).
 //  • Pontos a corrigir de uma pessoa num período.
 //  • Pendências do sistema.
+//  • Vigia da jornada: hora extra acima de 2h, descanso menor que 11h, sem almoço, banco de horas alto.
 //  • Contrato de experiência (45/90 dias ou 1 ano): quem está em experiência e quem vence.
 //  • Folha do Zorya: atualizar agora e ver quando foi a última atualização.
 // Usa as mesmas rotinas das telas (chamadas com o usuário logado), então os números são os mesmos.
@@ -61,7 +62,32 @@ export async function tentarPontoMais(pergunta: string, cs: Colab[], ctx: unknow
   // Férias atrasadas/vencidas, relatórios e comandos de folga seguem para os outros blocos da Júlia
   const deFerias = /\bferias\b|\bvencid\w*\b|\brelatorio\b|\bplanilha\b|\bexcel\b/.test(t);
   if (deFerias) return (await pendencias(t, ctx)) ?? (await folhaZorya(t, ctx));
-  return (await experiencia(t)) ?? (await pendencias(t, ctx)) ?? (await folhaZorya(t, ctx)) ?? (await pontosACorrigir(t, cs, ctx)) ?? (await jornadaCmd(t, cs, ctx)) ?? (await atrasos(t, cs, ctx)) ?? (await aoVivo(t, ctx));
+  return (await experiencia(t)) ?? (await vigia(t, cs)) ?? (await pendencias(t, ctx)) ?? (await folhaZorya(t, ctx)) ?? (await pontosACorrigir(t, cs, ctx)) ?? (await jornadaCmd(t, cs, ctx)) ?? (await atrasos(t, cs, ctx)) ?? (await aoVivo(t, ctx));
+}
+
+// ── Vigia da jornada ──
+export const PEDE_VIGIA = /\bvigia\b|\brisco(s)? trabalhist\w*\b|\bhoras? extras? (acima|mais) de (2|duas) ?h\w*\b|\binterjornada\b|\b(descanso|intervalo) (menor|abaixo) (que|de) 11\b|\bsem (intervalo de )?almoco\b|\bnao (tirou|fez) (o )?almoco\b|\bbanco de horas (alto|estourad\w*|muito)\b/;
+async function vigia(t: string, cs: Colab[]): Promise<R | null> {
+  if (!PEDE_VIGIA.test(t) || /\bcomo (faco|fazer|funciona)\b/.test(t)) return null;
+  const { vigiarJornadas, detalheVigia, textoBanco } = await import("./vigiaJornada");
+  const r = await vigiarJornadas();
+  const p = pessoa(t, /\b(vigia|da|de|do|jornada|riscos?|trabalhist\w*|horas?|extras?|acima|mais|2|duas|h\w*|interjornada|descanso|intervalo|menor|abaixo|que|11|sem|almoco|nao|tirou|fez|o|banco|alto|estourad\w*|muito|quem|tem|teve|mostra|mostre|me|ver|lista\w*)\b/g, cs);
+  if (p.erro?.sugestoes) return p.erro;
+  if (p.c) {
+    const x = r.pessoas.find((y) => y.id === p.c!.id);
+    if (!x) return { titulo: "Vigia da jornada", texto: `${nomeBonito(p.c.nome)} não teve nenhum risco nos últimos 30 dias (${br(r.inicio)} a ${br(r.fim)}). ✓` };
+    return {
+      titulo: `Vigia da jornada — ${x.nome}`,
+      texto: `${br(r.inicio)} a ${br(r.fim)}: ${detalheVigia(x)}.`,
+      tabela: { colunas: ["Dia", "O que aconteceu"], linhas: [...x.riscos.map((y) => [y.data.split("-").reverse().join("/"), y.texto.replace(/^\d{2}\/\d{2}: /, "")]), ...(x.banco != null ? [["Hoje", textoBanco(x.banco)]] : [])] },
+    };
+  }
+  if (!r.pessoas.length) return { titulo: "Vigia da jornada", texto: `Nenhum risco trabalhista nos últimos 30 dias (${br(r.inicio)} a ${br(r.fim)}). ✓` };
+  return {
+    titulo: `Vigia da jornada — ${r.pessoas.length} pessoa(s)`,
+    texto: `${br(r.inicio)} a ${br(r.fim)}. Para ver os dias de alguém: "vigia da jornada do Fulano".${r.bancoErro ? ` (Banco de horas do Zorya indisponível agora: ${r.bancoErro})` : ""}`,
+    tabela: { colunas: ["Nome", "Riscos"], linhas: r.pessoas.map((x) => [x.nome, detalheVigia(x)]) },
+  };
 }
 
 // ── Contrato de experiência ──

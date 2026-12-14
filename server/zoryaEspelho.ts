@@ -17,7 +17,7 @@ const data = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 type RegApi = { time?: string; protocol?: string | null; origin?: number; disregardNightTime?: boolean; previousDay?: boolean };
 type DiaApi = { date?: string; journeyName?: string; records?: RegApi[]; note?: string; allowance?: boolean; partialAllowance?: boolean; allowanceHours?: string; medicalLicense?: boolean };
 type PessoaApi = { employeeId?: number | string; name?: string; days?: DiaApi[] };
-type TotaisApi = Record<string, unknown> & { colaborador?: number | string };
+export type TotaisApi = Record<string, unknown> & { colaborador?: number | string };
 
 export type BatidaFolha = { hora: string; origem: number | null; pre: boolean; diaAnterior: boolean };
 export type DiaEspelho = {
@@ -25,7 +25,7 @@ export type DiaEspelho = {
   observacao: string | null; abono: "dia" | "horas" | null; horasAbonadas: string | null; atestado: boolean; cadastro: string;
 };
 
-async function chamar<T>(token: string, rota: string, q: URLSearchParams, ms = 60_000): Promise<T | null> {
+export async function chamar<T>(token: string, rota: string, q: URLSearchParams, ms = 60_000): Promise<T | null> {
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), ms);
   try {
