@@ -32,7 +32,7 @@ import {
   Shield, UserCircle, ShieldCheck, Wallet, Palmtree,
   CalendarCheck, ChevronRight, Settings, Bell, FileSpreadsheet, MapPin, Heart, Receipt, ArrowLeftRight, Sparkles,
   Eye, EyeOff
-, Smile , Cake, ClipboardCheck, History, PiggyBank, Fingerprint, Clock, ChevronDown, CloudDownload } from "lucide-react";
+, Smile , Cake, ClipboardCheck, History, PiggyBank, Fingerprint, Clock, ChevronDown, CloudDownload, BarChart3 } from "lucide-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { usePrivacy } from "@/contexts/PrivacyContext";
 import { useLocation } from "wouter";
@@ -99,6 +99,7 @@ const menuGroups = [
   {
     label: "Gestão",
     items: [
+      { icon: BarChart3, label: "Indicadores", path: "/indicadores" },
       { icon: Building2, label: "Setores", path: "/setores" },
       { icon: FileText, label: "Relatórios", path: "/relatorio" },
       { icon: MapPin, label: "Feriados", path: "/feriados" },
