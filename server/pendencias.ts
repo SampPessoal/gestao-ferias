@@ -6,6 +6,7 @@ import { atestados, colaboradores, planoOdontologico, planoSaude } from "../driz
 import { protectedProcedure, router } from "./_core/trpc";
 import { getAuxilioCrecheAtivos, getAuxilioNotebookAtivos, getBonusIndicacaoPanel, getDb, getExamesPeriodicos } from "./db";
 import { hojeBahia, somarDias } from "./juliaDia";
+import { avisarExperiencia, decisaoExperiencia, situacaoExperiencia } from "../shared/experiencia";
 
 export type ItemPendencia = { id?: number; nome: string; detalhe: string; urgente?: boolean; quando?: string };
 export type SecaoPendencia = { chave: string; titulo: string; descricao: string; link: string; itens: ItemPendencia[] };
@@ -29,7 +30,7 @@ const CADASTRO_DISPENSADO = ["kayla"];
 /** Regras puras (testáveis) a partir dos dados já carregados. */
 export function montarSecoes(d: {
   hoje: string;
-  colabs: { id: number; nome: string; status: string; cpf: string | null; dataNascimento: unknown; admissao: unknown; setorId: number | null; dataLimite: unknown; saldo: number | null; temSeguroVida: boolean | null }[];
+  colabs: { id: number; nome: string; status: string; cpf: string | null; dataNascimento: unknown; admissao: unknown; contratoExperiencia?: string | null; vinculo?: string | null; setorId: number | null; dataLimite: unknown; saldo: number | null; temSeguroVida: boolean | null }[];
   fotos: Set<number> | null;
   exames: { colaboradorId: number; colaboradorNome: string; statusExame: string; proximoExame: unknown }[];
   bonus: { id: number; nomeIndicador: string | null; nomeIndicado: string | null; dataPagamentoPrevisto: unknown; status: string; indicadorId: number }[];
@@ -79,6 +80,18 @@ export function montarSecoes(d: {
       return { id: c.id, nome: nomeBonito(c.nome), detalhe: `${c.saldo} dia(s) de saldo · limite ${br(l)} (${emDias(falta)})`, urgente: falta <= 30, quando: l };
     }).sort((a, b) => a.quando.localeCompare(b.quando));
     secoes.push({ chave: "ferias", titulo: "Férias perto da data limite", descricao: "Com saldo e limite nos próximos 60 dias", link: "/relacao-ferias", itens });
+  }
+
+  // 3b. Contrato de experiência vencendo (45/90 dias ou 1 ano)
+  {
+    const itens: ItemPendencia[] = [];
+    for (const c of ativos) {
+      const f = situacaoExperiencia({ admissao: iso(c.admissao), contratoExperiencia: c.contratoExperiencia, vinculo: c.vinculo }, hoje);
+      if (!avisarExperiencia(f)) continue;
+      itens.push({ id: c.id, nome: nomeBonito(c.nome), detalhe: `${f.fase} vence ${br(f.fim)} (${emDias(f.falta)}) · decidir: ${decisaoExperiencia(f)}${f.presumido ? " · contrato não informado, considerei 45 + 45" : ""}`, urgente: f.falta <= 5, quando: f.fim });
+    }
+    itens.sort((a, b) => a.quando!.localeCompare(b.quando!));
+    secoes.push({ chave: "experiencia", titulo: "Contrato de experiência vencendo", descricao: "Avisa 15 dias antes do fim dos 45 e dos 90 dias (30 dias no contrato de 1 ano)", link: "/colaboradores", itens });
   }
 
   // 4. Bônus por indicação pendente que vence até 30 dias
@@ -162,7 +175,7 @@ export async function carregarPendencias(): Promise<{ hoje: string; secoes: Seca
   const [colabs, fotos, exames, bonus] = await Promise.all([
     comLimite("colaboradores", db.select({
       id: colaboradores.id, nome: colaboradores.nome, status: colaboradores.status, cpf: colaboradores.cpf, dataNascimento: colaboradores.dataNascimento,
-      admissao: colaboradores.admissao, setorId: colaboradores.setorId, dataLimite: colaboradores.dataLimite, saldo: colaboradores.saldo, temSeguroVida: colaboradores.temSeguroVida,
+      admissao: colaboradores.admissao, contratoExperiencia: colaboradores.contratoExperiencia, vinculo: colaboradores.vinculo, setorId: colaboradores.setorId, dataLimite: colaboradores.dataLimite, saldo: colaboradores.saldo, temSeguroVida: colaboradores.temSeguroVida,
     }).from(colaboradores).then((r) => r), [] as any[], falhas),
     comLimite("fotos", import("./aniversarioFotos").then((m) => m.idsComFoto()).then((m) => new Set(Array.from(m.keys()))), null as Set<number> | null, falhas),
     comLimite("exames", getExamesPeriodicos(ano), [] as any[], falhas),
