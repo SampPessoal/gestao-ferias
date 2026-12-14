@@ -9,9 +9,12 @@ const br = (d: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.sl
 export const PEDE_CHECKLIST = /\bchecklist (de |do )?(desligamento|saida)\b|\bdesligamentos? (pendentes?|em aberto|abertos?)\b|\btarefas (de|do) desligamento\b|\bentrevista de saida\b/;
 export const PEDE_MOTIVOS = /\bmotivos? (de |do |dos )?(desligamento|saida|demissao|demissoes|desligamentos)\b|\bpor que (as pessoas )?(estao )?(saindo|sairam|pediram demissao)\b/;
 
+export const PEDE_INDICADOR = /\b(indicadores?|people analytics|rotatividade|turnover|absenteismo|tempo de casa|tempo medio de casa|horas? extras? (por|de cada) setor|custo (medio )?por (colaborador|pessoa|funcionario)|quantas? (admissoes|contratacoes|demissoes|desligamentos))\b/;
+
 export async function tentarGestao(pergunta: string, cs: Colab[]): Promise<R | null> {
   const t = norm(pergunta);
   if (/\bcomo (faco|fazer|funciona)\b/.test(t)) return null;
+  if (PEDE_INDICADOR.test(t)) return indicadores(t);
   if (PEDE_MOTIVOS.test(t)) return motivos();
   if (PEDE_CHECKLIST.test(t)) return checklist(t, cs);
   return null;
@@ -60,5 +63,38 @@ async function motivos(): Promise<R> {
     titulo: `Motivos de desligamento — ${todos.length} nos últimos 12 meses`,
     texto: linhas.map(([m, n]) => `${m}: ${n}`).join(" · ") + (notas.length ? `. Nota média na entrevista de saída: ${(notas.reduce((a, b) => a + b, 0) / notas.length).toFixed(1)} (${notas.length} resposta(s)).` : "."),
     tabela: { colunas: ["Motivo", "Pessoas"], linhas: linhas.map(([m, n]) => [m, String(n)]) },
+  };
+}
+
+const MES_ABREV = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+const rotMes = (m: string) => `${MES_ABREV[Number(m.slice(5, 7)) - 1]}/${m.slice(2, 4)}`;
+const pct = (n: number) => `${n.toFixed(1).replace(".", ",")}%`;
+const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+async function indicadores(t: string): Promise<R> {
+  const { montarPainel } = await import("./indicadores");
+  const { textoMeses } = await import("../shared/indicadores");
+  const d = await montarPainel();
+  const u = d.meses.at(-1)!;
+  const ano = d.meses.reduce((a, m) => ({ adm: a.adm + m.admissoes, desl: a.desl + m.desligamentos, q: a.q + m.quadro }), { adm: 0, desl: 0, q: 0 });
+  const medio = ano.q / d.meses.length || 1;
+  const turnover = (((ano.adm + ano.desl) / 2) / medio) * 100;
+  if (/\btempo (medio )?de casa\b/.test(t)) return {
+    titulo: "Tempo de casa", texto: `Média de ${textoMeses(d.tempoCasa.mediaMeses)} entre ${d.tempoCasa.total} ativos.`,
+    tabela: { colunas: ["Faixa", "Pessoas"], linhas: d.tempoCasa.faixas.map((f) => [f.faixa, String(f.pessoas)]) },
+  };
+  if (/\bhoras? extras?\b/.test(t)) {
+    const he = d.horasExtras, i = he.meses.length - 2;
+    return {
+      titulo: `Horas extras por setor — ${rotMes(he.meses[i])}`, texto: "Pelas batidas do Zorya, acima da jornada + 10 min de tolerância.",
+      tabela: { colunas: ["Setor", "Pessoas", ...he.meses.map(rotMes)], linhas: he.setores.slice(0, 15).map((s) => [s.setor, String(s.pessoas), ...s.minutos.map((m) => `${Math.round(m / 60)}h`)]) },
+    };
+  }
+  if (/\bcusto\b/.test(t) && d.custo) return { titulo: "Custo de benefícios por pessoa", texto: `${brl(d.custo.porColaborador)} por ativo em ${rotMes(d.custo.mes)} (total ${brl(d.custo.total)} ÷ ${d.custo.ativos} ativos).` };
+  const linhas = d.meses.slice().reverse().map((m) => [rotMes(m.mes), String(m.quadro), String(m.admissoes), String(m.desligamentos), pct(m.rotatividade), pct(m.absenteismo)]);
+  return {
+    titulo: "Indicadores — últimos 12 meses",
+    texto: `Rotatividade em 12 meses: ${pct(turnover)} (${ano.adm} admissões, ${ano.desl} desligamentos). Absenteísmo em ${rotMes(u.mes)}: ${pct(u.absenteismo)} (${u.diasAtestado} dia(s) de atestado, ${u.faltas} falta(s)). Ativos hoje: ${u.quadro}. Tempo médio de casa: ${textoMeses(d.tempoCasa.mediaMeses)}.${d.custo ? ` Custo de benefícios por pessoa: ${brl(d.custo.porColaborador)}.` : ""}`,
+    tabela: { colunas: ["Mês", "Ativos", "Admissões", "Desligamentos", "Rotatividade", "Absenteísmo"], linhas },
   };
 }
