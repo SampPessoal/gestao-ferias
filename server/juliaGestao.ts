@@ -11,6 +11,8 @@ export const PEDE_MOTIVOS = /\bmotivos? (de |do |dos )?(desligamento|saida|demis
 
 export const PEDE_INDICADOR = /\b(indicadores?|people analytics|rotatividade|turnover|absenteismo|tempo de casa|tempo medio de casa|horas? extras? (por|de cada) setor|custo (medio )?por (colaborador|pessoa|funcionario)|quantas? (admissoes|contratacoes|demissoes|desligamentos))\b/;
 
+export const PEDE_CLIMA = /\b(pesquisa de clima|clima (organizacional|da empresa)|enps)\b/;
+export const PEDE_AVALIACAO = /\b(avaliac(ao|oes) de desempenho|avaliacao (do|da|de) [a-z]+|ciclos? de avaliacao|como (foi|esta) (a )?avaliacao)\b/;
 export const PEDE_ADMISSAO = /\badmiss(ao|oes) (digital|digitais|em andamento|pendentes?|abertas?)\b|\bconvites? de admissao\b|\bquem (esta|ta) (fazendo|preenchendo) (a )?admissao\b/;
 
 export async function tentarGestao(pergunta: string, cs: Colab[]): Promise<R | null> {
@@ -18,6 +20,8 @@ export async function tentarGestao(pergunta: string, cs: Colab[]): Promise<R | n
   if (/\bcomo (faco|fazer|funciona)\b/.test(t)) return null;
   if (PEDE_INDICADOR.test(t)) return indicadores(t);
   if (PEDE_ADMISSAO.test(t)) return admissoes();
+  if (PEDE_CLIMA.test(t)) return clima();
+  if (PEDE_AVALIACAO.test(t)) return avaliacoes(t, cs);
   if (PEDE_MOTIVOS.test(t)) return motivos();
   if (PEDE_CHECKLIST.test(t)) return checklist(t, cs);
   return null;
@@ -113,4 +117,13 @@ async function admissoes(): Promise<R> {
     texto: enviados ? `${enviados} já enviou tudo e está esperando você conferir e criar o cadastro (Gestão › Admissão digital).` : "Ninguém terminou de preencher ainda.",
     tabela: { colunas: ["Nome", "Situação", "Faltam", "Link vale até"], linhas: l.map((a) => [a.convite.nome, STATUS_ADMISSAO[a.status], String(pendenciasAdmissao(a.dados, a.docs).length), br(a.validoAte)]) },
   };
+}
+
+async function clima(): Promise<R> {
+  const { lerUltimoClima } = await import("./desempenhoJulia");
+  return lerUltimoClima();
+}
+async function avaliacoes(t: string, cs: Colab[]): Promise<R> {
+  const { resumoAvaliacoes } = await import("./desempenhoJulia");
+  return resumoAvaliacoes(t, cs);
 }
