@@ -177,6 +177,7 @@ import { desligamentoRouter } from "./desligamento";
 import { indicadoresRouter } from "./indicadores";
 import { avisosRouter } from "./avisos";
 import { admissaoDigitalRouter, admissaoPublicaRouter } from "./admissaoDigital";
+import { avaliacaoPublicaRouter, climaPublicaRouter, desempenhoRouter } from "./desempenho";
 import { jornadaRouter } from "./jornada";
 import { movimentacaoAuxilioNotebook, movimentacaoAuxilioCreche } from "../drizzle/schema";
 
@@ -1980,6 +1981,9 @@ export const appRouter = router({
   avisos: avisosRouter,
   admissaoDigital: admissaoDigitalRouter,
   admissaoPublica: admissaoPublicaRouter,
+  desempenho: desempenhoRouter,
+  avaliacaoPublica: avaliacaoPublicaRouter,
+  climaPublica: climaPublicaRouter,
   zoryaFolha: zoryaFolhaRouter,
   zoryaEspelho: zoryaEspelhoRouter,
   auxiliosBonus: router({
