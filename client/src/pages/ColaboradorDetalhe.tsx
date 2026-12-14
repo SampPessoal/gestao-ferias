@@ -3,6 +3,7 @@ import React, { useState } from "react";
 import { avisoCpf } from "@shared/cpf";
 import { DialogDesligar, LembreteDesligamento } from "@/components/CicloColaborador";
 import { ChecklistDesligamento } from "@/components/ChecklistDesligamento";
+import { AtestadosColaborador } from "@/components/AtestadosColaborador";
 import { trpc } from "@/lib/trpc";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,7 +23,7 @@ import {
 import {
   ArrowLeft, Edit2, Save, X, Building2, UserX, UserCheck, Trash2,
   User, Phone, FileText, Briefcase, AlertTriangle, CalendarDays, MapPin, Baby,
-  FileDown, FileSpreadsheet, Download, ChevronDown, Gift } from "lucide-react";
+  FileDown, FileSpreadsheet, Download, ChevronDown, Gift, Stethoscope } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { toast } from "sonner";
 import { formatDate, toDateStr } from "@/lib/ferias";
@@ -210,7 +211,7 @@ export default function ColaboradorDetalhe({ id }: { id: number }) {
   });
 
   const [editingFicha, setEditingFicha] = useState(false);
-  const [abaFicha, setAbaFicha] = useState<"dados" | "beneficios">("dados");
+  const [abaFicha, setAbaFicha] = useState<"dados" | "beneficios" | "atestados">("dados");
   const [baixandoFicha, setBaixandoFicha] = useState<null | "pdf" | "xlsx" | "docx">(null);
 
   // Baixa a ficha gerada no servidor com os dados atuais do cadastro (PDF ou Excel)
@@ -593,7 +594,7 @@ export default function ColaboradorDetalhe({ id }: { id: number }) {
 
       {/* ── Abas da ficha: dados do colaborador e resumo de benefícios ── */}
       <nav role="tablist" aria-label="Seções da ficha" className="flex gap-7 border-b border-border/70 px-1">
-        {([["dados", "Dados do Colaborador", User], ["beneficios", "Benefícios", Gift]] as const).map(([valor, rotulo, Icone]) => {
+        {([["dados", "Dados do Colaborador", User], ["beneficios", "Benefícios", Gift], ["atestados", "Atestados", Stethoscope]] as const).map(([valor, rotulo, Icone]) => {
           const ativa = abaFicha === valor;
           return (
             <button key={valor} type="button" role="tab" aria-selected={ativa} onClick={() => setAbaFicha(valor)}
@@ -605,6 +606,7 @@ export default function ColaboradorDetalhe({ id }: { id: number }) {
       </nav>
 
       {abaFicha === "beneficios" && <ResumoBeneficios colaboradorId={id} />}
+      {abaFicha === "atestados" && <AtestadosColaborador colaboradorId={id} />}
 
       {/* Aba "Dados do Colaborador": os cartões da ficha (ficam montados para não perder o que está sendo editado) */}
       <div role="tabpanel" className={abaFicha === "dados" ? "space-y-5" : "hidden"}>

@@ -174,6 +174,7 @@ import { zoryaEspelhoRouter } from "./zoryaEspelho";
 import { pontosCorrigirRouter } from "./pontosCorrigir";
 import { vigiaJornadaRouter } from "./vigiaJornada";
 import { desligamentoRouter } from "./desligamento";
+import { horasSchema } from "./atestadoHoras";
 import { indicadoresRouter } from "./indicadores";
 import { avisosRouter } from "./avisos";
 import { admissaoDigitalRouter, admissaoPublicaRouter } from "./admissaoDigital";
@@ -799,7 +800,11 @@ export const appRouter = router({
         pageSize: z.number().optional(),
       }))
       .query(async ({ input }) => {
-        return getAtestados(input);
+        const r = await getAtestados(input);
+        // Comparecimento: horário e local guardados à parte
+        const { lerHoras } = await import("./atestadoHoras");
+        const horas = await lerHoras(r.data.map((x) => x.id));
+        return { ...r, data: r.data.map((x) => ({ ...x, horas: horas.get(x.id) ?? null })) };
       }),
 
     resumoMensal: protectedProcedure
@@ -822,18 +827,24 @@ export const appRouter = router({
         cid: z.string().max(20).nullable().optional(),
         medico: z.string().max(150).nullable().optional(),
         observacao: z.string().max(500).nullable().optional(),
+        horas: horasSchema.nullable().optional(),
       }))
       .mutation(async ({ input, ctx }) => {
-        const { dataInicio, dataFim, ...rest } = input;
+        const { dataInicio, dataFim, horas, ...rest } = input;
         const { conferirAtestadoRepetido } = await import("./validacoes");
         await conferirAtestadoRepetido(input.colaboradorId, dataInicio, dataFim);
-        return createAtestado({
+        const r = await createAtestado({
           ...rest,
           dataInicio: dataInicio as any,
           dataFim: dataFim as any,
           createdByUserId: ctx.systemUser?.id ?? null,
           createdByNome: ctx.systemUser?.nome ?? null,
         });
+        if (r.id && input.tipoAfastamento === "comparecimento" && horas) {
+          const { gravarHoras } = await import("./atestadoHoras");
+          await gravarHoras(r.id, horas, ctx.systemUser?.nome ?? null);
+        }
+        return r;
       }),
 
     update: protectedProcedure
@@ -848,9 +859,14 @@ export const appRouter = router({
         cid: z.string().max(20).nullable().optional(),
         medico: z.string().max(150).nullable().optional(),
         observacao: z.string().max(500).nullable().optional(),
+        horas: horasSchema.nullable().optional(),
       }))
-      .mutation(async ({ input }) => {
-        const { id, dataInicio, dataFim, ...rest } = input;
+      .mutation(async ({ input, ctx }) => {
+        const { id, dataInicio, dataFim, horas, ...rest } = input;
+        if (horas !== undefined || input.tipoAfastamento === "integral") {
+          const { gravarHoras } = await import("./atestadoHoras");
+          await gravarHoras(id, input.tipoAfastamento === "integral" ? null : horas ?? null, ctx.systemUser?.nome ?? null);
+        }
         if (dataInicio || dataFim) {
           const { colaboradorDoAtestado, conferirAtestadoRepetido } = await import("./validacoes");
           const atual = await colaboradorDoAtestado(id);
@@ -866,7 +882,10 @@ export const appRouter = router({
                 delete: protectedProcedure
       .input(z.object({ id: z.number() }))
       .mutation(async ({ input }) => {
-        return deleteAtestado(input.id);
+        const r = await deleteAtestado(input.id);
+        const { gravarHoras } = await import("./atestadoHoras");
+        await gravarHoras(input.id, null, null).catch(() => {});
+        return r;
       }),
     exportar: protectedProcedure
       .input(z.object({

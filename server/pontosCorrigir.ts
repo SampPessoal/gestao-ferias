@@ -111,12 +111,15 @@ export const pontosCorrigirRouter = router({
     const folhas = await lerFolhas(cadastros).catch(() => new Map());
     const doDia = (d: string): DiaFolha[] => cadastros.map((c) => folhas.get(c)?.dias?.[d] as DiaFolha | undefined).filter((x): x is DiaFolha => !!x);
     const noZorya = (d: string) => doDia(d).find((x) => justificativa(x)) ?? doDia(d)[0];
+    // Atestados lançados aqui no sistema (inclusive comparecimento com horário) também justificam o dia
+    const { atestadosPorDia } = await import("./atestadoHoras");
+    const nossos = await atestadosPorDia(input.colaboradorId, input.inicio, fim).catch(() => new Map<string, string>());
     const dias: { data: string; horas: string[]; manuais: string[]; itens: ItemCorrecao[] }[] = [];
     const justificados: { data: string; horas: string[]; motivo: string; itens: ItemCorrecao[] }[] = [];
     for (const [d, horas] of Array.from(juntos.entries()).sort((a, b) => a[0].localeCompare(b[0]))) {
       const dow = new Date(`${d}T12:00:00Z`).getUTCDay();
       const itens = faltandoNoDia(costume, horas, { fimDeSemana: dow === 0 || dow === 6 });
-      const motivo = itens.length ? justificativa(noZorya(d)) : null;
+      const motivo = itens.length ? (justificativa(noZorya(d)) ?? nossos.get(d) ?? null) : null;
       if (motivo) justificados.push({ data: d, horas: horas.map(mostrar), motivo, itens: [...itens] });
       const restam = motivo ? [] : itens;
       for (const rp of porDia.get(d)?.repetidas ?? []) restam.push({ tipo: "repetida", texto: textoRepetida(rp), previsto: null });
@@ -126,6 +129,7 @@ export const pontosCorrigirRouter = router({
     for (let d = input.inicio; d <= fim; d = somarDias(d, 1)) {
       if (juntos.has(d)) continue;
       const nz = doDia(d);
+      if (nossos.has(d) && !nz.some((x) => (x.n ?? 0) > 0)) { justificados.push({ data: d, horas: [], motivo: nossos.get(d)!, itens: [] }); continue; }
       if (!nz.length || nz.some((x) => (x.n ?? 0) > 0)) continue;
       const motivo = nz.map((x) => justificativa(x)).find(Boolean);
       if (motivo) { justificados.push({ data: d, horas: [], motivo, itens: [] }); continue; }
