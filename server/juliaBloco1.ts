@@ -15,6 +15,15 @@ import { planosDoColaborador } from "./planosColaborador";
 import { calcDataFim } from "../shared/feriasCalculo";
 import { diasDoAbono, diasNoMes } from "../shared/abonosMes";
 
+/** "das 8h às 11h", "das 08:00 as 11:30", "de 13h30 até 15h" → { inicio: "08:00", fim: "11:00" } */
+export function horasDoTexto(t: string): { inicio: string; fim: string } | null {
+  const m = /\bd[ae]s?\s+(\d{1,2})(?:[:h](\d{2}))?\s*(?:h|hs|horas)?\s+(?:as|a|ate)\s+(\d{1,2})(?:[:h](\d{2}))?\s*(?:h|hs|horas)?\b/.exec(t);
+  if (!m) return null;
+  const f = (h: string, mi?: string) => (Number(h) <= 23 && Number(mi ?? 0) <= 59 ? `${h.padStart(2, "0")}:${(mi ?? "00").padStart(2, "0")}` : null);
+  const inicio = f(m[1], m[2]), fim = f(m[3], m[4]);
+  return inicio && fim && fim > inicio ? { inicio, fim } : null;
+}
+
 export type RespostaB1 = RespostaJulia & { acao?: AcaoJulia; previaFerias?: ItemFerias[] };
 const MESES_BR = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 const iso = (d: unknown): string | null => { if (!d) return null; if (d instanceof Date) return d.toISOString().slice(0, 10); const s = String(d); return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : null; };
@@ -163,16 +172,17 @@ async function cmdAtestado(t: string, cs: Colab[]): Promise<RespostaB1 | null> {
     const ds = datasDoTexto(t);
     if (!ds.length) return { texto: "Qual a data do atestado? Ex.: \"lançar atestado do Igor Santos dia 10/12, 2 dias\"." };
     const dm = /\b(\d{1,3})\s*dias?\b/.exec(t);
-    const comp = /\bcomparecimento|horas?\b/.test(t);
+    const hr = horasDoTexto(t);
+    const comp = !!hr || /\bcomparecimento|horas?\b/.test(t);
     const dias = comp ? 1 : ds[1] ? Math.round((Date.parse(ds[1]) - Date.parse(ds[0])) / 86400000) + 1 : dm ? Number(dm[1]) : 1;
     const fim = ds[1] ?? calcDataFim(ds[0], dias);
     const tipo = /\bodonto|dentista\b/.test(t) ? "odontologico" : /\bacompanh\w*\b/.test(t) ? "acompanhante" : "medico";
-    const p = pessoa(t, cs, [/\b(lanc|registr|coloc|inclu|cadastr)\w*\b/g, /\batestados?\b/g, /\b(medico|odontologico|odonto|dentista|acompanhante|comparecimento|de|do|da|dia|dias|a|ate|em|horas?)\b/g]);
+    const p = pessoa(t, cs, [/\b(lanc|registr|coloc|inclu|cadastr)\w*\b/g, /\batestados?\b/g, /\b(medico|odontologico|odonto|dentista|acompanhante|comparecimento|de|do|da|das|dia|dias|a|as|ate|em|horas?|hs?)\b/g]);
     if (p.erro) return p.erro;
     const c = p.c!;
     return {
-      titulo: `Lançar atestado de ${nomeBonito(c.nome)}`, texto: `${comp ? "Atestado de comparecimento (não desconta o dia inteiro)." : `Desconta ${dias} dia(s) de VR/VT na Planilha do mês.`} Nada foi gravado ainda.`,
-      acao: { tipo: "atestado" as any, titulo: "Novo atestado", colunas: ["Colaborador", "Início", "Fim", "Dias", "Tipo"], itens: [item(c, [nomeBonito(c.nome), br(ds[0]), br(fim), String(dias), `${tipo === "medico" ? "Médico" : tipo === "odontologico" ? "Odontológico" : "Acompanhante"}${comp ? " · comparecimento" : ""}`], { inicio: ds[0], fim, dias, tipo, comp: comp ? 1 : 0 })] },
+      titulo: `Lançar atestado de ${nomeBonito(c.nome)}`, texto: `${comp ? `Atestado de comparecimento${hr ? ` das ${hr.inicio} às ${hr.fim}` : " (diga também o horário, ex.: \"das 8h às 11h\")"} — não desconta o dia inteiro.` : `Desconta ${dias} dia(s) de VR/VT na Planilha do mês.`} Nada foi gravado ainda.`,
+      acao: { tipo: "atestado" as any, titulo: "Novo atestado", colunas: ["Colaborador", "Início", "Fim", "Dias", "Tipo"], itens: [item(c, [nomeBonito(c.nome), br(ds[0]), br(fim), String(dias), `${tipo === "medico" ? "Médico" : tipo === "odontologico" ? "Odontológico" : "Acompanhante"}${comp ? " · comparecimento" : ""}`], { inicio: ds[0], fim, dias, tipo, comp: comp ? 1 : 0, ...(hr ? { hIni: hr.inicio, hFim: hr.fim } : {}) })] },
     };
   }
   // consulta
@@ -357,7 +367,11 @@ export async function executarBloco1(tipo: string, id: number, d: Record<string,
   } else if (tipo === "cancelarFerias") {
     await deleteHistoricoFerias(Number(d.historicoId), ctx.systemUser?.id ?? undefined, ctx.systemUser?.nome ?? undefined, String(d.motivo ?? "Cancelado pela Júlia"));
   } else if (tipo === "atestado") {
-    await createAtestado({ colaboradorId: id, empresaId: c.empresaId, setorId: c.setorId, dataInicio: String(d.inicio) as any, dataFim: String(d.fim) as any, diasAfastamento: Number(d.dias), diasDescontar: Number(d.comp) ? 0 : null, tipoAfastamento: Number(d.comp) ? "comparecimento" : "integral", tipo: String(d.tipo) as any, observacao: "Lançado pela Júlia", createdByUserId: ctx.systemUser?.id ?? null, createdByNome: ctx.systemUser?.nome ?? null } as any);
+    const novo = await createAtestado({ colaboradorId: id, empresaId: c.empresaId, setorId: c.setorId, dataInicio: String(d.inicio) as any, dataFim: String(d.fim) as any, diasAfastamento: Number(d.dias), diasDescontar: Number(d.comp) ? 0 : null, tipoAfastamento: Number(d.comp) ? "comparecimento" : "integral", tipo: String(d.tipo) as any, observacao: "Lançado pela Júlia", createdByUserId: ctx.systemUser?.id ?? null, createdByNome: ctx.systemUser?.nome ?? null } as any);
+    if (Number(d.comp) && d.hIni && d.hFim && novo?.id) {
+      const { gravarHoras } = await import("./atestadoHoras");
+      await gravarHoras(novo.id, { inicio: String(d.hIni), fim: String(d.hFim), local: null }, ctx.systemUser?.nome ?? null);
+    }
   } else if (tipo === "abono") {
     const usado = await getSaldoAbonoPorColaborador(id, Number(d.ano));
     if (usado + Number(d.dias) > 2) throw new Error("limite de 2 dias de abono no ano");
