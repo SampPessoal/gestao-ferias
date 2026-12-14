@@ -25,6 +25,7 @@ const RelacaoFolgas = lazy(() => import("./pages/RelacaoFolgas"));
 const Pendencias = lazy(() => import("./pages/Pendencias"));
 const HistoricoAlteracoes = lazy(() => import("./pages/HistoricoAlteracoes"));
 const Custos = lazy(() => import("./pages/Custos"));
+const Indicadores = lazy(() => import("./pages/Indicadores"));
 const Configuracoes = lazy(() => import("./pages/Configuracoes"));
 const SystemLogin       = lazy(() => import("./pages/SystemLogin"));
 const Cadastros         = lazy(() => import("./pages/Cadastros"));
@@ -121,6 +122,7 @@ function Router() {
             <Route path="/relacao-folgas" component={() => <RelacaoFolgas />} />
             <Route path="/pendencias" component={() => <Pendencias />} />
             <Route path="/custos" component={() => <Custos />} />
+            <Route path="/indicadores" component={() => <Indicadores />} />
             <Route path="/configuracoes" component={() => <ProtectedLayout adminOnly><Configuracoes /></ProtectedLayout>} />
             <Route path="/historico" component={() => <ProtectedLayout adminOnly><HistoricoAlteracoes /></ProtectedLayout>} />
             <Route path="/cadastros" component={() => <ProtectedLayout adminOnly><Cadastros /></ProtectedLayout>} />
