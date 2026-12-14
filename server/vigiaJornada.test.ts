@@ -8,11 +8,17 @@ describe("Vigia da jornada", () => {
   it("dia normal não gera risco", () => {
     expect(riscosDaJornada(m({ "2026-12-01": ["08:00", "12:00", "13:00", "17:00"], "2026-12-02": ["08:00", "12:00", "13:00", "17:00"] }), 480)).toEqual([]);
   });
-  it("hora extra acima de 2h e sem almoço", () => {
+  it("hora extra acima de 2h (só entrada e saída: almoço pré-assinalado, desconta 1h e não acusa almoço)", () => {
     const r = riscosDaJornada(m({ "2026-12-01": ["07:00", "19:30"] }), 480);
-    expect(r.map((x) => x.tipo)).toEqual(["horaExtra", "almoco"]);
-    expect(r[0].texto).toBe("01/12: 4h30 de hora extra (trabalhou 12h30, 07:00–19:30)");
-    expect(r[1].texto).toBe("01/12: trabalhou 12h30 sem intervalo de almoço");
+    expect(r.map((x) => x.texto)).toEqual(["01/12: 3h30 de hora extra (trabalhou 11h30, 07:00–19:30)"]);
+    expect(riscosDaJornada(m({ "2026-12-01": ["08:00", "18:07"] }), 480)).toEqual([]);
+  });
+  it("tolerância de 10 min na hora extra", () => {
+    expect(riscosDaJornada(m({ "2026-12-01": ["07:00", "12:00", "13:00", "18:10"] }), 480)).toEqual([]);
+    expect(riscosDaJornada(m({ "2026-12-01": ["07:00", "12:00", "13:00", "18:11"] }), 480).map((x) => x.tipo)).toEqual(["horaExtra"]);
+  });
+  it("batida faltando por dias seguidos não vira hora extra", () => {
+    expect(riscosDaJornada(m({ "2026-12-05": ["09:13"], "2026-12-06": ["05:06", "13:19"] }), 480).filter((x) => x.tipo === "horaExtra")).toEqual([]);
   });
   it("almoço curto", () => {
     const r = riscosDaJornada(m({ "2026-12-01": ["08:00", "12:00", "12:30", "17:00"] }), 480);
@@ -36,7 +42,7 @@ describe("Vigia da jornada", () => {
     expect(riscosDaJornada(m({ "2026-12-01": ["07:00", "12:00", "13:00"] }), 480)).toEqual([]);
   });
   it("resumo e frases da Júlia", () => {
-    expect(resumoRiscos(riscosDaJornada(m({ "2026-12-01": ["07:00", "19:30"] }), 480))).toBe("1× hora extra acima de 2h · 1× sem 1h de almoço");
+    expect(resumoRiscos(riscosDaJornada(m({ "2026-12-01": ["07:00", "12:00", "12:20", "19:30"] }), 480))).toBe("1× hora extra acima de 2h · 1× sem 1h de almoço");
     for (const q of ["vigia da jornada", "riscos trabalhistas", "quem ficou sem almoço", "hora extra acima de 2h", "vigia da jornada do davi"]) expect(PEDE_VIGIA.test(q.normalize("NFD").replace(/[̀-ͯ]/g, ""))).toBe(true);
   });
 });

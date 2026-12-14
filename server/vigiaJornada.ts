@@ -31,12 +31,17 @@ export async function bancoDeHoras(): Promise<Map<number, number>> {
   if (!cfg.token) return mapa;
   const ontem = somarDias(hoje, -1);
   const inicio = `${ontem.slice(0, 8)}01`;
-  const q = new URLSearchParams({ startDate: paraYYYYMMDD(inicio), endDate: paraYYYYMMDD(ontem) });
-  const totais = (await chamar<Record<string, unknown>[]>(cfg.token, "/timesheet", q, 120_000)) ?? [];
+  // O Zorya pede um empregador por consulta
+  const totais: Record<string, unknown>[] = [];
+  for (const e of cfg.empregadores) {
+    const q = new URLSearchParams({ startDate: paraYYYYMMDD(inicio), endDate: paraYYYYMMDD(ontem), employerId: String(e.id) });
+    const r = await chamar<Record<string, unknown>[]>(cfg.token, "/timesheet", q, 120_000);
+    if (Array.isArray(r)) totais.push(...r);
+  }
   const guardados = await cadastrosGuardados();
   const nomePorCad = new Map(guardados.map((g) => [String(g.id), g.nome]));
   const ligados = await ligarColaboradores(guardados.map((g) => g.nome));
-  for (const t of Array.isArray(totais) ? totais : []) {
+  for (const t of totais) {
     const usa = t["usa-banco-de-horas"] === true || t["usa-banco-de-horas"] === "true" || t["usa-banco-de-horas"] === 1;
     const saldo = minDeTexto(t["saldo-atual"] as string);
     const nome = nomePorCad.get(String(t.colaborador ?? ""));
@@ -62,7 +67,7 @@ export async function vigiarJornadas(opts: { comBanco?: boolean } = {}): Promise
   const pessoas: PessoaVigia[] = [];
   for (const [id, a] of Array.from(info.entries())) {
     const dias = batidas.get(id);
-    const riscos = dias ? riscosDaJornada(dias, cargaPrevista(mapa.get(id))).filter((r) => r.data >= inicio) : [];
+    const riscos = dias ? riscosDaJornada(dias, cargaPrevista(mapa.get(id)), mapa.get(id)?.intervalo ?? null).filter((r) => r.data >= inicio) : [];
     const b = banco.get(id) ?? null;
     const bancoAlto = b != null && Math.abs(b) >= LIMITE_BANCO_MIN ? b : null;
     if (riscos.length || bancoAlto != null) pessoas.push({ id, nome: nomeBonito(a.nome), riscos, banco: bancoAlto });
