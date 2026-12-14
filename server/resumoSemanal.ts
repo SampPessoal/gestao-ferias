@@ -1,7 +1,6 @@
 // Resumo semanal por e-mail (segunda-feira de manhã): aniversariantes, férias que começam/terminam,
 // exames vencendo, bônus a pagar e desligados com benefício. Envio pela Resend (https://resend.com).
-// Precisa das variáveis no Railway: RESEND_API_KEY e RESUMO_EMAIL_PARA (e-mails separados por vírgula);
-// opcional RESUMO_EMAIL_DE (remetente; padrão "Gestão RH <onboarding@resend.dev>").
+// Chave e e-mails do RH: no Railway (RESEND_API_KEY, RESUMO_EMAIL_PARA, RESUMO_EMAIL_DE) ou na tela Avisos automáticos.
 import { and, gte, lte } from "drizzle-orm";
 import { naoComemora } from "../shared/naoComemora";
 import { TRPCError } from "@trpc/server";
@@ -18,11 +17,11 @@ const br = (s: string) => `${s.slice(8, 10)}/${s.slice(5, 7)}`;
 const iso = (d: unknown) => (d instanceof Date ? d.toISOString().slice(0, 10) : String(d ?? "").slice(0, 10));
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-export function configEmail() {
-  const chave = process.env.RESEND_API_KEY?.trim();
-  const para = (process.env.RESUMO_EMAIL_PARA ?? "").split(",").map((s) => s.trim()).filter((s) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s));
-  const de = process.env.RESUMO_EMAIL_DE?.trim() || "Gestão RH <onboarding@resend.dev>";
-  return { pronto: !!chave && para.length > 0, chave, para, de };
+/** Configuração do envio (Railway ou tela Avisos automáticos). "para" = e-mails do RH. */
+export async function configResumo() {
+  const { configEmail } = await import("./email");
+  const c = await configEmail();
+  return { pronto: c.pronto && c.rh.length > 0, para: c.rh, cfg: c };
 }
 
 type Bloco = { titulo: string; linhas: string[]; link: string };
@@ -74,28 +73,21 @@ ${b.linhas.length ? `<ul style="margin:8px 0 0;padding-left:18px;font-size:13px;
 }
 
 export async function enviarResumo(): Promise<{ enviado: boolean; motivo?: string; para?: string[] }> {
-  const cfg = configEmail();
-  if (!cfg.pronto) return { enviado: false, motivo: "O envio de e-mail ainda não foi configurado no Railway (RESEND_API_KEY e RESUMO_EMAIL_PARA)." };
+  const c = await configResumo();
+  if (!c.pronto) return { enviado: false, motivo: "O envio de e-mail ainda não foi configurado (chave da Resend e e-mails do RH, em Avisos automáticos ou no Railway)." };
   const r = await montarResumo();
-  const resp = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${cfg.chave}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: cfg.de, to: cfg.para, subject: r.assunto, html: r.html, text: r.texto }),
-  });
-  if (!resp.ok) {
-    const corpo = await resp.text().catch(() => "");
-    console.error("[resumo semanal] Resend recusou:", resp.status, corpo.slice(0, 300));
-    return { enviado: false, motivo: `O serviço de e-mail recusou (${resp.status}).` };
-  }
-  return { enviado: true, para: cfg.para };
+  const { enviarEmail } = await import("./email");
+  const e = await enviarEmail({ para: c.para, assunto: r.assunto, html: r.html, texto: r.texto }, c.cfg);
+  return e.ok ? { enviado: true, para: c.para } : { enviado: false, motivo: e.erro };
 }
 
 let _ultimaSemana = "";
 let _agendado: ReturnType<typeof setInterval> | null = null;
 /** Confere de hora em hora: segunda-feira, a partir das 7h (Salvador), manda uma vez por semana. */
 export function agendarResumoSemanal() {
-  if (_agendado || !configEmail().pronto) return;
+  if (_agendado) return;
   const conferir = async () => {
+    if (!(await configResumo()).pronto) return;
     const agora = new Date();
     const hoje = hojeBahia(agora);
     const hora = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "America/Bahia", hour: "2-digit", hour12: false }).format(agora));
@@ -119,7 +111,7 @@ export const resumoRouter = router({
   previa: protectedProcedure.input(z.object({}).optional()).query(async ({ ctx }) => {
     soAdmin(ctx);
     const r = await montarResumo();
-    const cfg = configEmail();
+    const cfg = await configResumo();
     return { assunto: r.assunto, blocos: r.blocos, configurado: cfg.pronto, para: cfg.para };
   }),
   enviarAgora: protectedProcedure.mutation(async ({ ctx }) => {

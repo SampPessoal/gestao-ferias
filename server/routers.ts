@@ -175,6 +175,7 @@ import { pontosCorrigirRouter } from "./pontosCorrigir";
 import { vigiaJornadaRouter } from "./vigiaJornada";
 import { desligamentoRouter } from "./desligamento";
 import { indicadoresRouter } from "./indicadores";
+import { avisosRouter } from "./avisos";
 import { jornadaRouter } from "./jornada";
 import { movimentacaoAuxilioNotebook, movimentacaoAuxilioCreche } from "../drizzle/schema";
 
@@ -1975,6 +1976,7 @@ export const appRouter = router({
   vigiaJornada: vigiaJornadaRouter,
   desligamento: desligamentoRouter,
   indicadores: indicadoresRouter,
+  avisos: avisosRouter,
   zoryaFolha: zoryaFolhaRouter,
   zoryaEspelho: zoryaEspelhoRouter,
   auxiliosBonus: router({

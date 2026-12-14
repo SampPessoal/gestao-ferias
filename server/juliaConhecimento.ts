@@ -24,6 +24,7 @@ export const PAGINAS: { nome: string; caminho: string; secao: string; chaves: Re
   { nome: "Setores", caminho: "/setores", secao: "Gestão", chaves: /setores?/, texto: "Cadastro de setores de cada empresa (ex.: Fábrica SSA, Fábrica FSA, Fábrica PA, Live)." },
   { nome: "Relatórios", caminho: "/relatorio", secao: "Gestão", chaves: /relatorios?/, texto: "Relatórios em Excel: colaboradores, férias, histórico, atestados, abonos e outros." },
   { nome: "Feriados", caminho: "/feriados", secao: "Gestão", chaves: /feriados?/, texto: "Feriados usados nos cálculos (nacionais, da Bahia e de Salvador)." },
+  { nome: "Avisos automáticos", caminho: "/avisos", secao: "Gestão", chaves: /avisos?( automaticos?)?|e-?mails? automaticos?|lembretes? por e-?mail|notifica/, texto: "E-mails que o sistema manda sozinho (cada um liga e desliga): ponto esquecido ontem, férias em 7 dias, exame vencendo, parabéns no aniversário e, para o gestor de cada setor, quem não bateu ponto às 10h. Também fica a chave do serviço de e-mail (Resend), o remetente e os e-mails do RH." },
   { nome: "Indicadores", caminho: "/indicadores", secao: "Gestão", chaves: /indicadores?|rotatividade|turnover|absenteismo|tempo de casa|people analytics/, texto: "Painel mês a mês (12 meses): ativos, admissões, desligamentos, rotatividade, absenteísmo (atestados + faltas do Zorya), horas extras por setor, custo de benefícios por pessoa, tempo de casa e motivos de saída." },
   { nome: "Pendências", caminho: "/pendencias", secao: "Principal", chaves: /pendencias?|pendente/, texto: "Tudo o que precisa de atenção do RH agora, por área (férias vencendo, contrato de experiência vencendo, checklist de desligamento, vigia da jornada, cadastros incompletos, exames, ponto etc.), com link para resolver." },
   { nome: "Cadastros", caminho: "/cadastros", secao: "Gestão", chaves: /cadastros|usuarios/, texto: "Usuários do sistema e permissões (administrador ou usuário)." },
@@ -115,7 +116,8 @@ export const REGRAS_TEXTO: { chaves: RegExp; titulo: string; linhas: [string, st
     ["Subsídio", "a empresa paga 70% do Prata QC do titular, da mesma empresa e faixa etária, limitado ao valor do plano."],
     ["Dependente", "sem subsídio: o colaborador paga o valor inteiro."],
     ["Faixa etária", "muda sozinha no dia do aniversário do beneficiário."],
-    ["Indicadores", "\"indicadores\", \"rotatividade\", \"absenteísmo\", \"tempo de casa\", \"horas extras por setor\", \"custo por colaborador\""],
+    ["Avisos automáticos", "na tela Gestão › Avisos automáticos (só administradores): liga cada aviso por e-mail, cadastra o gestor de cada setor, vê a prévia do dia e o histórico"],
+  ["Indicadores", "\"indicadores\", \"rotatividade\", \"absenteísmo\", \"tempo de casa\", \"horas extras por setor\", \"custo por colaborador\""],
   ["Desligamento", "inativar o colaborador tira ele e os dependentes do plano."],
   ] },
   { chaves: /odonto|odontoprev/, titulo: "Regras do odontológico (OdontoPrev)", linhas: [
