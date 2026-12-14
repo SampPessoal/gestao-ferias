@@ -32,7 +32,7 @@ import {
   Shield, UserCircle, ShieldCheck, Wallet, Palmtree,
   CalendarCheck, ChevronRight, Settings, Bell, FileSpreadsheet, MapPin, Heart, Receipt, ArrowLeftRight, Sparkles,
   Eye, EyeOff
-, Smile , Cake, ClipboardCheck, History, PiggyBank, Fingerprint, Clock, ChevronDown, CloudDownload, BarChart3 } from "lucide-react";
+, Smile , Cake, ClipboardCheck, History, PiggyBank, Fingerprint, Clock, ChevronDown, CloudDownload, BarChart3, BellRing } from "lucide-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { usePrivacy } from "@/contexts/PrivacyContext";
 import { useLocation } from "wouter";
@@ -119,6 +119,7 @@ const zoryaAdminItems = [
 
 const adminItem = { icon: UserCog, label: "Cadastros", path: "/cadastros" };
 const historicoItem = { icon: History, label: "Histórico de alterações", path: "/historico" };
+const avisosItem = { icon: BellRing, label: "Avisos automáticos", path: "/avisos" };
 const configItem = { icon: Settings, label: "Configurações", path: "/configuracoes" };
 
 const SIDEBAR_WIDTH_KEY = "sidebar-width";
@@ -265,7 +266,7 @@ function DashboardLayoutContent({ children, setSidebarWidth, noPadding, stickyHe
   if (isLoading) return <DashboardLayoutSkeleton />;
 
   const allGroups = isAdmin
-    ? [...menuGroups.slice(0, 5), { label: "Gestão", items: [...menuGroups[5].items, historicoItem, configItem, adminItem] }]
+    ? [...menuGroups.slice(0, 5), { label: "Gestão", items: [...menuGroups[5].items, avisosItem, historicoItem, configItem, adminItem] }]
     : menuGroups;
 
   const zoryaSub = isAdmin ? [...zoryaItems, ...zoryaAdminItems] : zoryaItems;
