@@ -6,14 +6,14 @@
 // (assim o turno da noite, que passa da meia-noite, fica numa jornada só). Uma entrada ainda aberta
 // se fecha com a batida seguinte (até 14h depois), mesmo num turno direto.
 // Quem bate só entrada e saída tem o almoço pré-assinalado no Zorya: desconta o intervalo e não acusa almoço.
-// Tolerância da CLT (art. 58 §1º): 10 min por dia na hora extra e na jornada de 6h; 5 min no almoço.
+// Tolerância de 10 min por dia (CLT art. 58 §1º) na hora extra, na jornada de 6h e no almoço (alerta abaixo de 50 min).
 import { paraMin } from "./jornada";
 
 export const LIMITE_HE_MIN = 120;
 export const INTERJORNADA_MIN = 11 * 60;
 export const ALMOCO_MIN = 60;
 const TOLERANCIA_DIA_MIN = 10;
-const TOLERANCIA_ALMOCO_MIN = 5;
+const TOLERANCIA_ALMOCO_MIN = 10;
 const QUEBRA_JORNADA_MIN = 5 * 60;
 const FECHA_ENTRADA_MIN = 14 * 60;
 /** Jornada maior que isso é batida faltando (fica em "Pontos a corrigir"), não hora extra. */
@@ -110,7 +110,7 @@ export function cargaPrevista(j: { entrada: string; saida: string; intervalo: nu
 export const ROTULO_RISCO: Record<RiscoJornada["tipo"], string> = {
   horaExtra: "hora extra acima de 2h",
   interjornada: "descanso menor que 11h entre jornadas",
-  almoco: "sem 1h de almoço",
+  almoco: "almoço menor que 50 min",
 };
 
 /** "3 dia(s) com hora extra acima de 2h · 1 descanso menor que 11h entre jornadas" */
