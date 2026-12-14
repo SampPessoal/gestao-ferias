@@ -170,6 +170,9 @@ type AtestadoForm = {
   tipoAfastamento: string;
   tipo: string;
   observacao: string;
+  horaInicio: string;
+  horaFim: string;
+  local: string;
 };
 const emptyForm: AtestadoForm = {
   colaborador: null,
@@ -180,6 +183,9 @@ const emptyForm: AtestadoForm = {
   tipoAfastamento: "integral",
   tipo: "medico",
   observacao: "",
+  horaInicio: "",
+  horaFim: "",
+  local: "",
 };
 
 // ─── Componente principal ─────────────────────────────────────────────────────
@@ -322,6 +328,9 @@ export default function RelacaoAtestados() {
       tipoAfastamento: r.tipoAfastamento ?? "integral",
       tipo: r.tipo ?? "medico",
       observacao: r.observacao ?? "",
+      horaInicio: r.horas?.inicio ?? "",
+      horaFim: r.horas?.fim ?? "",
+      local: r.horas?.local ?? "",
     });
     setModalOpen(true);
   }
@@ -346,7 +355,31 @@ export default function RelacaoAtestados() {
 
   function salvar() {
     if (!form.colaborador) { toast.error("Selecione o colaborador."); return; }
-    if (!form.dataInicio) { toast.error("Informe a data de início."); return; }
+    const comparecimento = form.tipoAfastamento === "comparecimento";
+    if (!form.dataInicio) { toast.error(comparecimento ? "Informe a data." : "Informe a data de início."); return; }
+    if (comparecimento) {
+      // Comparecimento: um dia só, com o horário em que esteve fora
+      if (!form.horaInicio || !form.horaFim) { toast.error("Informe das que horas até que horas ele ficou fora."); return; }
+      if (form.horaFim <= form.horaInicio) { toast.error("A hora de fim precisa ser depois da hora de início."); return; }
+      const payloadC = {
+        colaboradorId: form.colaborador.id,
+        empresaId: form.colaborador.empresaId ?? null,
+        setorId: form.colaborador.setorId ?? null,
+        dataInicio: form.dataInicio,
+        dataFim: form.dataInicio,
+        diasAfastamento: 1,
+        diasDescontar: 0,
+        tipoAfastamento: "comparecimento" as const,
+        tipo: form.tipo as any,
+        cid: null,
+        medico: null,
+        observacao: form.observacao || null,
+        horas: { inicio: form.horaInicio, fim: form.horaFim, local: form.local.trim() || null },
+      };
+      if (editId) updateMutation.mutate({ id: editId, ...payloadC });
+      else createMutation.mutate(payloadC);
+      return;
+    }
     if (!form.dataFim) { toast.error("Informe a data de fim."); return; }
     if (form.dataFim < form.dataInicio) { toast.error("A data de fim não pode ser anterior ao início."); return; }
     const dias = Number(form.diasAfastamento);
@@ -570,7 +603,10 @@ export default function RelacaoAtestados() {
                                 {tipoInfo.label}
                               </Badge>
                               {r.tipoAfastamento === "comparecimento" ? (
-                                <span className="text-[10px] text-blue-600 font-medium">Comparecimento</span>
+                                <span className="text-[10px] text-blue-600 font-medium">
+                                  Comparecimento{r.horas ? ` · ${r.horas.inicio}–${r.horas.fim}` : ""}
+                                  {r.horas?.local && <span className="block text-muted-foreground font-normal">{r.horas.local}</span>}
+                                </span>
                               ) : (
                                 <span className="text-[10px] text-blue-600 font-medium">Integral</span>
                               )}
@@ -767,6 +803,33 @@ export default function RelacaoAtestados() {
                   : "✅ Não desconta VR/VT — colaborador foi por algumas horas e retornou ao trabalho."}
               </p>
             </div>
+            {form.tipoAfastamento === "comparecimento" ? (
+              <>
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="space-y-1.5">
+                    <Label>Data <span className="text-red-500">*</span></Label>
+                    <Input type="date" value={form.dataInicio} onChange={e => setForm(prev => ({ ...prev, dataInicio: e.target.value, dataFim: e.target.value }))} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Das <span className="text-red-500">*</span></Label>
+                    <Input type="time" value={form.horaInicio} onChange={e => setForm(prev => ({ ...prev, horaInicio: e.target.value }))} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Às <span className="text-red-500">*</span></Label>
+                    <Input type="time" value={form.horaFim} min={form.horaInicio || undefined} onChange={e => setForm(prev => ({ ...prev, horaFim: e.target.value }))} />
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Onde estava</Label>
+                  <Input placeholder="Ex.: Clínica São Lucas, Hospital Aliança, UPA…" maxLength={150} value={form.local} onChange={e => setForm(prev => ({ ...prev, local: e.target.value }))} />
+                  {form.dataInicio && form.horaInicio && form.horaFim && form.horaFim > form.horaInicio && (
+                    <p className="text-xs text-muted-foreground">
+                      Vai ficar registrado: em {formatDateBR(form.dataInicio)}, das {form.horaInicio} às {form.horaFim}{form.local.trim() ? `, em ${form.local.trim()}` : ""}. O ponto desse dia fica justificado em "Pontos a corrigir".
+                    </p>
+                  )}
+                </div>
+              </>
+            ) : (<>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label>Data de Início <span className="text-red-500">*</span></Label>
@@ -808,6 +871,7 @@ export default function RelacaoAtestados() {
                   : "Deixe vazio para descontar o mesmo número de dias de afastamento. Use quando a observação indica um valor diferente."}
               </p>
             </div>
+            </>)}
             <div className="space-y-1.5">
               <Label>Observações</Label>
               <Textarea placeholder="Observações adicionais..." value={form.observacao} onChange={e => setForm(prev => ({ ...prev, observacao: e.target.value }))} rows={5} className="resize-y" />
