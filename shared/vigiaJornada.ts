@@ -33,40 +33,68 @@ const hora = (m: number) => `${String(Math.floor((((m % DIA) + DIA) % DIA) / 60)
  * @param esperadoMin carga prevista por jornada (minutos trabalhados, sem o intervalo); null = 8h
  * @param intervaloPre intervalo pré-assinalado (min) de quem bate só entrada e saída; null = 1h quando passa de 6h
  */
-export function riscosDaJornada(dias: Map<string, string[]>, esperadoMin: number | null, intervaloPre: number | null = null): RiscoJornada[] {
+export type JornadaMedida = { ini: number; fim: number; data: string; trabalhado: number; maiorPausa: number; soEntradaESaida: boolean; valida: boolean };
+
+/** Junta as batidas em jornadas e mede cada uma (minutos trabalhados, maior pausa). */
+export function medirJornadas(dias: Map<string, string[]>, intervaloPre: number | null = null): JornadaMedida[] {
   const marcas = Array.from(dias.entries())
     .flatMap(([d, hs]) => hs.map((h) => paraMin(h)).filter((m): m is number => m != null).map((m) => diaMin(d) + m))
     .sort((a, b) => a - b);
-  // Separa em jornadas
-  const jornadas: number[][] = [];
+  const grupos: number[][] = [];
   for (const m of marcas) {
-    const atual = jornadas.at(-1);
+    const atual = grupos.at(-1);
     const gap = atual ? m - atual[atual.length - 1] : Infinity;
     if (atual && (atual.length % 2 === 1 ? gap <= FECHA_ENTRADA_MIN : gap < QUEBRA_JORNADA_MIN)) atual.push(m);
-    else jornadas.push([m]);
+    else grupos.push([m]);
   }
+  return grupos.map((j) => {
+    const ini = j[0], fim = j[j.length - 1];
+    // batida faltando ou jornada impossível: vai para "Pontos a corrigir"
+    const valida = j.length >= 2 && j.length % 2 === 0 && fim - ini <= JORNADA_MAX_MIN;
+    let trabalhado = 0, maiorPausa = 0;
+    if (valida) {
+      for (let i = 0; i + 1 < j.length; i += 2) trabalhado += j[i + 1] - j[i];
+      for (let i = 1; i + 1 < j.length; i += 2) maiorPausa = Math.max(maiorPausa, j[i + 1] - j[i]);
+      if (j.length === 2 && trabalhado > 6 * 60) trabalhado -= intervaloPre ?? ALMOCO_MIN;
+    }
+    return { ini, fim, data: dataDe(ini), trabalhado, maiorPausa, soEntradaESaida: j.length === 2, valida };
+  });
+}
+
+/**
+ * @param dias data → horários batidos ("HH:MM"), dias passados completos
+ * @param esperadoMin carga prevista por jornada (minutos trabalhados, sem o intervalo); null = 8h
+ * @param intervaloPre intervalo pré-assinalado (min) de quem bate só entrada e saída; null = 1h quando passa de 6h
+ */
+export function riscosDaJornada(dias: Map<string, string[]>, esperadoMin: number | null, intervaloPre: number | null = null): RiscoJornada[] {
   const esperado = esperadoMin ?? 8 * 60;
   const riscos: RiscoJornada[] = [];
   let fimAnterior: number | null = null;
-  for (const j of jornadas) {
-    const ini = j[0], fim = j[j.length - 1], data = dataDe(ini);
-    // batida faltando ou jornada impossível: vai para "Pontos a corrigir" e não serve de referência
-    if (j.length < 2 || j.length % 2 !== 0 || fim - ini > JORNADA_MAX_MIN) { fimAnterior = null; continue; }
+  for (const j of medirJornadas(dias, intervaloPre)) {
+    const { ini, fim, data, trabalhado, maiorPausa } = j;
+    if (!j.valida) { fimAnterior = null; continue; }
     if (fimAnterior != null) {
       const descanso = ini - fimAnterior;
       if (descanso < INTERJORNADA_MIN) riscos.push({ tipo: "interjornada", data, minutos: descanso, texto: `${br(data)}: só ${hhmm(descanso)} de descanso desde a saída anterior (${hora(fimAnterior)})` });
     }
     fimAnterior = fim;
-    let trabalhado = 0, maiorPausa = 0;
-    for (let i = 0; i + 1 < j.length; i += 2) trabalhado += j[i + 1] - j[i];
-    for (let i = 1; i + 1 < j.length; i += 2) maiorPausa = Math.max(maiorPausa, j[i + 1] - j[i]);
-    const soEntradaESaida = j.length === 2;
-    if (soEntradaESaida && trabalhado > 6 * 60) trabalhado -= intervaloPre ?? ALMOCO_MIN;
     const extra = trabalhado - esperado;
     if (extra > LIMITE_HE_MIN + TOLERANCIA_DIA_MIN) riscos.push({ tipo: "horaExtra", data, minutos: extra, texto: `${br(data)}: ${hhmm(extra)} de hora extra (trabalhou ${hhmm(trabalhado)}, ${hora(ini)}–${hora(fim)})` });
-    if (!soEntradaESaida && trabalhado > 6 * 60 + TOLERANCIA_DIA_MIN && maiorPausa < ALMOCO_MIN - TOLERANCIA_ALMOCO_MIN) riscos.push({ tipo: "almoco", data, minutos: maiorPausa, texto: `${br(data)}: trabalhou ${hhmm(trabalhado)} com só ${maiorPausa} min de intervalo` });
+    if (!j.soEntradaESaida && trabalhado > 6 * 60 + TOLERANCIA_DIA_MIN && maiorPausa < ALMOCO_MIN - TOLERANCIA_ALMOCO_MIN) riscos.push({ tipo: "almoco", data, minutos: maiorPausa, texto: `${br(data)}: trabalhou ${hhmm(trabalhado)} com só ${maiorPausa} min de intervalo` });
   }
   return riscos;
+}
+
+/** Minutos de hora extra por mês ("AAAA-MM"), acima da carga prevista mais a tolerância de 10 min. */
+export function extrasPorMes(dias: Map<string, string[]>, esperadoMin: number | null, intervaloPre: number | null = null): Map<string, number> {
+  const esperado = esperadoMin ?? 8 * 60;
+  const out = new Map<string, number>();
+  for (const j of medirJornadas(dias, intervaloPre)) {
+    if (!j.valida) continue;
+    const extra = j.trabalhado - esperado;
+    if (extra > TOLERANCIA_DIA_MIN) out.set(j.data.slice(0, 7), (out.get(j.data.slice(0, 7)) ?? 0) + extra);
+  }
+  return out;
 }
 
 /** Carga prevista por jornada a partir da jornada cadastrada (saída − entrada − intervalo). */
