@@ -3,6 +3,7 @@
 //  • Jornadas e pontualidade: atrasos de uma pessoa ou ranking no mês, jornada cadastrada e alterar jornada (prévia + Confirmar).
 //  • Pontos a corrigir de uma pessoa num período.
 //  • Pendências do sistema.
+//  • Contrato de experiência (45/90 dias ou 1 ano): quem está em experiência e quem vence.
 //  • Folha do Zorya: atualizar agora e ver quando foi a última atualização.
 // Usa as mesmas rotinas das telas (chamadas com o usuário logado), então os números são os mesmos.
 import { acharPorNome, type Colab, mesNaPergunta, nomeBonito, palavrasDoNome, type RespostaJulia } from "./julia";
@@ -60,7 +61,36 @@ export async function tentarPontoMais(pergunta: string, cs: Colab[], ctx: unknow
   // Férias atrasadas/vencidas, relatórios e comandos de folga seguem para os outros blocos da Júlia
   const deFerias = /\bferias\b|\bvencid\w*\b|\brelatorio\b|\bplanilha\b|\bexcel\b/.test(t);
   if (deFerias) return (await pendencias(t, ctx)) ?? (await folhaZorya(t, ctx));
-  return (await pendencias(t, ctx)) ?? (await folhaZorya(t, ctx)) ?? (await pontosACorrigir(t, cs, ctx)) ?? (await jornadaCmd(t, cs, ctx)) ?? (await atrasos(t, cs, ctx)) ?? (await aoVivo(t, ctx));
+  return (await experiencia(t)) ?? (await pendencias(t, ctx)) ?? (await folhaZorya(t, ctx)) ?? (await pontosACorrigir(t, cs, ctx)) ?? (await jornadaCmd(t, cs, ctx)) ?? (await atrasos(t, cs, ctx)) ?? (await aoVivo(t, ctx));
+}
+
+// ── Contrato de experiência ──
+export const PEDE_EXPERIENCIA = /\b(contratos? de |periodo de |em )?experiencia\b|\b45 (e|\+) 45\b|\b(efetivar|efetivacao)\b/;
+async function experiencia(t: string): Promise<R | null> {
+  if (!PEDE_EXPERIENCIA.test(t) || /\bcomo (faco|fazer|funciona)\b/.test(t)) return null;
+  const { getDb } = await import("./db");
+  const { colaboradores } = await import("../drizzle/schema");
+  const { eq } = await import("drizzle-orm");
+  const { situacaoExperiencia, avisarExperiencia, decisaoExperiencia } = await import("../shared/experiencia");
+  const db = await getDb();
+  if (!db) return { texto: "Não consegui abrir o banco agora." };
+  const hoje = hojeBahia();
+  const rows = await db.select({ id: colaboradores.id, nome: colaboradores.nome, admissao: colaboradores.admissao, contratoExperiencia: colaboradores.contratoExperiencia, vinculo: colaboradores.vinculo })
+    .from(colaboradores).where(eq(colaboradores.status, "ativo"));
+  const iso = (d: unknown) => (d instanceof Date ? d.toISOString().slice(0, 10) : d ? String(d).slice(0, 10) : null);
+  const lista = rows.map((c) => ({ c, f: situacaoExperiencia({ admissao: iso(c.admissao), contratoExperiencia: c.contratoExperiencia, vinculo: c.vinculo }, hoje) }))
+    .filter((x): x is { c: typeof x.c; f: NonNullable<typeof x.f> } => !!x.f).sort((a, b) => a.f.fim.localeCompare(b.f.fim));
+  if (!lista.length) return { titulo: "Contrato de experiência", texto: "Ninguém está em contrato de experiência agora." };
+  const vencendo = lista.filter((x) => avisarExperiencia(x.f));
+  const quando = (n: number) => (n === 0 ? "hoje" : n === 1 ? "amanhã" : `em ${n} dias`);
+  return {
+    titulo: `Contrato de experiência — ${lista.length} pessoa(s)`,
+    texto: (vencendo.length
+      ? `${vencendo.length} vence(m) nos próximos 15 dias: ${vencendo.map((x) => `${nomeBonito(x.c.nome)} (${x.f.fase}, ${br(x.f.fim)}, ${quando(x.f.falta)} — ${decisaoExperiencia(x.f)})`).join("; ")}.`
+      : "Nenhum contrato vence nos próximos 15 dias.")
+      + (lista.some((x) => x.f.presumido) ? " (* contrato não informado no cadastro; considerei 45 + 45)" : ""),
+    tabela: { colunas: ["Nome", "Fase", "Vence", "Falta"], linhas: lista.map((x) => [nomeBonito(x.c.nome), x.f.fase + (x.f.presumido ? " *" : ""), br(x.f.fim), quando(x.f.falta)]) },
+  };
 }
 
 // ── Pendências ──
