@@ -24,7 +24,7 @@ function ResumoEmail({ aberto, onClose }: { aberto: boolean; onClose: () => void
             <p className={`text-xs rounded-lg border px-3 py-2 ${data.configurado ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-amber-200 bg-amber-50 text-amber-800"}`}>
               {data.configurado
                 ? <>Vai sozinho toda segunda-feira de manhã para <strong>{data.para.join(", ")}</strong>.</>
-                : <>O envio ainda não está ligado: falta o Juaci colocar a chave do serviço de e-mail no Railway. Enquanto isso, esta é a prévia do que vai chegar.</>}
+                : <>O envio ainda não está ligado: falta a chave do serviço de e-mail e os e-mails do RH, em Gestão › Avisos automáticos. Enquanto isso, esta é a prévia do que vai chegar.</>}
             </p>
             <p className="text-sm font-semibold">{data.assunto}</p>
             {data.blocos.map((b) => (

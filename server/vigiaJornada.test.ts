@@ -42,7 +42,7 @@ describe("Vigia da jornada", () => {
     expect(riscosDaJornada(m({ "2026-12-01": ["07:00", "12:00", "13:00"] }), 480)).toEqual([]);
   });
   it("resumo e frases da Júlia", () => {
-    expect(resumoRiscos(riscosDaJornada(m({ "2026-12-01": ["07:00", "12:00", "12:20", "19:30"] }), 480))).toBe("1× hora extra acima de 2h · 1× sem 1h de almoço");
+    expect(resumoRiscos(riscosDaJornada(m({ "2026-12-01": ["07:00", "12:00", "12:20", "19:30"] }), 480))).toBe("1× hora extra acima de 2h · 1× almoço menor que 50 min");
     for (const q of ["vigia da jornada", "riscos trabalhistas", "quem ficou sem almoço", "hora extra acima de 2h", "vigia da jornada do davi"]) expect(PEDE_VIGIA.test(q.normalize("NFD").replace(/[̀-ͯ]/g, ""))).toBe(true);
   });
 });
