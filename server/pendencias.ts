@@ -197,6 +197,17 @@ export async function carregarPendencias(): Promise<{ hoje: string; secoes: Seca
   // Ponto do Zorya (só aparece quando a sincronização automática já guardou marcações)
   const ponto = await comLimite("ponto (Zorya)", import("./zoryaSync").then((m) => m.carregarSecaoPonto(hoje)), null, falhas, 10_000);
   if (ponto) secoes.push(ponto);
+  // Vigia da jornada (risco trabalhista): hora extra > 2h, descanso < 11h, sem almoço, banco de horas alto
+  const vigia = await comLimite("vigia da jornada", import("./vigiaJornada").then(async (m) => ({ m, r: await m.vigiarJornadas() })), null, falhas, 25_000);
+  if (vigia) {
+    const { m, r } = vigia;
+    secoes.push({
+      chave: "jornada", titulo: "Vigia da jornada (risco trabalhista)",
+      descricao: `Últimos ${m.DIAS_VIGIA} dias: hora extra acima de 2h, descanso menor que 11h entre jornadas, sem 1h de almoço e banco de horas acima de 40h`,
+      link: "/zorya/registros-ponto",
+      itens: r.pessoas.map((p) => ({ id: p.id, nome: p.nome, detalhe: m.detalheVigia(p), urgente: p.riscos.length >= 3 || p.banco != null })),
+    });
+  }
   console.log(`[pendências] montadas em ${Date.now() - t0} ms${falhas.length ? ` (falharam: ${falhas.join(", ")})` : ""}`);
   return { hoje, secoes, falhas };
 }

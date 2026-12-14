@@ -31,7 +31,7 @@ async function ativos(): Promise<Ativo[]> {
 const _manuais = new Set<string>();
 /** Batidas que o Zorya conta mas vieram repetidas no mesmo minuto: "id|data" → horários repetidos. */
 const _repetidas = new Map<string, { hora: string; vezes: number }[]>();
-async function batidasGuardadas(inicio: string, fim: string, ids?: number[]): Promise<Map<number, Map<string, string[]>>> {
+export async function batidasGuardadas(inicio: string, fim: string, ids?: number[]): Promise<Map<number, Map<string, string[]>>> {
   const mapa = new Map<number, Map<string, string[]>>();
   const db = (await getDb())!;
   const [t] = (await db.execute(sql`SELECT to_regclass('public."zoryaMarcacao"') IS NOT NULL AS existe`)) as unknown as { existe: boolean }[];
