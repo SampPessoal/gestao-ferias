@@ -27,6 +27,8 @@ const HistoricoAlteracoes = lazy(() => import("./pages/HistoricoAlteracoes"));
 const Custos = lazy(() => import("./pages/Custos"));
 const Indicadores = lazy(() => import("./pages/Indicadores"));
 const Avisos = lazy(() => import("./pages/Avisos"));
+const AdmissaoDigital = lazy(() => import("./pages/AdmissaoDigital"));
+const AdmissaoPublica = lazy(() => import("./pages/AdmissaoPublica"));
 const Configuracoes = lazy(() => import("./pages/Configuracoes"));
 const SystemLogin       = lazy(() => import("./pages/SystemLogin"));
 const Cadastros         = lazy(() => import("./pages/Cadastros"));
@@ -125,6 +127,7 @@ function Router() {
             <Route path="/custos" component={() => <Custos />} />
             <Route path="/indicadores" component={() => <Indicadores />} />
             <Route path="/avisos" component={() => <Avisos />} />
+            <Route path="/admissao-digital" component={() => <AdmissaoDigital />} />
             <Route path="/configuracoes" component={() => <ProtectedLayout adminOnly><Configuracoes /></ProtectedLayout>} />
             <Route path="/historico" component={() => <ProtectedLayout adminOnly><HistoricoAlteracoes /></ProtectedLayout>} />
             <Route path="/cadastros" component={() => <ProtectedLayout adminOnly><Cadastros /></ProtectedLayout>} />
@@ -157,7 +160,10 @@ function App() {
       <ThemeProvider defaultTheme="light">
         <TooltipProvider>
           <Toaster />
-          <Router />
+          {/* Link da admissão digital: página pública (sem login), fora do layout do sistema */}
+          {/^\/admissao\/[A-Za-z0-9_-]{20,64}\/?$/.test(window.location.pathname)
+            ? <Suspense fallback={<PageLoader />}><AdmissaoPublica token={window.location.pathname.split("/")[2]} /></Suspense>
+            : <Router />}
         </TooltipProvider>
       </ThemeProvider>
     </ErrorBoundary>
