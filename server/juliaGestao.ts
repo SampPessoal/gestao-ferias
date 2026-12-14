@@ -11,10 +11,13 @@ export const PEDE_MOTIVOS = /\bmotivos? (de |do |dos )?(desligamento|saida|demis
 
 export const PEDE_INDICADOR = /\b(indicadores?|people analytics|rotatividade|turnover|absenteismo|tempo de casa|tempo medio de casa|horas? extras? (por|de cada) setor|custo (medio )?por (colaborador|pessoa|funcionario)|quantas? (admissoes|contratacoes|demissoes|desligamentos))\b/;
 
+export const PEDE_ADMISSAO = /\badmiss(ao|oes) (digital|digitais|em andamento|pendentes?|abertas?)\b|\bconvites? de admissao\b|\bquem (esta|ta) (fazendo|preenchendo) (a )?admissao\b/;
+
 export async function tentarGestao(pergunta: string, cs: Colab[]): Promise<R | null> {
   const t = norm(pergunta);
   if (/\bcomo (faco|fazer|funciona)\b/.test(t)) return null;
   if (PEDE_INDICADOR.test(t)) return indicadores(t);
+  if (PEDE_ADMISSAO.test(t)) return admissoes();
   if (PEDE_MOTIVOS.test(t)) return motivos();
   if (PEDE_CHECKLIST.test(t)) return checklist(t, cs);
   return null;
@@ -96,5 +99,18 @@ async function indicadores(t: string): Promise<R> {
     titulo: "Indicadores — últimos 12 meses",
     texto: `Rotatividade em 12 meses: ${pct(turnover)} (${ano.adm} admissões, ${ano.desl} desligamentos). Absenteísmo em ${rotMes(u.mes)}: ${pct(u.absenteismo)} (${u.diasAtestado} dia(s) de atestado, ${u.faltas} falta(s)). Ativos hoje: ${u.quadro}. Tempo médio de casa: ${textoMeses(d.tempoCasa.mediaMeses)}.${d.custo ? ` Custo de benefícios por pessoa: ${brl(d.custo.porColaborador)}.` : ""}`,
     tabela: { colunas: ["Mês", "Ativos", "Admissões", "Desligamentos", "Rotatividade", "Absenteísmo"], linhas },
+  };
+}
+
+async function admissoes(): Promise<R> {
+  const { listarAdmissoes } = await import("./admissaoDigital");
+  const { STATUS_ADMISSAO, pendenciasAdmissao } = await import("../shared/admissaoDigital");
+  const l = (await listarAdmissoes()).filter((a) => a.status !== "cancelado" && a.status !== "concluido");
+  if (!l.length) return { titulo: "Admissão digital", texto: "Nenhuma admissão em andamento. Para mandar o link a um novo colaborador: Gestão › Admissão digital › Novo convite." };
+  const enviados = l.filter((a) => a.status === "enviado").length;
+  return {
+    titulo: `Admissão digital — ${l.length} em andamento`,
+    texto: enviados ? `${enviados} já enviou tudo e está esperando você conferir e criar o cadastro (Gestão › Admissão digital).` : "Ninguém terminou de preencher ainda.",
+    tabela: { colunas: ["Nome", "Situação", "Faltam", "Link vale até"], linhas: l.map((a) => [a.convite.nome, STATUS_ADMISSAO[a.status], String(pendenciasAdmissao(a.dados, a.docs).length), br(a.validoAte)]) },
   };
 }
