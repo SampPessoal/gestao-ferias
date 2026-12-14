@@ -29,6 +29,9 @@ const Indicadores = lazy(() => import("./pages/Indicadores"));
 const Avisos = lazy(() => import("./pages/Avisos"));
 const AdmissaoDigital = lazy(() => import("./pages/AdmissaoDigital"));
 const AdmissaoPublica = lazy(() => import("./pages/AdmissaoPublica"));
+const Desempenho = lazy(() => import("./pages/Desempenho"));
+const AvaliacaoPublica = lazy(() => import("./pages/AvaliacaoPublica"));
+const ClimaPublica = lazy(() => import("./pages/ClimaPublica"));
 const Configuracoes = lazy(() => import("./pages/Configuracoes"));
 const SystemLogin       = lazy(() => import("./pages/SystemLogin"));
 const Cadastros         = lazy(() => import("./pages/Cadastros"));
@@ -128,6 +131,7 @@ function Router() {
             <Route path="/indicadores" component={() => <Indicadores />} />
             <Route path="/avisos" component={() => <Avisos />} />
             <Route path="/admissao-digital" component={() => <AdmissaoDigital />} />
+            <Route path="/desempenho" component={() => <Desempenho />} />
             <Route path="/configuracoes" component={() => <ProtectedLayout adminOnly><Configuracoes /></ProtectedLayout>} />
             <Route path="/historico" component={() => <ProtectedLayout adminOnly><HistoricoAlteracoes /></ProtectedLayout>} />
             <Route path="/cadastros" component={() => <ProtectedLayout adminOnly><Cadastros /></ProtectedLayout>} />
@@ -160,10 +164,13 @@ function App() {
       <ThemeProvider defaultTheme="light">
         <TooltipProvider>
           <Toaster />
-          {/* Link da admissão digital: página pública (sem login), fora do layout do sistema */}
-          {/^\/admissao\/[A-Za-z0-9_-]{20,64}\/?$/.test(window.location.pathname)
-            ? <Suspense fallback={<PageLoader />}><AdmissaoPublica token={window.location.pathname.split("/")[2]} /></Suspense>
-            : <Router />}
+          {/* Links públicos (sem login), fora do layout do sistema: admissão digital, avaliação e pesquisa de clima */}
+          {(() => {
+            const m = /^\/(admissao|avaliacao|clima)\/([A-Za-z0-9_-]{20,64})\/?$/.exec(window.location.pathname);
+            if (!m) return <Router />;
+            const Pagina = m[1] === "admissao" ? AdmissaoPublica : m[1] === "avaliacao" ? AvaliacaoPublica : ClimaPublica;
+            return <Suspense fallback={<PageLoader />}><Pagina token={m[2]} /></Suspense>;
+          })()}
         </TooltipProvider>
       </ThemeProvider>
     </ErrorBoundary>
