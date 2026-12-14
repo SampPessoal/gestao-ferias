@@ -214,9 +214,10 @@ export async function carregarPendencias(): Promise<{ hoje: string; secoes: Seca
     const { m, r } = vigia;
     secoes.push({
       chave: "jornada", titulo: "Vigia da jornada (risco trabalhista)",
-      descricao: `Últimos ${m.DIAS_VIGIA} dias: hora extra acima de 2h, descanso menor que 11h entre jornadas, sem 1h de almoço e banco de horas acima de 40h`,
+      descricao: `Últimos ${m.DIAS_VIGIA} dias, quem repetiu: hora extra acima de 2h, descanso menor que 11h, almoço menor que 50 min, banco de horas acima de 40h. Dias de cada um: pergunte à Júlia "vigia da jornada do Fulano"`,
       link: "/zorya/registros-ponto",
-      itens: r.pessoas.map((p) => ({ id: p.id, nome: p.nome, detalhe: m.detalheVigia(p), urgente: p.riscos.length >= 3 || p.banco != null })),
+      // Só quem repetiu (2 ou mais ocorrências) ou tem banco de horas alto; o detalhe completo fica na Júlia
+      itens: r.pessoas.filter((p) => p.riscos.length >= 2 || p.banco != null).map((p) => ({ id: p.id, nome: p.nome, detalhe: m.detalheVigia(p), urgente: p.riscos.length >= 5 || p.banco != null })),
     });
   }
   console.log(`[pendências] montadas em ${Date.now() - t0} ms${falhas.length ? ` (falharam: ${falhas.join(", ")})` : ""}`);
