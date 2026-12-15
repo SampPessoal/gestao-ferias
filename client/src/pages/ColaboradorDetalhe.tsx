@@ -605,7 +605,7 @@ export default function ColaboradorDetalhe({ id }: { id: number }) {
         })}
       </nav>
 
-      {abaFicha === "beneficios" && <ResumoBeneficios colaboradorId={id} />}
+      {abaFicha === "beneficios" && <ResumoBeneficios colaboradorId={id} inativo={isInativo} />}
       {abaFicha === "atestados" && <AtestadosColaborador colaboradorId={id} />}
 
       {/* Aba "Dados do Colaborador": os cartões da ficha (ficam montados para não perder o que está sendo editado) */}
