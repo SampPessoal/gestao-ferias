@@ -2429,7 +2429,14 @@ export type PlanilhaVRVTColaborador = {
   vtFixoQ2?: number;
   geralVT: number;
   totalGeral: number;
+  /** Feriados da cidade do interior desta pessoa no mês (descontados só dela). */
+  feriadosLocais?: { data: string; nome: string; cidade: string }[];
 };
+
+/** Cidade do interior sem a UF, para comparar ("Paulo Afonso - BA" → "PAULO AFONSO"). */
+export function cidadeChave(s: string | null | undefined): string {
+  return (s ?? "").split(" - ")[0].normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z ]/g, " ").replace(/\s+/g, " ").trim();
+}
 
 export type PlanilhaVRVTSetor = {
   setorId: number | null;
@@ -2512,16 +2519,18 @@ export async function getPlanilhaVRVT(
   diasQ2: number;
   valorVR: number;
   feriadosDescontados: { data: string; nome: string }[];
+  feriadosLocais: { data: string; nome: string; cidade: string; pessoas: string[] }[];
 }> {
   const db = await getDb();
-  if (!db) return { setores: [], diasUteis: 0, diasQ1: 0, diasQ2: 0, valorVR: 39.52, feriadosDescontados: [] };
+  if (!db) return { setores: [], diasUteis: 0, diasQ1: 0, diasQ2: 0, valorVR: 39.52, feriadosDescontados: [], feriadosLocais: [] };
 
   // Buscar feriados ativos do mês — inclui recorrentes (qualquer ano, mesmo dia/mês) e não-recorrentes do ano exato
   const mesPad = String(mes).padStart(2, '0');
   const todosFeriados = await db.select().from(feriados).where(eq(feriados.ativo, true));
   const feriadosSet = new Set<string>(); // feriados universais (nacional, estadual, municipal sem restrição)
   const feriadosNomeMap = new Map<string, string>();
-  const municipaisRestritos: { key: string; nome: string; setorIds: number[] }[] = [];
+  // Municipal "restrito": só vale para quem é do setor marcado ou da cidade do interior do feriado (Salvador vale para todos)
+  const municipaisRestritos: { key: string; nome: string; setorIds: number[]; cidade: string; cidadeNome: string }[] = [];
   for (let fi = 0; fi < todosFeriados.length; fi++) {
     const f = todosFeriados[fi];
     const dataFeriado = parseDateCol(f.data);
@@ -2531,39 +2540,44 @@ export async function getPlanilhaVRVT(
     const isNoMes = f.recorrente ? fMes === mes : (fAno === ano && fMes === mes);
     if (!isNoMes) continue;
     const key = `${ano}-${String(fMes).padStart(2, '0')}-${String(fDia).padStart(2, '0')}`;
-    if (f.tipo === 'municipal' && (f as any).setoresAfetados) {
+    if (f.tipo === 'municipal') {
       let setorIds: number[] = [];
-      try { setorIds = JSON.parse((f as any).setoresAfetados); } catch { setorIds = []; }
-      if (setorIds.length > 0) {
-        municipaisRestritos.push({ key, nome: f.nome, setorIds });
-        feriadosNomeMap.set(key, f.nome);
+      try { setorIds = (f as any).setoresAfetados ? JSON.parse((f as any).setoresAfetados) : []; } catch { setorIds = []; }
+      const cidade = cidadeChave((f as any).municipio);
+      const ehDoInterior = !!cidade && cidade !== "SALVADOR";
+      if (setorIds.length > 0 || ehDoInterior) {
+        municipaisRestritos.push({ key, nome: f.nome, setorIds, cidade: ehDoInterior ? cidade : "", cidadeNome: (f as any).municipio ?? "" });
         continue;
       }
     }
     feriadosSet.add(key);
     feriadosNomeMap.set(key, f.nome);
   }
-  const getFeriadosSetColab = (colabSetorId: number | null | undefined): Set<string> => {
+  const valeParaColab = (mr: { setorIds: number[]; cidade: string }, colabSetorId: number | null | undefined, colabCidade?: string | null) =>
+    (!!colabSetorId && mr.setorIds.includes(colabSetorId)) || (!!mr.cidade && cidadeChave(colabCidade) === mr.cidade);
+  const getFeriadosSetColab = (colabSetorId: number | null | undefined, colabCidade?: string | null): Set<string> => {
     if (municipaisRestritos.length === 0) return feriadosSet;
     const s = new Set<string>(feriadosSet);
     for (let ri = 0; ri < municipaisRestritos.length; ri++) {
       const mr = municipaisRestritos[ri];
-      if (colabSetorId && mr.setorIds.includes(colabSetorId)) s.add(mr.key);
+      if (valeParaColab(mr, colabSetorId, colabCidade)) s.add(mr.key);
     }
     return s;
   };
   // Feriado em qualquer data (usado nos atestados do mês anterior): recorrente pelo dia/mês, senão pela data exata;
   // municipal com setores definidos só vale para esses setores
-  const ehFeriadoEm = (dataStr: string, setorDoColab?: number | null): boolean => {
+  const ehFeriadoEm = (dataStr: string, setorDoColab?: number | null, cidadeDoColab?: string | null): boolean => {
     for (const f of todosFeriados) {
       const df = parseDateCol(f.data);
       const chave = `${df.getUTCFullYear()}-${String(df.getUTCMonth() + 1).padStart(2, '0')}-${String(df.getUTCDate()).padStart(2, '0')}`;
       const bate = f.recorrente ? chave.slice(5) === dataStr.slice(5) : chave === dataStr;
       if (!bate) continue;
-      if (f.tipo === 'municipal' && (f as any).setoresAfetados) {
+      if (f.tipo === 'municipal') {
         let ids: number[] = [];
-        try { ids = JSON.parse((f as any).setoresAfetados); } catch { ids = []; }
-        if (ids.length > 0 && !(setorDoColab && ids.includes(setorDoColab))) continue;
+        try { ids = (f as any).setoresAfetados ? JSON.parse((f as any).setoresAfetados) : []; } catch { ids = []; }
+        const cid = cidadeChave((f as any).municipio);
+        const cidInterior = cid && cid !== "SALVADOR" ? cid : "";
+        if ((ids.length > 0 || cidInterior) && !valeParaColab({ setorIds: ids, cidade: cidInterior }, setorDoColab, cidadeDoColab)) continue;
       }
       return true;
     }
@@ -2594,6 +2608,7 @@ export async function getPlanilhaVRVT(
       empresaNome: empresas.nome,
       setorNome: setores.nome,
       admissao: colaboradores.admissao,
+      cidadeInterior: colaboradores.cidadeInterior,
     })
     .from(colaboradores)
     .leftJoin(empresas, eq(colaboradores.empresaId, empresas.id))
@@ -2622,6 +2637,7 @@ export async function getPlanilhaVRVT(
   const fimMesStr = `${ano}-${mesPad}-${String(ultimoDiaMes).padStart(2, '0')}`;
 
   const ausenciaFeriasMap = new Map<number, number>(); // colaboradorId -> dias de férias
+  const locaisMap = new Map<string, { data: string; nome: string; cidade: string; pessoas: string[] }>();
 
   const feriasDoMes = await db
     .select({
@@ -2688,8 +2704,10 @@ export async function getPlanilhaVRVT(
       diasDescontar: atestados.diasDescontar,
       tipoAfastamento: atestados.tipoAfastamento,
       setorId: atestados.setorId,
+      cidadeInterior: colaboradores.cidadeInterior,
     })
     .from(atestados)
+    .leftJoin(colaboradores, eq(atestados.colaboradorId, colaboradores.id))
     .where(
       and(
         sql`${atestados.tipoAfastamento} = 'integral'` as any,
@@ -2706,7 +2724,7 @@ export async function getPlanilhaVRVT(
     // atestado de quinta a domingo desconta 2 dias (quinta e sexta).
     const diasUteis = atest.diasDescontar != null
       ? atest.diasDescontar
-      : diasUteisDoAtestado(toDateStrSafe(atest.dataInicio), toDateStrSafe(atest.dataFim), atest.diasAfastamento, (d) => ehFeriadoEm(d, atest.setorId));
+      : diasUteisDoAtestado(toDateStrSafe(atest.dataInicio), toDateStrSafe(atest.dataFim), atest.diasAfastamento, (d) => ehFeriadoEm(d, atest.setorId, atest.cidadeInterior));
     if (diasUteis <= 0) continue;
     ausenciaMap.set(
       atest.colaboradorId,
@@ -2742,9 +2760,22 @@ export async function getPlanilhaVRVT(
     const vtExtrasQ2 = c.vtDiasExtrasQ2 ?? 0; // dias extras de VT na 2ª quinzena
     // Se não tem VR nem VT nem valor fixo, pula
     if (vr === 0 && vt === 0 && valorFixo === 0 && !temFixoIndividual && !temVtFixo) continue;
-    // Calcular proporcional por data de admissão (admitidos no mês corrente)
+    // Feriados da cidade/setor desta pessoa: dias úteis próprios (os outros continuam com os dias do mês)
+    const feriadosDaPessoa = getFeriadosSetColab(c.setorId, (c as any).cidadeInterior);
+    const locaisDaPessoa = municipaisRestritos.filter((mr) => feriadosDaPessoa.has(mr.key) && !feriadosSet.has(mr.key) && valeParaColab(mr, c.setorId, (c as any).cidadeInterior)
+      && ![0, 6].includes(new Date(mr.key + 'T12:00:00Z').getUTCDay()));
     let diasEscalaQ1 = diasQ1;
     let diasEscalaQ2 = diasQ2;
+    if (locaisDaPessoa.length) {
+      const proprio = calcularDiasUteisQuinzenas(ano, mes, feriadosDaPessoa);
+      diasEscalaQ1 = proprio.diasQ1;
+      diasEscalaQ2 = proprio.diasQ2;
+      for (const mr of locaisDaPessoa) {
+        const k = `${mr.key}|${mr.nome}|${mr.cidadeNome}`;
+        if (!locaisMap.has(k)) locaisMap.set(k, { data: mr.key, nome: mr.nome, cidade: mr.cidadeNome || "setor", pessoas: [] });
+        locaisMap.get(k)!.pessoas.push(c.nome);
+      }
+    }
     if (c.admissao) {
       const admissaoDate = parseDateCol(c.admissao);
       const admAno = admissaoDate.getUTCFullYear();
@@ -2759,7 +2790,7 @@ export async function getPlanilhaVRVT(
           const dow = new Date(ano, mes - 1, d).getDay();
           if (dow === 0 || dow === 6) continue; // fim de semana
           const dataStr = `${ano}-${String(mes).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
-          if (getFeriadosSetColab(c.setorId).has(dataStr)) continue;
+          if (feriadosDaPessoa.has(dataStr)) continue;
           diasUteisAposAdmissao.push(d);
         }
         // Q1 = dias úteis até o dia 15 (ou 10 dias, o que for menor); Q2 = restante
@@ -2780,7 +2811,7 @@ export async function getPlanilhaVRVT(
           const dow = new Date(ano, mes - 1, d).getDay();
           if (!diasPermitidos.includes(dow)) continue;
           const dataStr = `${ano}-${String(mes).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
-          if (getFeriadosSetColab(c.setorId).has(dataStr)) continue;
+          if (feriadosDaPessoa.has(dataStr)) continue;
           todosDiasEscala.push(d);
         }
         const totalEscala = todosDiasEscala.length;
@@ -2903,6 +2934,7 @@ export async function getPlanilhaVRVT(
       vtFixoQ2: vtFixoQ2 > 0 ? vtFixoQ2 : undefined,
       geralVT,
       totalGeral,
+      feriadosLocais: locaisDaPessoa.length ? locaisDaPessoa.map((mr) => ({ data: mr.key, nome: mr.nome, cidade: mr.cidadeNome })) : undefined,
     });
 
     // Só o Auxílio Veículo fica à parte. VT fixo de quem recebe VT normal ou saldo livre na Caju
@@ -2950,6 +2982,7 @@ export async function getPlanilhaVRVT(
     diasQ2,
     valorVR: VALOR_VR,
     feriadosDescontados,
+    feriadosLocais: Array.from(locaisMap.values()).sort((a, b) => a.data.localeCompare(b.data) || a.cidade.localeCompare(b.cidade)),
   };
 }
 
