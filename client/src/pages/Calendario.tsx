@@ -155,7 +155,8 @@ export default function Calendario() {
       .map(f => {
         const d = String(f.data).slice(0, 10);
         if (!f.recorrente && !d.startsWith(String(anoAtual))) return null;
-        const cidade = String(f.municipio).trim().toLowerCase().replace(/(^|\s)(\S)/g, (_m: string, a: string, b: string) => a + b.toUpperCase()).replace(/ (De|Da|Do|Dos|Das) /g, (x: string) => x.toLowerCase());
+        const bruto = String(f.municipio).trim();
+        const cidade = bruto === bruto.toUpperCase() ? bruto.toLowerCase().replace(/(^|\s)(\S)/g, (_m: string, a: string, b: string) => a + b.toUpperCase()).replace(/ (De|Da|Do|Dos|Das) /g, (x: string) => x.toLowerCase()) : bruto;
         return { data: `${anoAtual}-${d.slice(5)}`, nome: f.nome, tipo: `cidade:${cidade}` };
       })
       .filter(Boolean) as { data: string; nome: string; tipo: string }[];
