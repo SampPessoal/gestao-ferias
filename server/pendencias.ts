@@ -208,6 +208,9 @@ export async function carregarPendencias(): Promise<{ hoje: string; secoes: Seca
       itens: deslig.map((x) => ({ id: x.id, nome: nomeBonito(x.nome), detalhe: [x.data ? `saiu ${br(x.data)}` : "", x.motivo ? rotuloMotivo(x.motivo) : "sem motivo", x.abertas.length ? `falta: ${x.abertas.join(", ")}` : ""].filter(Boolean).join(" · "), quando: x.data ?? "" })),
     });
   }
+  // Feriados das cidades do interior (próximos 30 dias)
+  const ferInt = await comLimite("feriados do interior", import("./feriadosInterior").then((m) => m.carregarSecaoFeriadosInterior(hoje)), null, falhas, 10_000);
+  if (ferInt) secoes.push(ferInt);
   // Vigia da jornada (risco trabalhista): hora extra > 2h, descanso < 11h, sem almoço, banco de horas alto
   const vigia = await comLimite("vigia da jornada", import("./vigiaJornada").then(async (m) => ({ m, r: await m.vigiarJornadas() })), null, falhas, 25_000);
   if (vigia) {

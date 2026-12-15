@@ -35,6 +35,7 @@ function fmtR(v: number) {
 }
 
 type ColaboradorData = {
+  feriadosLocais?: { data: string; nome: string; cidade: string }[];
   id: number;
   nome: string;
   setorBeneficio: string | null;
@@ -563,6 +564,15 @@ function SetorTable({ setor, diasQ1, diasQ2, mes, ano, valorVR }: {
                   style={{ background: cajuTipo === 'vt_saldo_livre' ? (i % 2 === 0 ? '#0a1f15' : '#0c2218') : cajuTipo === 'vr_saldo_livre' ? (i % 2 === 0 ? '#1e0f0f' : '#231212') : cajuTipo === 'auxilio_veiculo' ? (i % 2 === 0 ? '#1e1a0a' : '#231e0d') : i % 2 === 0 ? '#0f172a' : '#172033' }}>
                   {c.nome}
                   {c.setorOrigem && <span className="block text-[10px] font-normal text-slate-400">{c.setorOrigem}</span>}
+                  {c.feriadosLocais?.length ? (
+                    <span className="mt-0.5 flex flex-wrap gap-1" title="Feriado da cidade desta pessoa — já descontado só dela">
+                      {c.feriadosLocais.map(f => (
+                        <span key={f.data} className="inline-flex items-center gap-1 rounded-full border border-violet-500/40 bg-violet-500/15 px-1.5 py-px text-[10px] font-medium text-violet-200">
+                          <CalendarX2 className="h-2.5 w-2.5" aria-hidden /> {f.data.slice(8, 10)}/{f.data.slice(5, 7)} · {f.cidade}
+                        </span>
+                      ))}
+                    </span>
+                  ) : null}
                 </td>
                 {/* Ausências */}
                 <td className="border border-slate-700/60 px-1.5 py-1 bg-blue-950/10">
@@ -1385,6 +1395,9 @@ export default function PlanilhaVRVT() {
                       ) : (
                         <span className="text-sm font-bold text-slate-500 mt-0.5">Nenhum</span>
                       )}
+                      {(data as any).feriadosLocais?.length > 0 && (
+                        <span className="text-[10px] font-semibold text-violet-300 mt-1">+ {(data as any).feriadosLocais.length} no interior</span>
+                      )}
                     </div>
                   </div>
                 </TooltipTrigger>
@@ -1404,6 +1417,19 @@ export default function PlanilhaVRVT() {
                     </div>
                   ) : (
                     <p className="text-xs text-slate-400">Nenhum feriado em dia de semana neste mês.</p>
+                  )}
+                  {(data as any).feriadosLocais?.length > 0 && (
+                    <div className="mt-2 space-y-1 border-t border-slate-600 pt-2">
+                      <p className="text-xs font-semibold text-violet-300 mb-1">Feriados das cidades do interior (descontados só de quem é de lá):</p>
+                      {(data as any).feriadosLocais.map((f: { data: string; nome: string; cidade: string; pessoas: string[] }) => (
+                        <div key={f.data + f.cidade} className="text-xs">
+                          <span className="text-slate-400">{f.data.slice(8, 10)}/{f.data.slice(5, 7)}</span>{" "}
+                          <span className="font-semibold text-white">{f.cidade}</span>{" "}
+                          <span className="text-slate-300">· {f.nome}</span>{" "}
+                          <span className="text-violet-300">· {f.pessoas.length} pessoa{f.pessoas.length > 1 ? "s" : ""}</span>
+                        </div>
+                      ))}
+                    </div>
                   )}
                 </TooltipContent>
               </Tooltip>

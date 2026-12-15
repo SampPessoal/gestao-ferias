@@ -173,7 +173,7 @@ async function cmdFeriados(texto: string, t: string): Promise<R4 | null> {
   const lista = fs.filter((f) => f.ativo !== false).map((f) => ({ f, md: (iso(f.data) ?? "").slice(5) }))
     .filter(({ md }) => (mes ? md.startsWith(String(mes).padStart(2, "0")) : proximo ? md >= hojeMD : true))
     .sort((a, b) => a.md.localeCompare(b.md)).slice(0, proximo ? 5 : 100);
-  return { titulo: `Feriados${mes ? ` de ${MESES[mes - 1]}` : proximo ? " — próximos" : ""}`, texto: `${lista.length} feriado(s) cadastrado(s) (fora a Páscoa, Carnaval, Sexta-feira Santa e Corpus Christi, calculados sozinhos):`, tabela: lista.length ? { colunas: ["Data", "Nome", "Tipo", "Repete"], linhas: lista.map(({ f }) => [f.recorrente ? `${(iso(f.data) ?? "").slice(8, 10)}/${(iso(f.data) ?? "").slice(5, 7)}` : br(f.data), f.nome, f.tipo, f.recorrente ? "Todo ano" : "Só esse ano"]) } : undefined };
+  return { titulo: `Feriados${mes ? ` de ${MESES[mes - 1]}` : proximo ? " — próximos" : ""}`, texto: `${lista.length} feriado(s) cadastrado(s) (fora a Páscoa, Carnaval, Sexta-feira Santa e Corpus Christi, calculados sozinhos):`, tabela: lista.length ? { colunas: ["Data", "Nome", "Tipo", "Repete"], linhas: lista.map(({ f }) => [f.recorrente ? `${(iso(f.data) ?? "").slice(8, 10)}/${(iso(f.data) ?? "").slice(5, 7)}` : br(f.data), f.nome, (f as any).municipio ? `municipal · ${(f as any).municipio}` : f.tipo, f.recorrente ? "Todo ano" : "Só esse ano"]) } : undefined };
 }
 
 // ── Usuários do sistema ──

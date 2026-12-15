@@ -85,12 +85,14 @@ function getCorHex(cor: string | null | undefined) {
 }
 
 function corFeriado(tipo: string) {
+  if (tipo.startsWith("cidade:")) return { bg: "#ede9fe", text: "#5b21b6", border: "#c4b5fd" };
   if (tipo === "salvador") return { bg: "#d1fae5", text: "#065f46", border: "#6ee7b7" };
   if (tipo === "bahia") return { bg: "#fef3c7", text: "#92400e", border: "#fcd34d" };
   return { bg: "#fee2e2", text: "#991b1b", border: "#fca5a5" };
 }
 
 function tipoFeriadoLabel(tipo: string) {
+  if (tipo.startsWith("cidade:")) return `${tipo.slice(7)} (só quem é de lá)`;
   if (tipo === "salvador") return "Salvador";
   if (tipo === "bahia") return "Bahia";
   return "Nacional";
@@ -144,7 +146,21 @@ export default function Calendario() {
     onError: () => toast.error("Erro ao cancelar lembretes."),
   });
 
-  const feriados = useMemo(() => getFeriadosAno(anoAtual), [anoAtual]);
+  // Feriados das cidades do interior cadastrados em Feriados (municipal com cidade)
+  const { data: feriadosCadastrados = [] } = trpc.feriados.list.useQuery(undefined, { staleTime: 5 * 60_000 });
+  const feriados = useMemo(() => {
+    const base = getFeriadosAno(anoAtual);
+    const cidades = (feriadosCadastrados as any[])
+      .filter(f => f.ativo && f.tipo === "municipal" && f.municipio && !/^salvador$/i.test(String(f.municipio).trim()))
+      .map(f => {
+        const d = String(f.data).slice(0, 10);
+        if (!f.recorrente && !d.startsWith(String(anoAtual))) return null;
+        const cidade = String(f.municipio).trim().toLowerCase().replace(/(^|\s)(\S)/g, (_m: string, a: string, b: string) => a + b.toUpperCase()).replace(/ (De|Da|Do|Dos|Das) /g, (x: string) => x.toLowerCase());
+        return { data: `${anoAtual}-${d.slice(5)}`, nome: f.nome, tipo: `cidade:${cidade}` };
+      })
+      .filter(Boolean) as { data: string; nome: string; tipo: string }[];
+    return [...base, ...cidades];
+  }, [anoAtual, feriadosCadastrados]);
   const feriadosPorData = useMemo(() => {
     const map: Record<string, { nome: string; tipo: string }[]> = {};
     feriados.forEach(f => { if (!map[f.data]) map[f.data] = []; map[f.data].push(f); });
