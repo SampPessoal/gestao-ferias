@@ -99,10 +99,13 @@ export const desligamentoRouter = router({
   marcar: protectedProcedure.input(z.object({ id: z.number().int().positive(), chave: chaveSchema, feito: z.boolean(), naoSeAplica: z.boolean().optional() }))
     .mutation(async ({ input, ctx }) => {
       soAdmin(ctx);
-      const d = await db();
-      const [c] = (await d.execute(sql`SELECT to_char("dataDemissao", 'YYYY-MM-DD') AS data FROM "colaboradores" WHERE "id" = ${input.id}`)) as unknown as { data: string | null }[];
       const agora = new Date().toISOString();
-      const x = (await lerDesligamento(input.id)) ?? novoDesligamento(input.id, c?.data ?? null, null, null, quem(ctx), agora);
+      let x = await lerDesligamento(input.id);
+      if (!x) {
+        const d = await db();
+        const [c] = (await d.execute(sql`SELECT to_char("dataDemissao", 'YYYY-MM-DD') AS data FROM "colaboradores" WHERE "id" = ${input.id}`)) as unknown as { data: string | null }[];
+        x = novoDesligamento(input.id, c?.data ?? null, null, null, quem(ctx), agora);
+      }
       x.tarefas[input.chave] = { feito: input.feito, naoSeAplica: input.naoSeAplica || undefined, por: quem(ctx), em: agora };
       await gravarDesligamento(x, quem(ctx));
       return x;
