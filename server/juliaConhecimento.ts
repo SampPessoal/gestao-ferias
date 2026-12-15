@@ -154,6 +154,7 @@ export const MANUAL_JULIA: [string, string][] = [
   ["Totais e custos", "\"quanto gastamos de plano de saúde\", \"total de VR do mês\", \"custo do seguro\""],
   ["Alterar cadastro", "\"alterar o cargo do Igor Santos para Analista\", \"mudar o celular da Lorena para 71 99999-0000\", \"alterar o setor do Fulano para Fábrica SSA\", \"inativar o Fulano dia 10/12\", \"reativar o Fulano\""],
   ["Férias", "\"lançar férias do Igor Santos dia 05/01, 30 dias\", \"cancelar as férias do Igor\"; 📎 mande o Word/Excel de férias que eu confiro e lanço"],
+  ["Planejamento de férias", "\"planejar férias do Igor Santos dia 05/01/2027, 20 dias, planejamento 1\", \"planejamento 2 do Igor de 01/07 a 15/07 com venda\", \"planejamento do Igor\", \"limpar planejamento 3 do Igor\" (calcula fim e retorno igual à Relação de Férias)"],
   ["Atestados, abonos e exames", "\"lançar atestado do Igor Santos dia 10/12, 2 dias\", \"lançar abono do Igor Santos dia 15/12\", \"registrar exame periódico do Igor dia 03/12\""],
   ["VR/VT e descontos", "\"alterar VR de todos para 42,50\", \"alterar VR da Sudoeste para 42,50\", \"alterar VT do Igor para 11,80\", \"alterar VT de quem recebe 11,80 para 12,00\", \"descontar 5 dias do Igor em dezembro\""],
   ["Plano de saúde e odontológico", "\"incluir o Igor Santos no plano de saúde Prata QC, número 123456789\", \"tirar o Igor do plano\", \"trocar o plano do Igor para Ouro\", \"incluir o Igor Santos no odonto Master, número 657852900\""],

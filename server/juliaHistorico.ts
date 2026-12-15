@@ -21,7 +21,7 @@ const TABELA_TODA: Record<string, (keyof typeof S)[]> = {
   seguroValor: ["empresas", "colaboradores"], movBonus: ["movimentacaoBonusIndicacao"], movBonusPago: ["movimentacaoBonusIndicacao"],
   setorCriar: ["setores"], setorRenomear: ["setores"], feriadoCriar: ["feriados"], feriadoExcluir: ["feriados"], status: ["planoSaude", "planoOdontologico"],
 };
-const MEXE_NO_COLAB = new Set(["vr", "vt", "editar", "status", "seguroIncluir", "seguroTirar", "cancelarFerias", "ferias"]);
+const MEXE_NO_COLAB = new Set(["vr", "vt", "editar", "status", "seguroIncluir", "seguroTirar", "cancelarFerias", "ferias", "planejamento"]);
 
 export function escopo(tipo: string, colabIds: number[]): Escopo[] {
   const e: Escopo[] = [];
@@ -67,7 +67,7 @@ const NOMES: Record<string, string> = {
   odontoTrocar: "Trocar plano odonto", seguroValor: "Valor do seguro da empresa", movBonus: "Lançar bônus", movBonusPago: "Bônus pago", movNotebook: "Auxílio notebook", movCreche: "Auxílio creche",
   movSeguro: "Movimentação de seguro", movVT: "Movimentação de VT", folgaEditar: "Remarcar folga", folgaExcluir: "Excluir folga", depIncluir: "Cadastrar dependente", depExcluir: "Remover dependente",
   setorCriar: "Criar setor", setorRenomear: "Renomear setor", feriadoCriar: "Cadastrar feriado", feriadoExcluir: "Excluir feriado", usuarioAlterar: "Alterar usuário", ferias: "Lançar férias (documento)",
-  desligamento: "Desligamento", admissao: "Admissão (primeiros passos)", loteBeneficios: "Benefícios em lote", loteAuxilios: "Auxílios em lote", trocarSetor: "Trocar de setor", jornada: "Definir jornada",
+  desligamento: "Desligamento", admissao: "Admissão (primeiros passos)", loteBeneficios: "Benefícios em lote", loteAuxilios: "Auxílios em lote", trocarSetor: "Trocar de setor", jornada: "Definir jornada", planejamento: "Planejamento de férias",
 };
 
 export async function registrar(tipo: string, itens: Item[], fotos: Foto[], usuario: string | null, detalhe?: string) {
