@@ -257,7 +257,7 @@ export default function PlanoOdontologico() {
                       {familias.map((f) => {
                         const k = `${empresa}-${f.titular.id}`; const aberta = abertas.has(k); const temDep = f.dependentes.length > 0;
                         return [
-                          <TableRow key={k} data-ficha={(f.titular as any).colaboradorId ? `/colaboradores/${(f.titular as any).colaboradorId}` : undefined} title="Clique 2 vezes para abrir a ficha" className={temDep ? "cursor-pointer" : ""} onClick={() => temDep && alternar(k)}>
+                          <TableRow key={k} className={temDep ? "cursor-pointer" : ""} onClick={() => temDep && alternar(k)}>
                             <TableCell>{temDep ? (aberta ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />) : null}</TableCell>
                             <TableCell className="font-mono text-xs">{f.titular.numeroOdontoprev}</TableCell>
                             <TableCell className="font-medium whitespace-normal break-words">{f.titular.nome}</TableCell>
