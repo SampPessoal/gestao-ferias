@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Bot, Send, X, Sparkles, Paperclip, CheckCircle2, AlertTriangle, XCircle, SkipForward } from "lucide-react";
+import { Bot, Send, X, Sparkles, Paperclip, CheckCircle2, AlertTriangle, XCircle, SkipForward, Mic, Square } from "lucide-react";
+import { useDitado } from "@/lib/ditado";
 import { lerDocumentoFerias } from "@/lib/lerDocumento";
 import { baixarFichaJulia, baixarPlanilhaJulia } from "@/lib/juliaDownload";
 import { trpc } from "@/lib/trpc";
@@ -278,7 +279,9 @@ export function JuliaChat() {
     }
   };
 
+  const ditado = useDitado(setTexto);
   const enviar = (p?: string) => {
+    if (ditado.ouvindo) ditado.parar();
     const q = (p ?? texto).trim();
     if (!q || perguntar.isPending) return;
     setMsgs((m) => [...m, { de: "eu", texto: q }]);
@@ -328,6 +331,11 @@ export function JuliaChat() {
             {lendo && <div className="w-fit rounded-2xl border bg-card px-3 py-2 text-muted-foreground">Júlia está lendo o documento e conferindo cada férias…</div>}
             <div ref={fimRef} />
           </div>
+          {(ditado.ouvindo || ditado.erro) && (
+            <div role="status" className={`border-t px-3 py-1.5 text-xs ${ditado.erro ? "text-amber-700 dark:text-amber-300" : "text-red-600 dark:text-red-400"}`}>
+              {ditado.erro ?? "● Ouvindo… fale normalmente. Toque no quadrado para parar e depois em enviar."}
+            </div>
+          )}
           <form className="flex items-center gap-2 border-t p-2" onSubmit={(e) => { e.preventDefault(); enviar(); }}>
             <input ref={arquivoRef} type="file" accept=".docx,.xlsx,.xls,.csv,.doc,.pdf" className="hidden"
               onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void anexar(f); }} />
@@ -336,8 +344,17 @@ export function JuliaChat() {
               <Paperclip className="h-4 w-4" />
             </button>}
             <input ref={inputRef} value={texto} onChange={(e) => setTexto(e.target.value)} maxLength={500}
-              placeholder="Pergunte algo… ex.: plano do Igor Santos" aria-label="Pergunta para a Júlia"
+              placeholder={ditado.ouvindo ? "Pode falar… vou escrevendo aqui" : "Pergunte algo… ex.: plano do Igor Santos"} aria-label="Pergunta para a Júlia"
               className="flex-1 rounded-full border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/30" />
+            {ditado.suportado && (
+              <button type="button" onClick={() => (ditado.ouvindo ? ditado.parar() : ditado.iniciar(texto))}
+                aria-label={ditado.ouvindo ? "Parar de ouvir" : "Falar com a Júlia"} aria-pressed={ditado.ouvindo}
+                title={ditado.ouvindo ? "Parar de ouvir" : "Falar: toque e fale, a Júlia vai escrevendo"}
+                className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-colors ${ditado.ouvindo ? "border-red-500 bg-red-500 text-white" : "text-muted-foreground hover:bg-muted"}`}>
+                {ditado.ouvindo && <span className="absolute inset-0 animate-ping rounded-full bg-red-500/40" aria-hidden />}
+                {ditado.ouvindo ? <Square className="relative h-3.5 w-3.5 fill-current" /> : <Mic className="h-4 w-4" />}
+              </button>
+            )}
             <button type="submit" disabled={!texto.trim() || perguntar.isPending} aria-label="Enviar"
               className="flex h-9 w-9 items-center justify-center rounded-full text-white disabled:opacity-40" style={{ background: "oklch(0.48 0.20 252)" }}>
               <Send className="h-4 w-4" />
