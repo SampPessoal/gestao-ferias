@@ -1404,7 +1404,7 @@ export default function PlanilhaVRVT() {
                 <TooltipContent side="bottom" className="bg-slate-800 border-slate-600 text-white max-w-xs">
                   {data.feriadosDescontados && data.feriadosDescontados.length > 0 ? (
                     <div className="space-y-1">
-                      <p className="text-xs font-semibold text-rose-300 mb-1">Feriados descontados neste mês:</p>
+                      <p className="text-xs font-semibold text-rose-300 mb-1">Feriados descontados de quem é de Salvador (os nacionais valem para todos):</p>
                       {data.feriadosDescontados.map((f: { data: string; nome: string }) => {
                         const [y, m, d] = f.data.split('-');
                         return (
