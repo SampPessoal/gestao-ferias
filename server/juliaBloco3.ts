@@ -118,9 +118,12 @@ async function registrar(t: string, cs: Colab[]): Promise<R3 | null> {
   const excluir = /\b(exclu|tir|remov)\w*\b/.test(t);
   // Auxílio notebook
   if (/\bnotebook\b/.test(t)) {
-    const p = pessoa(limpar(t, [/\b(registrar|registra|registre|lancar|lanca|lance|incluir|inclui|inclua|excluir|exclui|exclua|tirar|tira|tire|colocar|coloca|cadastrar|auxilio|notebook|no|na|do|da|de|o|a|movimentacao|valor|reais|em|para|mes)\b/g]), cs);
+    const p = pessoa(limpar(t, [/\b(registrar|registra|registre|lancar|lanca|lance|incluir|inclui|inclua|excluir|exclui|exclua|tirar|tira|tire|colocar|coloca|cadastrar|auxilio|notebook|no|na|do|da|de|o|a|e|movimentacao|valor|reais|em|para|pra|pro|mes|por|favor)\b/g]), cs);
     if (p.erro) return p.erro;
-    const c = p.c!; const valor = VALOR(t) ?? 150;
+    const c = p.c!;
+    // Na exclusão, usa o valor que a pessoa recebe hoje
+    const atual = excluir ? ((await getAuxilioNotebookAtivos({})) as any[]).find((x) => x.colaboradorId === c.id || normalizar(x.nomeColaborador) === normalizar(c.nome)) : null;
+    const valor = VALOR(t) ?? (atual ? Number(atual.valor) : 150);
     return {
       titulo: `${excluir ? "Excluir" : "Incluir"} auxílio notebook de ${nomeBonito(c.nome)}`, texto: `Registro na Movimentação do Mês. Nada foi gravado ainda.`,
       acao: { tipo: "movNotebook" as any, titulo: "Auxílio notebook", colunas: ["Colaborador", "Empresa", "Tipo", "Valor", "Início"], itens: [{ id: c.id, nome: nomeBonito(c.nome), cols: [nomeBonito(c.nome), c.empresa ?? "", excluir ? "Exclusão" : "Inclusão", reais(valor), br(datasDoTexto(t)[0] ?? hoje())], dados: { tipo: excluir ? "excluir" : "incluir", valor, data: datasDoTexto(t)[0] ?? hoje(), empresa: c.empresa ?? "", nome: c.nome } }] },
@@ -154,9 +157,20 @@ async function registrar(t: string, cs: Colab[]): Promise<R3 | null> {
   };
 }
 
+/** Jeitos de falar (e erros do ditado por voz) que viram o comando de sempre: "cancelamento" = excluir, "resiste" = registre. */
+export function falaParaComando(t: string): string {
+  return t
+    .replace(/\b(resist\w*|regist\w*)\b/g, "registre")
+    .replace(/\b(cancelamento|cancelar|cancela|cancele|cancelado|cancelada|encerramento|encerrar|encerra|encerre|suspensao|suspender|suspenda|desativar|desative|exclusao)\b/g, "excluir")
+    .replace(/\binclusao\b/g, "incluir")
+    .replace(/\bmovimentacao do mes\b/g, "movimentacao")
+    .replace(/\b(e|o|a|um|uma)\s+(excluir|incluir)\b/g, "$2")
+    .replace(/\s+/g, " ").trim();
+}
+
 export async function tentarBloco3(texto: string, cs: Colab[]): Promise<R3 | null> {
   const { normCmd } = await import("./juliaComandos");
-  const t = normCmd(texto);
+  const t = falaParaComando(normCmd(texto));
   return (await registrar(t, cs)) ?? (await consultaMovimentacao(t)) ?? (await consultaAuxilios(t, cs));
 }
 
