@@ -88,7 +88,7 @@ async function startServer() {
   app.use((_req, res, next) => {
     res.setHeader(
       "Permissions-Policy",
-      "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
+      "camera=(), microphone=(self), geolocation=(), payment=(), usb=(), interest-cohort=()"
     );
     next();
   });
