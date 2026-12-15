@@ -66,5 +66,20 @@ export async function inativarPlanoDoColaborador(colaboradorId: number): Promise
   // Plano odontológico também (se a tabela já existir)
   const { inativarOdontoDoColaborador } = await import("./planoOdontologico");
   excluidos.push(...(await inativarOdontoDoColaborador(colaboradorId, c.cpf)));
+  // O que ainda aparece na ficha (o odonto também é achado pelo nome completo): sai também
+  const { planosDoColaborador } = await import("./planosColaborador");
+  const resta = await planosDoColaborador(colaboradorId).catch(() => ({ saude: null, odonto: null }));
+  const numS = resta.saude?.linhas.find((l) => l.tipo === "T")?.numero;
+  if (numS) {
+    const [t] = await db.select({ id: planoSaude.id }).from(planoSaude).where(and(eq(planoSaude.numeroBeneficiario, numS), eq(planoSaude.tipo, "T"), eq(planoSaude.ativo, true)));
+    if (t) excluidos.push(...(await excluirBeneficiarioDoPlano(t.id)).excluidos);
+  }
+  const numO = resta.odonto?.linhas.find((l) => l.tipo === "T")?.numero;
+  if (numO) {
+    const { planoOdontologico } = await import("../drizzle/schema");
+    const { excluirBeneficiarioOdonto } = await import("./planoOdontologico");
+    const [t] = await db.select({ id: planoOdontologico.id }).from(planoOdontologico).where(and(eq(planoOdontologico.numeroOdontoprev, numO), eq(planoOdontologico.tipo, "T"), eq(planoOdontologico.ativo, true)));
+    if (t) excluidos.push(...(await excluirBeneficiarioOdonto(t.id)).excluidos);
+  }
   return { excluidos };
 }

@@ -179,15 +179,20 @@ export const cicloColaboradorRouter = router({
     const db = (await getDb())!;
     try {
       const filtro = JSON.stringify([{ nome: "colaboradores", ids: [input.id] }]);
-      const [r] = (await db.execute(sql`SELECT "descricao", "criadoEm", "usuario" FROM "juliaHistorico" WHERE "tipo" = 'desligamento' AND "desfeito" = false AND "dados" @> ${filtro}::jsonb ORDER BY "id" DESC LIMIT 1`)) as unknown as { descricao: string; criadoEm: unknown; usuario: string | null }[];
-      if (!r) return null;
-      const m = /\(tinha: (.*)\):/.exec(r.descricao);
-      return { itens: m ? m[1].split("; ") : [], quando: r.criadoEm instanceof Date ? r.criadoEm.toISOString() : String(r.criadoEm), usuario: r.usuario };
+      const rs = (await db.execute(sql`SELECT "descricao", "criadoEm", "usuario" FROM "juliaHistorico" WHERE "tipo" = 'desligamento' AND "desfeito" = false AND "dados" @> ${filtro}::jsonb ORDER BY "id" DESC LIMIT 10`)) as unknown as { descricao: string; criadoEm: unknown; usuario: string | null }[];
+      if (!rs.length) return null;
+      const quando = (x: unknown) => (x instanceof Date ? x.toISOString() : String(x));
+      // Junta o desligamento com os acertos feitos depois (até 60 dias), para a lista ficar completa
+      const t0 = Date.parse(quando(rs[0].criadoEm));
+      const doMesmo = rs.filter((x) => t0 - Date.parse(quando(x.criadoEm)) <= 60 * 86_400_000);
+      const itens = Array.from(new Set(doMesmo.flatMap((x) => { const m = /\(tinha: (.*)\):/.exec(x.descricao); return m ? m[1].split("; ") : []; })));
+      const primeiro = doMesmo[doMesmo.length - 1];
+      return { itens, quando: quando(primeiro.criadoEm), usuario: primeiro.usuario };
     } catch { return null; }
   }),
 
   /** Arruma quem já estava inativo e continuava marcado com plano, odonto ou seguro (uma vez só). */
-  limparInativos: protectedProcedure.mutation(async ({ ctx }) => {
+  limparInativos: protectedProcedure.input(z.object({ simular: z.boolean().optional() }).optional()).mutation(async ({ ctx, input }) => {
     soAdmin(ctx);
     const db = (await getDb())!;
     const inativos = await db.select({ id: colaboradores.id, nome: colaboradores.nome, seguro: colaboradores.temSeguroVida }).from(colaboradores).where(eq(colaboradores.status, "inativo"));
@@ -196,7 +201,7 @@ export const cicloColaboradorRouter = router({
       const b = await beneficiosDoColaborador(c.id, true);
       if (!b.planoSaude.length && !b.odonto.length && !b.seguro) continue; // o resto já some sozinho
       const tinha = resumoDoQueTinha(b);
-      await desligarDeTudo(ctx, c.id, c.nome, tinha, null);
+      if (!input?.simular) await desligarDeTudo(ctx, c.id, c.nome, tinha, null);
       arrumados.push(`${c.nome}: ${tinha.join(", ")}`);
     }
     return { arrumados };
