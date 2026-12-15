@@ -560,7 +560,7 @@ function SetorTable({ setor, diasQ1, diasQ2, mes, ano, valorVR }: {
                 className={`transition-colors ${c.diasAusencia > 0 ? "ring-1 ring-inset ring-blue-600/40" : ""} hover:bg-slate-800`}
                 style={cajuStyle}>
                 {/* Nome */}
-                <td className="border border-slate-700/60 px-2 py-1.5 font-medium text-slate-100 sticky left-0 z-10"
+                <td data-ficha={`/colaboradores/${c.id}`} title="Clique 2 vezes para abrir a ficha" className="border border-slate-700/60 px-2 py-1.5 font-medium text-slate-100 sticky left-0 z-10"
                   style={{ background: cajuTipo === 'vt_saldo_livre' ? (i % 2 === 0 ? '#0a1f15' : '#0c2218') : cajuTipo === 'vr_saldo_livre' ? (i % 2 === 0 ? '#1e0f0f' : '#231212') : cajuTipo === 'auxilio_veiculo' ? (i % 2 === 0 ? '#1e1a0a' : '#231e0d') : i % 2 === 0 ? '#0f172a' : '#172033' }}>
                   {c.nome}
                   {c.setorOrigem && <span className="block text-[10px] font-normal text-slate-400">{c.setorOrigem}</span>}

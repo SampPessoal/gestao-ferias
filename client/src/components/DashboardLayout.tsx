@@ -230,6 +230,20 @@ function DashboardLayoutContent({ children, setSidebarWidth, noPadding, stickyHe
   });
 
   const [location, setLocation] = useLocation();
+  // Dois cliques numa linha de colaborador (data-ficha) abrem a ficha, em qualquer lista do sistema
+  useEffect(() => {
+    const aoDuploClique = (e: MouseEvent) => {
+      const alvo = e.target as HTMLElement | null;
+      if (!alvo || alvo.closest("input,button,select,textarea,a,label,[contenteditable=true],[role=button],[role=checkbox],[data-sem-ficha]")) return;
+      const linha = alvo.closest<HTMLElement>("[data-ficha]");
+      const destino = linha?.dataset.ficha;
+      if (!destino) return;
+      window.getSelection()?.removeAllRanges();
+      setLocation(destino);
+    };
+    document.addEventListener("dblclick", aoDuploClique);
+    return () => document.removeEventListener("dblclick", aoDuploClique);
+  }, [setLocation]);
   const { state } = useSidebar();
   const isCollapsed = state === "collapsed";
   const [isResizing, setIsResizing] = useState(false);

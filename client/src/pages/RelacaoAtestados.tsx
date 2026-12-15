@@ -572,7 +572,7 @@ export default function RelacaoAtestados() {
 
                       const tipoInfo = TIPOS[r.tipo ?? "medico"] ?? TIPOS.medico;
                       return (
-                        <tr key={r.id} className={`border-b last:border-0 hover:bg-muted/20 transition-colors ${idx % 2 !== 0 ? "bg-muted/10" : ""}`}>
+                        <tr key={r.id} data-ficha={(r as any).colaboradorId ? `/colaboradores/${(r as any).colaboradorId}` : undefined} title="Clique 2 vezes para abrir a ficha" className={`border-b last:border-0 hover:bg-muted/20 transition-colors ${idx % 2 !== 0 ? "bg-muted/10" : ""}`}>
                           <td className="px-4 py-3">
                             <div className="flex items-center gap-2">
                               <div className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0" style={{ background: "linear-gradient(135deg, #3b82f6, #6366f1)" }}>
@@ -706,7 +706,7 @@ export default function RelacaoAtestados() {
                     </tr>
                   ) : (
                     cajuData.map((r, idx) => (
-                      <tr key={r.colaboradorId} className="border-b last:border-0 hover:bg-muted/20 transition-colors">
+                      <tr key={r.colaboradorId} data-ficha={`/colaboradores/${r.colaboradorId}`} title="Clique 2 vezes para abrir a ficha" className="border-b last:border-0 hover:bg-muted/20 transition-colors">
                         <td className="px-4 py-3 text-muted-foreground text-xs">{idx + 1}</td>
                         <td className="px-4 py-3 font-medium">{r.colaboradorNome}</td>
                         <td className="px-4 py-3 text-muted-foreground">{r.empresaNome}</td>

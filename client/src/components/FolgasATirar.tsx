@@ -161,7 +161,7 @@ export function FolgasATirar({ novaLista, setNovaLista }: { novaLista: boolean; 
               </TableRow></TableHeader>
               <TableBody>
                 {pend.map((p) => (
-                  <TableRow key={p.colaboradorId}>
+                  <TableRow key={p.colaboradorId} data-ficha={`/colaboradores/${p.colaboradorId}`} title="Clique 2 vezes para abrir a ficha">
                     <TableCell className="pl-5 font-medium">{p.nome}</TableCell>
                     <TableCell className="text-muted-foreground">{p.empresaNome ?? "—"}</TableCell>
                     <TableCell className="text-muted-foreground">{p.setorNome ?? "—"}</TableCell>

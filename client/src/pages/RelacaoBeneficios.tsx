@@ -404,7 +404,7 @@ export default function RelacaoBeneficios() {
                   const corTipo = cajuTipo === "vt_saldo_livre" ? "#34d399" : cajuTipo === "vr_saldo_livre" ? "#f87171" : cajuTipo === "auxilio_veiculo" ? "#fbbf24" : auxVeiculoFolha > 0 ? "#a855f7" : auxCelularFolha > 0 ? "#6366f1" : "transparent";
                   const marcado = selecionados.has(row.id);
                   return (
-                    <tr key={row.id} className={`border-b border-border/40 last:border-0 transition-colors ${marcado ? "bg-blue-50/70 dark:bg-blue-950/30" : "hover:bg-muted/30"}`} style={{ boxShadow: `inset 3px 0 0 ${corTipo}` }}>
+                    <tr key={row.id} data-ficha={`/colaboradores/${row.id}`} title="Clique 2 vezes para abrir a ficha" className={`border-b border-border/40 last:border-0 transition-colors ${marcado ? "bg-blue-50/70 dark:bg-blue-950/30" : "hover:bg-muted/30"}`} style={{ boxShadow: `inset 3px 0 0 ${corTipo}` }}>
                       {isAdmin && (
                         <td className="pl-4">
                           <input type="checkbox" aria-label={`Selecionar ${row.nome}`} className="h-4 w-4 accent-blue-600 cursor-pointer" checked={marcado} onChange={() => alternar(row.id)} />

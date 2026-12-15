@@ -310,7 +310,7 @@ export default function Ferias() {
                   };
 
                   return (
-                    <tr key={c.id} className="hover:bg-muted/20 transition-colors group cursor-pointer" style={rowStyle}>
+                    <tr key={c.id} data-ficha={`/ferias/${c.id}`} title="Clique 2 vezes para abrir a ficha" className="hover:bg-muted/20 transition-colors group cursor-pointer" style={rowStyle}>
                       {/* Nome */}
                       <td className="px-5 py-3.5">
                         <NomeColaborador nome={c.nome} className="font-semibold text-foreground leading-tight group-hover:text-primary transition-colors" maxChars={28} />

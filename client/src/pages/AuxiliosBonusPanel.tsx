@@ -522,7 +522,7 @@ function AbaNotebook({ empresa, busca, ctx }: { empresa: string; busca: string; 
                       </tr>
                       {/* Linhas dos colaboradores */}
                       {rows.map((r, i) => (
-                        <tr key={r.id} className={`border-b border-border/40 last:border-0 transition-colors ${sel.tem(r.id) ? "bg-blue-50/70 dark:bg-blue-950/30" : `hover:bg-muted/20 ${i % 2 !== 0 ? "bg-muted/10" : ""}`}`}>
+                        <tr key={r.id} data-ficha={(r as any).colaboradorId ? `/colaboradores/${(r as any).colaboradorId}` : undefined} title="Clique 2 vezes para abrir a ficha" className={`border-b border-border/40 last:border-0 transition-colors ${sel.tem(r.id) ? "bg-blue-50/70 dark:bg-blue-950/30" : `hover:bg-muted/20 ${i % 2 !== 0 ? "bg-muted/10" : ""}`}`}>
                           {ctx.isAdmin && <td className="pl-5"><input type="checkbox" aria-label={`Selecionar ${r.nomeColaborador}`} className="h-4 w-4 accent-blue-600 cursor-pointer" checked={sel.tem(r.id)} onChange={() => sel.alternar(r.id)} /></td>}
                           <td className="px-5 py-3.5 pl-8">
                             <div className="flex items-center gap-3">
@@ -748,7 +748,7 @@ function AbaCreche({ empresa, busca, ctx }: { empresa: string; busca: string; ct
                         const valorCalc = calcValorCreche(r.dataNascimentoFilho as any);
                         const faixa = labelFaixaCreche(r.dataNascimentoFilho as any);
                         return (
-                          <tr key={r.id} className={`border-b border-border/40 last:border-0 transition-colors ${sel.tem(r.id) ? "bg-blue-50/70 dark:bg-blue-950/30" : `hover:bg-muted/20 ${i % 2 !== 0 ? "bg-muted/10" : ""}`}`}>
+                          <tr key={r.id} data-ficha={(r as any).colaboradorId ? `/colaboradores/${(r as any).colaboradorId}` : undefined} title="Clique 2 vezes para abrir a ficha" className={`border-b border-border/40 last:border-0 transition-colors ${sel.tem(r.id) ? "bg-blue-50/70 dark:bg-blue-950/30" : `hover:bg-muted/20 ${i % 2 !== 0 ? "bg-muted/10" : ""}`}`}>
                             {ctx.isAdmin && <td className="pl-5"><input type="checkbox" aria-label={`Selecionar ${r.nomeColaborador}`} className="h-4 w-4 accent-blue-600 cursor-pointer" checked={sel.tem(r.id)} onChange={() => sel.alternar(r.id)} /></td>}
                             <td className="px-5 py-3.5 pl-8">
                               <div className="flex items-center gap-3">
@@ -1017,7 +1017,7 @@ function AbaBonus({ empresa, busca, ctx }: { empresa: string; busca: string; ctx
                   const isPago = r.status === "pago";
                   const isCancelado = r.status === "cancelado";
                   return (
-                    <tr key={r.id} className={`border-b border-border/40 last:border-0 transition-colors ${isPago && !sel.tem(r.id) ? "opacity-60" : ""} ${sel.tem(r.id) ? "bg-blue-50/70 dark:bg-blue-950/30" : isPronto && !isPago ? "bg-blue-50/40" : i % 2 !== 0 ? "bg-muted/10" : ""} hover:bg-muted/20`}>
+                    <tr key={r.id} data-ficha={(r as any).colaboradorId ? `/colaboradores/${(r as any).colaboradorId}` : undefined} title="Clique 2 vezes para abrir a ficha" className={`border-b border-border/40 last:border-0 transition-colors ${isPago && !sel.tem(r.id) ? "opacity-60" : ""} ${sel.tem(r.id) ? "bg-blue-50/70 dark:bg-blue-950/30" : isPronto && !isPago ? "bg-blue-50/40" : i % 2 !== 0 ? "bg-muted/10" : ""} hover:bg-muted/20`}>
                       {ctx.isAdmin && <td className="pl-5"><input type="checkbox" aria-label={`Selecionar ${r.nomeIndicado}`} className="h-4 w-4 accent-blue-600 cursor-pointer" checked={sel.tem(r.id)} onChange={() => sel.alternar(r.id)} /></td>}
                       <td className="px-5 py-3.5">
                         <div className="flex items-center gap-3">

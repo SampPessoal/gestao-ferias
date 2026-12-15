@@ -20,7 +20,7 @@ import { useSystemAuth } from "@/hooks/useSystemAuth";
 import { useTableSort } from "@/hooks/useTableSort";
 import { SortableHeader } from "@/components/SortableHeader";
 import { NomeColaborador } from "@/components/NomeColaborador";
-import { Link, useLocation } from "wouter";
+import { Link } from "wouter";
 import { toast } from "sonner";
 import { CampoRegistroNovo, DependentesNovo, registroParaEnvio, msgErro, type DependenteRascunho } from "@/components/RegistroEmpregado";
 import { UFS, aplicarCampo } from "@shared/registroEmpregado";
@@ -167,7 +167,6 @@ function avatarPalette(nome: string) {
 }
 
 export default function Colaboradores() {
-  const [, irPara] = useLocation();
   const [busca, setBusca] = useState("");
   const [buscaDebounced, setBuscaDebounced] = useState("");
   const [empresaId, setEmpresaId] = useState<number | undefined>(undefined);
@@ -550,11 +549,10 @@ export default function Colaboradores() {
                 : sortColabData(data?.data ?? []).map((c, idx) => {
                   const palette = avatarPalette(c.nome);
                   return (
-                    <tr key={c.id} title="Clique 2 vezes para abrir a ficha"
-                      onDoubleClick={() => { window.getSelection()?.removeAllRanges(); irPara(`/colaboradores/${c.id}`); }}
+                    <tr key={c.id} data-ficha={`/colaboradores/${c.id}`} title="Clique 2 vezes para abrir a ficha"
                       className={`hover:bg-muted/30 transition-colors group cursor-pointer ${selecionados.has(c.id) ? "bg-blue-50/70" : idx % 2 === 1 ? "bg-muted/15" : ""}`}>
                       {isAdmin && (
-                        <td className="w-10 pl-4" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+                        <td className="w-10 pl-4" onClick={(e) => e.stopPropagation()} data-sem-ficha>
                           <input type="checkbox" aria-label={`Selecionar ${c.nome}`} className="h-4 w-4 accent-blue-600 cursor-pointer" checked={selecionados.has(c.id)} onChange={() => alternar(c)} />
                         </td>
                       )}
