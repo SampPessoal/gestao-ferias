@@ -753,6 +753,7 @@ const ESTILO_SITUACAO: Record<SituacaoBeneficio, { rotulo: string; pill: string 
 export function ResumoBeneficios({ colaboradorId, inativo = false }: { colaboradorId: number; inativo?: boolean }) {
   const { data, isLoading, isError, refetch } = trpc.registroEmpregado.get.useQuery({ colaboradorId });
   const planosQ = trpc.planosColaborador.useQuery({ colaboradorId });
+  const tinhaQ = trpc.ciclo.oQueTinha.useQuery({ id: colaboradorId }, { enabled: inativo });
   const [aberto, setAberto] = useState<"saude" | "odonto" | "saudeEnc" | "odontoEnc" | null>(null);
   // Só mostra os quadros quando os planos também chegaram (evita piscar "Não possui")
   if (isLoading || planosQ.isLoading) return <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">{Array.from({ length: 10 }).map((_, i) => <Skeleton key={i} className="h-32 rounded-xl" />)}</div>;
@@ -812,6 +813,8 @@ export function ResumoBeneficios({ colaboradorId, inativo = false }: { colaborad
         if (it.nome === "Auxílio creche" && f.creche.length) Object.assign(it, { situacao: "ativo", valor: porMes(f.creche.reduce((t, x) => t + x.valor, 0)), detalhe: `${f.creche.length} filho${f.creche.length > 1 ? "s" : ""}` });
       }
       const resumoPlano = (p: NonNullable<typeof sEnc>) => { const d = p.linhas.filter(l => l.tipo === "D").length; return `nº ${p.linhas.find(l => l.tipo === "T")?.numero ?? "—"} · ${brl(p.total.valor)}/mês${d ? ` · ${d} dep.` : ""}`; };
+      // Desligados antes da foto existir: o lembrete "o que ele tinha" diz se havia seguro
+      if (!f?.seguro && it.nome === "Seguro de vida" && tinhaQ.data?.itens.some(x => /^seguro de vida/i.test(x))) Object.assign(it, { situacao: "ativo", valor: undefined, detalhe: "valor não gravado" });
       if (it.nome === "Plano de saúde" && sEnc) Object.assign(it, { situacao: "ativo", valor: sEnc.plano, detalhe: resumoPlano(sEnc), abrir: () => setAberto("saudeEnc") });
       if (it.nome === "Plano odontológico" && oEnc) Object.assign(it, { situacao: "ativo", valor: oEnc.plano, detalhe: resumoPlano(oEnc), abrir: () => setAberto("odontoEnc") });
       if (it.situacao === "ativo") it.situacao = "encerrado";
