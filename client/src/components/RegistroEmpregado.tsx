@@ -798,9 +798,22 @@ export function ResumoBeneficios({ colaboradorId, inativo = false }: { colaborad
   // Desligado: nada está ativo; mostra o que ele tinha até o desligamento (planos com o número do beneficiário)
   if (inativo) {
     const sEnc = planosQ.data?.saudeEncerrado, oEnc = planosQ.data?.odontoEncerrado;
+    const f = planosQ.data?.foto;
+    const porMes = (v: number | null | undefined) => (v ? reais(String(v)) ?? undefined : undefined);
     for (const it of itens) {
-      if (it.nome === "Plano de saúde" && sEnc && it.situacao !== "ativo") Object.assign(it, { situacao: "ativo", valor: sEnc.plano, detalhe: `nº ${sEnc.linhas.find(l => l.tipo === "T")?.numero ?? "—"}`, abrir: () => setAberto("saudeEnc") });
-      if (it.nome === "Plano odontológico" && oEnc && it.situacao !== "ativo") Object.assign(it, { situacao: "ativo", valor: oEnc.plano, detalhe: `nº ${oEnc.linhas.find(l => l.tipo === "T")?.numero ?? "—"}`, abrir: () => setAberto("odontoEnc") });
+      // Valores guardados na foto do desligamento (o cadastro já foi zerado)
+      if (f) {
+        if (it.nome === "Vale-refeição" && f.vr) Object.assign(it, { situacao: "ativo", valor: porMes(f.vr) });
+        if (it.nome === "Vale-transporte" && f.vt) Object.assign(it, { situacao: "ativo", valor: porMes(f.vt), detalhe: "por dia" });
+        if (it.nome === "Seguro de vida" && f.seguro) Object.assign(it, { situacao: "ativo", valor: porMes(f.seguro.valor), detalhe: f.seguro.valor ? "por mês" : undefined });
+        if (it.nome === "Auxílio notebook" && f.notebook) Object.assign(it, { situacao: "ativo", valor: porMes(f.notebook), detalhe: "por mês" });
+        if (it.nome === "Auxílio veículo" && f.auxilioVeiculo) Object.assign(it, { situacao: "ativo", valor: porMes(f.auxilioVeiculo), detalhe: "por mês" });
+        if (it.nome === "Auxílio celular" && f.auxilioCelular) Object.assign(it, { situacao: "ativo", valor: porMes(f.auxilioCelular), detalhe: "por mês" });
+        if (it.nome === "Auxílio creche" && f.creche.length) Object.assign(it, { situacao: "ativo", valor: porMes(f.creche.reduce((t, x) => t + x.valor, 0)), detalhe: `${f.creche.length} filho${f.creche.length > 1 ? "s" : ""}` });
+      }
+      const resumoPlano = (p: NonNullable<typeof sEnc>) => { const d = p.linhas.filter(l => l.tipo === "D").length; return `nº ${p.linhas.find(l => l.tipo === "T")?.numero ?? "—"} · ${brl(p.total.valor)}/mês${d ? ` · ${d} dep.` : ""}`; };
+      if (it.nome === "Plano de saúde" && sEnc) Object.assign(it, { situacao: "ativo", valor: sEnc.plano, detalhe: resumoPlano(sEnc), abrir: () => setAberto("saudeEnc") });
+      if (it.nome === "Plano odontológico" && oEnc) Object.assign(it, { situacao: "ativo", valor: oEnc.plano, detalhe: resumoPlano(oEnc), abrir: () => setAberto("odontoEnc") });
       if (it.situacao === "ativo") it.situacao = "encerrado";
     }
   }
@@ -814,7 +827,7 @@ export function ResumoBeneficios({ colaboradorId, inativo = false }: { colaborad
           Resumo de Benefícios
         </h2>
         {inativo
-          ? <span className="text-sm text-amber-800">Desligado: {encerrados} benefício(s) até o desligamento, nenhum ativo</span>
+          ? <span className="text-sm text-amber-800">Desligado: {encerrados} benefício(s) até o desligamento{planosQ.data?.foto ? ` (gravado em ${new Date(planosQ.data.foto.em).toLocaleDateString("pt-BR")})` : ""} · nenhum ativo · clique no plano para ver titular, dependentes e valores</span>
           : <span className="text-sm text-foreground/70"><strong className="text-[15px] text-[#155d33]">{ativos}</strong> de {itens.length} benefícios ativos</span>}
       </div>
       <ul className="grid gap-3 p-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(196px, 1fr))" }}>
