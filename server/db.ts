@@ -2433,10 +2433,8 @@ export type PlanilhaVRVTColaborador = {
   feriadosLocais?: { data: string; nome: string; cidade: string }[];
 };
 
-/** Cidade do interior sem a UF, para comparar ("Paulo Afonso - BA" → "PAULO AFONSO"). */
-export function cidadeChave(s: string | null | undefined): string {
-  return (s ?? "").split(" - ")[0].normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z ]/g, " ").replace(/\s+/g, " ").trim();
-}
+export { cidadeChave } from "./feriadosRegra";
+import { feriadoValePara, regraDoFeriado, type RegraFeriado } from "./feriadosRegra";
 
 export type PlanilhaVRVTSetor = {
   setorId: number | null;
@@ -2527,10 +2525,9 @@ export async function getPlanilhaVRVT(
   // Buscar feriados ativos do mês — inclui recorrentes (qualquer ano, mesmo dia/mês) e não-recorrentes do ano exato
   const mesPad = String(mes).padStart(2, '0');
   const todosFeriados = await db.select().from(feriados).where(eq(feriados.ativo, true));
-  const feriadosSet = new Set<string>(); // feriados universais (nacional, estadual, municipal sem restrição)
+  // Cada feriado do mês com a regra de para quem vale (nacional: todos; Bahia; Salvador; cidade do interior; setor)
   const feriadosNomeMap = new Map<string, string>();
-  // Municipal "restrito": só vale para quem é do setor marcado ou da cidade do interior do feriado (Salvador vale para todos)
-  const municipaisRestritos: { key: string; nome: string; setorIds: number[]; cidade: string; cidadeNome: string }[] = [];
+  const regrasDoMes: (RegraFeriado & { key: string; nome: string; cidadeNome: string })[] = [];
   for (let fi = 0; fi < todosFeriados.length; fi++) {
     const f = todosFeriados[fi];
     const dataFeriado = parseDateCol(f.data);
@@ -2540,45 +2537,29 @@ export async function getPlanilhaVRVT(
     const isNoMes = f.recorrente ? fMes === mes : (fAno === ano && fMes === mes);
     if (!isNoMes) continue;
     const key = `${ano}-${String(fMes).padStart(2, '0')}-${String(fDia).padStart(2, '0')}`;
-    if (f.tipo === 'municipal') {
-      let setorIds: number[] = [];
-      try { setorIds = (f as any).setoresAfetados ? JSON.parse((f as any).setoresAfetados) : []; } catch { setorIds = []; }
-      const cidade = cidadeChave((f as any).municipio);
-      const ehDoInterior = !!cidade && cidade !== "SALVADOR";
-      if (setorIds.length > 0 || ehDoInterior) {
-        municipaisRestritos.push({ key, nome: f.nome, setorIds, cidade: ehDoInterior ? cidade : "", cidadeNome: (f as any).municipio ?? "" });
-        continue;
-      }
-    }
-    feriadosSet.add(key);
-    feriadosNomeMap.set(key, f.nome);
+    regrasDoMes.push({ ...regraDoFeriado(f as any), key, nome: f.nome, cidadeNome: (f as any).municipio ?? "" });
   }
-  const valeParaColab = (mr: { setorIds: number[]; cidade: string }, colabSetorId: number | null | undefined, colabCidade?: string | null) =>
-    (!!colabSetorId && mr.setorIds.includes(colabSetorId)) || (!!mr.cidade && cidadeChave(colabCidade) === mr.cidade);
+  const cacheSets = new Map<string, Set<string>>();
   const getFeriadosSetColab = (colabSetorId: number | null | undefined, colabCidade?: string | null): Set<string> => {
-    if (municipaisRestritos.length === 0) return feriadosSet;
-    const s = new Set<string>(feriadosSet);
-    for (let ri = 0; ri < municipaisRestritos.length; ri++) {
-      const mr = municipaisRestritos[ri];
-      if (valeParaColab(mr, colabSetorId, colabCidade)) s.add(mr.key);
-    }
+    const ck = `${colabSetorId ?? ""}|${colabCidade ?? ""}`;
+    const salvo = cacheSets.get(ck);
+    if (salvo) return salvo;
+    const s = new Set<string>();
+    for (const r of regrasDoMes) if (feriadoValePara(r, colabSetorId, colabCidade)) s.add(r.key);
+    cacheSets.set(ck, s);
     return s;
   };
-  // Feriado em qualquer data (usado nos atestados do mês anterior): recorrente pelo dia/mês, senão pela data exata;
-  // municipal com setores definidos só vale para esses setores
+  // Base da planilha (cabeçalho): quem trabalha em Salvador
+  const feriadosSet = getFeriadosSetColab(null, null);
+  for (const r of regrasDoMes) if (feriadosSet.has(r.key) && !feriadosNomeMap.has(r.key)) feriadosNomeMap.set(r.key, r.nome);
+  // Feriado em qualquer data (usado nos atestados do mês anterior): recorrente pelo dia/mês, senão pela data exata
   const ehFeriadoEm = (dataStr: string, setorDoColab?: number | null, cidadeDoColab?: string | null): boolean => {
     for (const f of todosFeriados) {
       const df = parseDateCol(f.data);
       const chave = `${df.getUTCFullYear()}-${String(df.getUTCMonth() + 1).padStart(2, '0')}-${String(df.getUTCDate()).padStart(2, '0')}`;
       const bate = f.recorrente ? chave.slice(5) === dataStr.slice(5) : chave === dataStr;
       if (!bate) continue;
-      if (f.tipo === 'municipal') {
-        let ids: number[] = [];
-        try { ids = (f as any).setoresAfetados ? JSON.parse((f as any).setoresAfetados) : []; } catch { ids = []; }
-        const cid = cidadeChave((f as any).municipio);
-        const cidInterior = cid && cid !== "SALVADOR" ? cid : "";
-        if ((ids.length > 0 || cidInterior) && !valeParaColab({ setorIds: ids, cidade: cidInterior }, setorDoColab, cidadeDoColab)) continue;
-      }
+      if (!feriadoValePara(regraDoFeriado(f as any), setorDoColab, cidadeDoColab)) continue;
       return true;
     }
     return false;
@@ -2760,21 +2741,23 @@ export async function getPlanilhaVRVT(
     const vtExtrasQ2 = c.vtDiasExtrasQ2 ?? 0; // dias extras de VT na 2ª quinzena
     // Se não tem VR nem VT nem valor fixo, pula
     if (vr === 0 && vt === 0 && valorFixo === 0 && !temFixoIndividual && !temVtFixo) continue;
-    // Feriados da cidade/setor desta pessoa: dias úteis próprios (os outros continuam com os dias do mês)
+    // Feriados que valem para esta pessoa (cidade do interior, Salvador, setor): dias úteis próprios
     const feriadosDaPessoa = getFeriadosSetColab(c.setorId, (c as any).cidadeInterior);
-    const locaisDaPessoa = municipaisRestritos.filter((mr) => feriadosDaPessoa.has(mr.key) && !feriadosSet.has(mr.key) && valeParaColab(mr, c.setorId, (c as any).cidadeInterior)
-      && ![0, 6].includes(new Date(mr.key + 'T12:00:00Z').getUTCDay()));
+    const fimDeSemana = (k: string) => [0, 6].includes(new Date(k + 'T12:00:00Z').getUTCDay());
+    const locaisDaPessoa = regrasDoMes.filter((r) => (r.escopo === "cidade" || r.escopo === "setor") && !fimDeSemana(r.key)
+      && feriadoValePara(r, c.setorId, (c as any).cidadeInterior));
     let diasEscalaQ1 = diasQ1;
     let diasEscalaQ2 = diasQ2;
-    if (locaisDaPessoa.length) {
+    const mesmoQueBase = feriadosDaPessoa.size === feriadosSet.size && Array.from(feriadosDaPessoa).every((k) => feriadosSet.has(k));
+    if (!mesmoQueBase) {
       const proprio = calcularDiasUteisQuinzenas(ano, mes, feriadosDaPessoa);
       diasEscalaQ1 = proprio.diasQ1;
       diasEscalaQ2 = proprio.diasQ2;
-      for (const mr of locaisDaPessoa) {
-        const k = `${mr.key}|${mr.nome}|${mr.cidadeNome}`;
-        if (!locaisMap.has(k)) locaisMap.set(k, { data: mr.key, nome: mr.nome, cidade: mr.cidadeNome || "setor", pessoas: [] });
-        locaisMap.get(k)!.pessoas.push(c.nome);
-      }
+    }
+    for (const mr of locaisDaPessoa) {
+      const k = `${mr.key}|${mr.nome}|${mr.cidadeNome}`;
+      if (!locaisMap.has(k)) locaisMap.set(k, { data: mr.key, nome: mr.nome, cidade: mr.cidadeNome || "setor", pessoas: [] });
+      locaisMap.get(k)!.pessoas.push(c.nome);
     }
     if (c.admissao) {
       const admissaoDate = parseDateCol(c.admissao);
