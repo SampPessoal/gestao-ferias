@@ -1918,6 +1918,8 @@ function Beneficiarios() {
                           <>
                             <TableRow
                               key={key}
+                              data-ficha={(familia.titular as any).colaboradorId ? `/colaboradores/${(familia.titular as any).colaboradorId}` : undefined}
+                              title={(familia.titular as any).colaboradorId ? "Clique 2 vezes para abrir a ficha" : undefined}
                               className={`${hasDeps ? "cursor-pointer hover:bg-muted/40" : ""} font-medium`}
                               onClick={() => hasDeps && toggleFamilia(key)}
                             >
