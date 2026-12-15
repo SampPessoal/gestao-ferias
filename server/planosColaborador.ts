@@ -112,6 +112,43 @@ export async function planosDoColaborador(colaboradorId: number, pre?: { dados?:
 
 }
 
+/** Planos que a pessoa tinha e foram encerrados (linhas com ativo = false), para a ficha de quem foi desligado. */
+export async function planosEncerrados(colaboradorId: number) {
+  const db = await getDb();
+  if (!db) return { saude: null, odonto: null };
+  const [saude, odonto, precosPrataQC] = await Promise.all([
+    db.select().from(planoSaude).where(eq(planoSaude.ativo, false)),
+    db.select().from(planoOdontologico).where(eq(planoOdontologico.ativo, false)).catch(() => []),
+    db.select().from(tabelaPrecos).where(eq(tabelaPrecos.codigoPlano, "967067")),
+  ]);
+  // Se a pessoa teve mais de um cadastro encerrado, fica com o mais recente
+  const ultimo = <T extends { tipo: string; updatedAt: Date | null }>(l: T[], dono: (t: T) => boolean) => {
+    const ts = l.filter((t) => t.tipo === "T" && dono(t)).sort((a, b) => +(b.updatedAt ?? 0) - +(a.updatedAt ?? 0));
+    return ts.length > 1 ? new Set([ts[0]]) : null;
+  };
+  const [c] = await db.select({ id: colaboradores.id, nome: colaboradores.nome, cpf: colaboradores.cpf }).from(colaboradores).where(eq(colaboradores.id, colaboradorId));
+  if (!c) return { saude: null, odonto: null };
+  const cpf = soDigitos(c.cpf);
+  const nome = normNome(c.nome);
+  const umS = ultimo(saude, (t) => t.colaboradorId === colaboradorId || (cpf.length === 11 && soDigitos(t.cpf) === cpf));
+  const umO = ultimo(odonto, (t) => t.colaboradorId === colaboradorId || (cpf.length === 11 && soDigitos(t.cpf) === cpf) || normNome(t.nome) === nome);
+  return planosDoColaborador(colaboradorId, {
+    colab: c,
+    dados: {
+      saude: umS ? saude.filter((t) => t.tipo !== "T" || umS.has(t)) : saude,
+      odonto: umO ? odonto.filter((t) => t.tipo !== "T" || umO.has(t)) : odonto,
+      precosPrataQC,
+    },
+  });
+}
+
 export const planosColaboradorProcedure = protectedProcedure
   .input(z.object({ colaboradorId: z.number().int() }))
-  .query(({ input }) => planosDoColaborador(input.colaboradorId));
+  .query(async ({ input }) => {
+    const atual = await planosDoColaborador(input.colaboradorId);
+    const db = await getDb();
+    const [c] = db ? await db.select({ status: colaboradores.status }).from(colaboradores).where(eq(colaboradores.id, input.colaboradorId)) : [];
+    // Desligado: mostra também o que ele tinha até o desligamento (com o número do beneficiário)
+    const encerrados = c?.status === "inativo" ? await planosEncerrados(input.colaboradorId).catch(() => ({ saude: null, odonto: null })) : { saude: null, odonto: null };
+    return { ...atual, saudeEncerrado: atual.saude ? null : encerrados.saude, odontoEncerrado: atual.odonto ? null : encerrados.odonto };
+  });
