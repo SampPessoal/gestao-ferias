@@ -39,7 +39,7 @@ export default function Configuracoes() {
             <Settings className="w-5 h-5 text-white" />
           </div>
           <div>
-            <h1 className="text-xl font-bold text-white leading-none tracking-tight" style={{ fontFamily: "var(--font-display)" }}>Configurações</h1>
+            <h1 className="text-xl font-bold text-white leading-none tracking-tight" style={{ fontFamily: "var(--font-display)" }}>Assistente Júlia</h1>
             <p className="text-sm mt-1" style={{ color: "oklch(0.70 0.008 240)" }}>Parâmetros do sistema (só administradores)</p>
           </div>
         </div>
