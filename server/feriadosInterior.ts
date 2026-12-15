@@ -48,7 +48,7 @@ export function secaoFeriadosInterior(hoje: string, fs: F[], cs: C[]): SecaoPend
     const fds = [0, 6].includes(new Date(`${x.data}T12:00:00Z`).getUTCDay());
     return x.pessoas.map((p) => ({
       id: p.id, nome: nomeBonito(p.nome), quando: x.data, urgente: falta <= 7 && !fds,
-      detalhe: `${dia} · ${x.nome} — ${x.cidade}${fds ? " · cai no fim de semana" : " · VR/VT já descontado só dela"}`,
+      detalhe: `${dia} · ${x.nome} — ${x.cidade}${fds ? " · cai no fim de semana" : " · VR/VT descontado só de quem é de lá"}`,
     }));
   });
   return {
