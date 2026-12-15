@@ -18,9 +18,19 @@ export function ChecklistDesligamento({ id }: { id: number }) {
   const [nota, setNota] = useState<number | null>(null);
   const [obs, setObs] = useState("");
   useEffect(() => { setTexto(x?.entrevista?.texto ?? ""); setNota(x?.entrevista?.nota ?? null); setObs(x?.obs ?? ""); }, [x?.entrevista?.texto, x?.entrevista?.nota, x?.obs]);
-  const pronto = () => { utils.desligamento.ver.invalidate({ id }); utils.pendencias.listar.invalidate(); };
-  const salvar = trpc.desligamento.salvar.useMutation({ onSuccess: () => { pronto(); toast.success("Salvo."); }, onError: (e) => toast.error(e.message) });
-  const marcar = trpc.desligamento.marcar.useMutation({ onSuccess: pronto, onError: (e) => toast.error(e.message) });
+  // A resposta do servidor já traz o checklist atualizado: grava direto, sem buscar de novo
+  const pronto = (novo: NonNullable<typeof x>) => { utils.desligamento.ver.setData({ id }, novo); void utils.pendencias.listar.invalidate(); };
+  const salvar = trpc.desligamento.salvar.useMutation({ onSuccess: (novo) => { pronto(novo); toast.success("Salvo."); }, onError: (e) => toast.error(e.message) });
+  // Marca na hora (sem esperar o servidor); se der erro, desfaz
+  const marcar = trpc.desligamento.marcar.useMutation({
+    onMutate: (v) => {
+      const antes = utils.desligamento.ver.getData({ id });
+      if (antes) utils.desligamento.ver.setData({ id }, { ...antes, tarefas: { ...antes.tarefas, [v.chave]: { feito: v.feito, naoSeAplica: v.naoSeAplica || undefined, por: null, em: new Date().toISOString() } } });
+      return { antes };
+    },
+    onSuccess: (novo) => pronto(novo),
+    onError: (e, _v, c) => { if (c?.antes) utils.desligamento.ver.setData({ id }, c.antes); toast.error(e.message); },
+  });
   if (!x) return null;
   const abertas = tarefasAbertas(x).length;
   const mudou = (texto.trim() || null) !== (x.entrevista?.texto ?? null) || nota !== (x.entrevista?.nota ?? null);
@@ -53,7 +63,7 @@ export function ChecklistDesligamento({ id }: { id: number }) {
           const feito = !!v?.feito, na = !!v?.naoSeAplica;
           return (
             <li key={t.chave} className={`flex items-start gap-2 rounded-lg border px-2.5 py-1.5 ${feito ? "bg-emerald-50/60 border-emerald-200 dark:bg-emerald-950/20 dark:border-emerald-900" : na ? "opacity-60" : ""}`}>
-              <input type="checkbox" className="h-4 w-4 mt-0.5 accent-emerald-600" checked={feito} disabled={!isAdmin || "automatica" in t || marcar.isPending}
+              <input type="checkbox" className="h-4 w-4 mt-0.5 accent-emerald-600" checked={feito} disabled={!isAdmin || "automatica" in t}
                 onChange={(e) => marcar.mutate({ id, chave: t.chave as ChaveTarefa, feito: e.target.checked })} />
               <span className="flex-1 min-w-0 text-sm">
                 <span className={na ? "line-through" : ""}>{t.rotulo}</span>
