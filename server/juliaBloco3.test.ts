@@ -15,7 +15,7 @@ import { tentarBloco3 } from "./juliaBloco3";
 
 let id = 1;
 const C = (nome: string, o: Record<string, unknown> = {}) => ({ id: id++, nome, status: "ativo", empresa: "SUDOESTE", admissao: "2026-09-10", auxilioVeiculo: null, ...o }) as any;
-const cs = [C("IGOR SANTOS SILVA"), C("LORENA LINDSEY COELHO DUARTE SANTOS"), C("ERE BARBOSA DE FREITAS MATOS"), C("GABRIELE SOUZA DOS SANTOS"), C("DIJALMA GUIMARAES", { auxilioVeiculo: "1000.00" })];
+const cs = [C("IGOR SANTOS SILVA"), C("LORENA LINDSEY COELHO DUARTE SANTOS"), C("ERE BARBOSA DE FREITAS MATOS"), C("GABRIELE SOUZA DOS SANTOS"), C("DIJALMA GUIMARAES", { auxilioVeiculo: "1000.00" }), C("YAN FREIRE DA SILVA CERQUEIRA")];
 
 describe("Júlia — Bloco 3", () => {
   it("consulta a movimentação do mês", async () => {
@@ -42,6 +42,17 @@ describe("Júlia — Bloco 3", () => {
     expect(n.acao!.itens[0].dados).toMatchObject({ tipo: "incluir", valor: 150 });
     const c = (await tentarBloco3("lançar auxílio creche do Igor Santos para o filho Pedro Silva, nascido em 10/05/2024, valor 300", cs))!;
     expect(c.acao!.itens[0].dados).toMatchObject({ filho: "PEDRO SILVA", nasc: "2024-05-10", valor: 300 });
+  });
+  it("cancelamento do auxílio notebook (falado ou com erro do ditado)", async () => {
+    for (const frase of [
+      "movimentação do mês resiste e cancelamento de auxílio notebook para Yan Freire",
+      "registre o cancelamento do auxílio notebook do Yan Freire",
+      "cancelar auxílio notebook do Yan Freire",
+    ]) {
+      const r = (await tentarBloco3(frase, cs))!;
+      expect(r.acao?.tipo, frase).toBe("movNotebook");
+      expect(r.acao!.itens[0].dados).toMatchObject({ tipo: "excluir", nome: "YAN FREIRE DA SILVA CERQUEIRA" });
+    }
   });
   it("movimentação de VT", async () => {
     const r = (await tentarBloco3("registrar na movimentação a exclusão do VT do Igor Santos", cs))!;
