@@ -96,17 +96,14 @@ const menuGroups = [
       { icon: PiggyBank, label: "Custos do Mês", path: "/custos" },
     ]
   },
-  {
-    label: "Gestão",
-    items: [
-      { icon: BarChart3, label: "Indicadores", path: "/indicadores" },
-      { icon: Building2, label: "Setores", path: "/setores" },
-      { icon: FileText, label: "Relatórios", path: "/relatorio" },
-      { icon: MapPin, label: "Feriados", path: "/feriados" },
-      { icon: UserCircle, label: "Meu Perfil", path: "/meu-perfil" },
-    ]
-  },
 ];
+
+// Itens da parte de gestão, separados por assunto
+const indicadoresItem = { icon: BarChart3, label: "Indicadores", path: "/indicadores" };
+const relatoriosItem = { icon: FileText, label: "Relatórios", path: "/relatorio" };
+const setoresItem = { icon: Building2, label: "Setores", path: "/setores" };
+const feriadosItem = { icon: MapPin, label: "Feriados", path: "/feriados" };
+const perfilItem = { icon: UserCircle, label: "Meu Perfil", path: "/meu-perfil" };
 
 // Submenu de integração com o Zorya (controle de ponto)
 const zoryaItems = [
@@ -268,8 +265,19 @@ function DashboardLayoutContent({ children, setSidebarWidth, noPadding, stickyHe
   if (isLoading) return <DashboardLayoutSkeleton />;
 
   const allGroups = isAdmin
-    ? [...menuGroups.slice(0, 5), { label: "Gestão", items: [...menuGroups[5].items, admissaoItem, desempenhoItem, avisosItem, historicoItem, configItem, adminItem] }]
-    : menuGroups;
+    ? [
+        ...menuGroups,
+        { label: "Gestão de Pessoas", items: [admissaoItem, desempenhoItem, indicadoresItem, relatoriosItem] },
+        { label: "Estrutura da Empresa", items: [setoresItem, feriadosItem, adminItem] },
+        { label: "Automação & Sistema", items: [configItem, avisosItem, historicoItem] },
+        { label: "Minha Conta", items: [perfilItem] },
+      ]
+    : [
+        ...menuGroups,
+        { label: "Gestão de Pessoas", items: [indicadoresItem, relatoriosItem] },
+        { label: "Estrutura da Empresa", items: [setoresItem, feriadosItem] },
+        { label: "Minha Conta", items: [perfilItem] },
+      ];
 
   const zoryaSub = isAdmin ? [...zoryaItems, ...zoryaAdminItems] : zoryaItems;
   const zoryaAtivo = location.startsWith("/zorya");
