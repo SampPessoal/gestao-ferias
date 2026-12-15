@@ -929,7 +929,7 @@ function Coparticipacao() {
                   </TableRow>
                 ) : (
                   filtered.map((item) => (
-                    <TableRow key={item.id} className="hover:bg-muted/30">
+                    <TableRow key={item.id} data-ficha={(item as any).colaboradorId ? `/colaboradores/${(item as any).colaboradorId}` : undefined} title="Clique 2 vezes para abrir a ficha" className="hover:bg-muted/30">
                       <TableCell className="font-mono text-xs">{item.numeroBeneficiario}</TableCell>
                       <TableCell className="font-medium">
                         <span className="truncate max-w-[180px] block" title={item.nomeBeneficiario}>

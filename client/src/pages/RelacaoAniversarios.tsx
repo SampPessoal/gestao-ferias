@@ -264,7 +264,7 @@ export default function RelacaoAniversarios() {
                   const passou = s === "passou";
                   const semFesta = naoComemora(a.id);
                   return (
-                    <TableRow key={a.id} className={semFesta ? "bg-amber-50/50 dark:bg-amber-950/10" : s === "hoje" ? "bg-rose-50 dark:bg-rose-950/30" : passou ? "text-muted-foreground" : ""}>
+                    <TableRow key={a.id} data-ficha={`/colaboradores/${a.id}`} title="Clique 2 vezes para abrir a ficha" className={semFesta ? "bg-amber-50/50 dark:bg-amber-950/10" : s === "hoje" ? "bg-rose-50 dark:bg-rose-950/30" : passou ? "text-muted-foreground" : ""}>
                       <TableCell className="pl-4">
                         <span className={`inline-flex h-8 w-8 items-center justify-center rounded-lg text-sm font-semibold ${
                           s === "hoje" ? "bg-rose-500 text-white" : s === "proximo" ? "bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-200" : "bg-muted"}`}>

@@ -275,7 +275,7 @@ export default function RelacaoSeguroVida() {
               </thead>
               <tbody>
                 {sortSegData(data).map((row, idx) => (
-                  <tr key={row.id} className={`border-b border-border/40 last:border-0 hover:bg-muted/20 transition-colors ${idx % 2 !== 0 ? "bg-muted/10" : ""}`}>
+                  <tr key={row.id} data-ficha={`/colaboradores/${row.id}`} title="Clique 2 vezes para abrir a ficha" className={`border-b border-border/40 last:border-0 hover:bg-muted/20 transition-colors ${idx % 2 !== 0 ? "bg-muted/10" : ""}`}>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2">
                         <div className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0" style={{ background: "linear-gradient(135deg, #3b82f6, #0f172a)" }}>

@@ -267,7 +267,7 @@ function AbaSeguroVida({ mes, ano, empresa, onDataLoad }: { mes: number; ano: nu
               {(!data || data.length === 0) ? (
                 <tr><td colSpan={8} className="text-center py-8 text-muted-foreground text-sm">Nenhum registro encontrado</td></tr>
               ) : data.map((r, i) => (
-                <tr key={r.id} className={`border-b border-border/40 last:border-0 hover:bg-muted/20 transition-colors ${i % 2 !== 0 ? "bg-muted/10" : ""}`}>
+                <tr key={r.id} data-ficha={(r as any).colaboradorId ? `/colaboradores/${(r as any).colaboradorId}` : undefined} title="Clique 2 vezes para abrir a ficha" className={`border-b border-border/40 last:border-0 hover:bg-muted/20 transition-colors ${i % 2 !== 0 ? "bg-muted/10" : ""}`}>
                   <td className="px-4 py-2.5 text-foreground font-medium">{r.nomeColaborador ?? "—"}</td>
                   <td className="px-4 py-2.5"><Badge variant="outline" className="text-[10px]">{r.empresa}</Badge></td>
                   <td className="px-4 py-2.5 text-center">
@@ -438,7 +438,7 @@ function AbaAuxilioNotebook({ mes, ano, empresa, onDataLoad }: { mes: number; an
               {(!data || data.length === 0) ? (
                 <tr><td colSpan={7} className="text-center py-8 text-muted-foreground text-sm">Nenhum registro encontrado</td></tr>
               ) : data.map((r, i) => (
-                <tr key={r.id} className={`border-b border-border/40 last:border-0 hover:bg-muted/20 transition-colors ${i % 2 !== 0 ? "bg-muted/10" : ""}`}>
+                <tr key={r.id} data-ficha={(r as any).colaboradorId ? `/colaboradores/${(r as any).colaboradorId}` : undefined} title="Clique 2 vezes para abrir a ficha" className={`border-b border-border/40 last:border-0 hover:bg-muted/20 transition-colors ${i % 2 !== 0 ? "bg-muted/10" : ""}`}>
                   <td className="px-4 py-2.5 text-foreground font-medium">{r.nomeColaborador ?? "—"}</td>
                   <td className="px-4 py-2.5"><Badge variant="outline" className="text-[10px]">{r.empresa}</Badge></td>
                   <td className="px-4 py-2.5 text-center">
@@ -601,7 +601,7 @@ function AbaPlanoOdonto({ mes, ano, empresa, onDataLoad }: { mes: number; ano: n
               {(!data || data.length === 0) ? (
                 <tr><td colSpan={9} className="text-center py-8 text-muted-foreground text-sm">Nenhum registro encontrado</td></tr>
               ) : data.map((r: any, i: number) => (
-                <tr key={r.id} className={`border-b border-border/40 last:border-0 hover:bg-muted/20 transition-colors ${i % 2 !== 0 ? "bg-muted/10" : ""}`}>
+                <tr key={r.id} data-ficha={(r as any).colaboradorId ? `/colaboradores/${(r as any).colaboradorId}` : undefined} title="Clique 2 vezes para abrir a ficha" className={`border-b border-border/40 last:border-0 hover:bg-muted/20 transition-colors ${i % 2 !== 0 ? "bg-muted/10" : ""}`}>
                   <td className="px-4 py-2.5 text-foreground font-medium">
                     {r.nomeColaborador ?? "—"}
                     {r.categoria === "dependente" && r.nomeDependente && <span className="block text-[11px] font-normal text-muted-foreground">Dependente: {r.nomeDependente}</span>}
@@ -949,7 +949,7 @@ function AbaPlanoSaude({ mes, ano, empresa, onDataLoad }: { mes: number; ano: nu
               {(!data || data.length === 0) ? (
                 <tr><td colSpan={8} className="text-center py-8 text-muted-foreground text-sm">Nenhum registro encontrado</td></tr>
               ) : data.map((r, i) => (
-                <tr key={r.id} className={`border-b border-border/40 last:border-0 hover:bg-muted/20 transition-colors ${i % 2 !== 0 ? "bg-muted/10" : ""}`}>
+                <tr key={r.id} data-ficha={(r as any).colaboradorId ? `/colaboradores/${(r as any).colaboradorId}` : undefined} title="Clique 2 vezes para abrir a ficha" className={`border-b border-border/40 last:border-0 hover:bg-muted/20 transition-colors ${i % 2 !== 0 ? "bg-muted/10" : ""}`}>
                   <td className="px-4 py-2.5 text-foreground font-medium">
                     {r.nomeColaborador ?? "—"}
                     {r.categoria === "dependente" && r.nomeDependente && (
@@ -1260,7 +1260,7 @@ function AbaValeTransporte({ mes, ano, empresa, onDataLoad }: { mes: number; ano
               {(!data || data.length === 0) ? (
                 <tr><td colSpan={6} className="text-center py-8 text-muted-foreground text-sm">Nenhum registro encontrado</td></tr>
               ) : data.map((r, i) => (
-                <tr key={r.id} className={`border-b border-border/40 last:border-0 hover:bg-muted/20 transition-colors ${i % 2 !== 0 ? "bg-muted/10" : ""}`}>
+                <tr key={r.id} data-ficha={(r as any).colaboradorId ? `/colaboradores/${(r as any).colaboradorId}` : undefined} title="Clique 2 vezes para abrir a ficha" className={`border-b border-border/40 last:border-0 hover:bg-muted/20 transition-colors ${i % 2 !== 0 ? "bg-muted/10" : ""}`}>
                   <td className="px-4 py-2.5 text-foreground font-medium">{r.nomeColaborador ?? "—"}</td>
                   <td className="px-4 py-2.5"><Badge variant="outline" className="text-[10px]">{r.empresa}</Badge></td>
                   <td className="px-4 py-2.5 text-center">
@@ -1393,7 +1393,7 @@ function AbaAuxilioCreche({ mes, ano, empresa, onDataLoad }: { mes: number; ano:
               {(!data || data.length === 0) ? (
                 <tr><td colSpan={8} className="text-center py-8 text-muted-foreground text-sm">Nenhum registro encontrado</td></tr>
               ) : data.map((r, i) => (
-                <tr key={r.id} className={`border-b border-border/40 last:border-0 hover:bg-muted/20 transition-colors ${i % 2 !== 0 ? "bg-muted/10" : ""}`}>
+                <tr key={r.id} data-ficha={(r as any).colaboradorId ? `/colaboradores/${(r as any).colaboradorId}` : undefined} title="Clique 2 vezes para abrir a ficha" className={`border-b border-border/40 last:border-0 hover:bg-muted/20 transition-colors ${i % 2 !== 0 ? "bg-muted/10" : ""}`}>
                   <td className="px-4 py-2.5 text-foreground font-medium">{r.nomeColaborador ?? "—"}</td>
                   <td className="px-4 py-2.5"><Badge variant="outline" className="text-[10px]">{r.empresa}</Badge></td>
                   <td className="px-4 py-2.5 text-center">
@@ -1585,7 +1585,7 @@ function AbaBonusIndicacao({ mes, ano, empresa, onDataLoad }: { mes: number; ano
               {(!data || data.length === 0) ? (
                 <tr><td colSpan={9} className="text-center py-8 text-muted-foreground text-sm">Nenhum registro encontrado</td></tr>
               ) : data.map((r, i) => (
-                <tr key={r.id} className={`border-b border-border/40 last:border-0 hover:bg-muted/20 transition-colors ${i % 2 !== 0 ? "bg-muted/10" : ""}`}>
+                <tr key={r.id} data-ficha={(r as any).colaboradorId ? `/colaboradores/${(r as any).colaboradorId}` : undefined} title="Clique 2 vezes para abrir a ficha" className={`border-b border-border/40 last:border-0 hover:bg-muted/20 transition-colors ${i % 2 !== 0 ? "bg-muted/10" : ""}`}>
                   <td className="px-4 py-2.5 text-foreground font-medium">{r.nomeIndicador ?? "—"}</td>
                   <td className="px-4 py-2.5 text-muted-foreground">{r.nomeIndicado}</td>
                   <td className="px-4 py-2.5"><Badge variant="outline" className="text-[10px]">{r.empresa}</Badge></td>

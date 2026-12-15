@@ -1008,7 +1008,7 @@ export default function RelacaoFerias() {
                       </TableHeader>
                       <TableBody>
                         {regs.map((r, idx) => (
-                          <TableRow key={r.id} className={`hover:bg-muted/20 transition-colors ${idx % 2 === 0 ? "" : "bg-muted/10"}`}>
+                          <TableRow key={r.id} data-ficha={(r as any).colaboradorId ? `/ferias/${(r as any).colaboradorId}` : undefined} title="Clique 2 vezes para abrir a ficha" className={`hover:bg-muted/20 transition-colors ${idx % 2 === 0 ? "" : "bg-muted/10"}`}>
                             <TableCell className="pl-5">
                               <div className="flex items-center gap-2">
                                 <div className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0" style={{ background: "linear-gradient(135deg, #3b82f6, #6366f1)" }}>
@@ -1060,7 +1060,7 @@ export default function RelacaoFerias() {
                           </TableRow>
                         ))}
                         {planejadosMes.map(p => (
-                          <TableRow key={`plan-${p.colaboradorId}-${p.numero}`} className="bg-[#fbfaf6] hover:bg-[#f6f3ea]">
+                          <TableRow key={`plan-${p.colaboradorId}-${p.numero}`} data-ficha={`/ferias/${p.colaboradorId}`} title="Clique 2 vezes para abrir a ficha" className="bg-[#fbfaf6] hover:bg-[#f6f3ea]">
                             <TableCell className="pl-5">
                               <div className="flex items-center gap-2">
                                 <div className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0 bg-slate-400">

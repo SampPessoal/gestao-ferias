@@ -264,7 +264,7 @@ export default function RelacaoFolgas() {
                   {(buscando || mes === "all" ? porMes : [[0, lista] as [number, Folga[]]]).map(([m, fs]) => [
                     ...(m ? [<TableRow key={`m${m}`} className="bg-muted/50 hover:bg-muted/50"><TableCell colSpan={9} className="pl-5 py-2 text-xs font-bold uppercase tracking-wide text-muted-foreground">{MESES[m - 1]}</TableCell></TableRow>] : []),
                     ...fs.map((f) => (
-                      <TableRow key={f.id}>
+                      <TableRow key={f.id} data-ficha={(f as any).colaboradorId ? `/colaboradores/${(f as any).colaboradorId}` : undefined} title="Clique 2 vezes para abrir a ficha">
                         <TableCell className="pl-5 font-medium">{f.colaboradorNome}</TableCell>
                         <TableCell>{f.empresaNome ?? "—"}</TableCell>
                         <TableCell>{f.setorNome ?? "—"}</TableCell>

@@ -162,7 +162,7 @@ export default function SetorDetalhe({ id }: { id: number }) {
                       st === "atencao" ? "bg-blue-50/20" : "";
 
                     return (
-                      <tr key={c.id} className={`border-b border-border hover:bg-muted/20 transition-colors ${rowBg}`}>
+                      <tr key={c.id} data-ficha={`/colaboradores/${c.id}`} title="Clique 2 vezes para abrir a ficha" className={`border-b border-border hover:bg-muted/20 transition-colors ${rowBg}`}>
                         <td className="px-4 py-3 font-medium"><NomeColaborador nome={c.nome} maxChars={28} className="font-medium" /></td>
                         <td className="px-4 py-3 text-muted-foreground whitespace-nowrap text-xs">
                           {formatDate(c.admissao as any)}
