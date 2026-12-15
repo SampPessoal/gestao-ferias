@@ -668,7 +668,7 @@ export function registroParaEnvio(campos: Record<string, string>, deps: Dependen
 
 // ─── Aba "Benefícios" da ficha: resumo rápido ────────────────────────────────
 
-type SituacaoBeneficio = "ativo" | "nao" | "info";
+type SituacaoBeneficio = "ativo" | "nao" | "info" | "encerrado";
 type ItemResumo = { nome: string; icone: React.ElementType; situacao: SituacaoBeneficio; valor?: string; detalhe?: string; abrir?: () => void };
 
 type LinhaPlano = { nome: string; numero: string; tipo: "T" | "D"; parentesco: string; plano: string; valor: number; empresaPaga: number; colaboradorPaga: number };
@@ -746,13 +746,14 @@ const ESTILO_SITUACAO: Record<SituacaoBeneficio, { rotulo: string; pill: string 
   ativo: { rotulo: "Ativo", pill: "bg-[#e2f4e8] text-[#155d33]" },
   nao: { rotulo: "Não possui", pill: "bg-muted text-muted-foreground" },
   info: { rotulo: "Não informado", pill: "border border-dashed border-muted-foreground/40 text-muted-foreground" },
+  encerrado: { rotulo: "Até o desligamento", pill: "bg-amber-100 text-amber-800" },
 };
 
 /** Resumo dos benefícios do colaborador, em quadros, a partir do que está gravado. */
-export function ResumoBeneficios({ colaboradorId }: { colaboradorId: number }) {
+export function ResumoBeneficios({ colaboradorId, inativo = false }: { colaboradorId: number; inativo?: boolean }) {
   const { data, isLoading, isError, refetch } = trpc.registroEmpregado.get.useQuery({ colaboradorId });
   const planosQ = trpc.planosColaborador.useQuery({ colaboradorId });
-  const [aberto, setAberto] = useState<"saude" | "odonto" | null>(null);
+  const [aberto, setAberto] = useState<"saude" | "odonto" | "saudeEnc" | "odontoEnc" | null>(null);
   // Só mostra os quadros quando os planos também chegaram (evita piscar "Não possui")
   if (isLoading || planosQ.isLoading) return <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">{Array.from({ length: 10 }).map((_, i) => <Skeleton key={i} className="h-32 rounded-xl" />)}</div>;
   if (isError || !data) {
@@ -794,7 +795,17 @@ export function ResumoBeneficios({ colaboradorId }: { colaboradorId: number }) {
     { nome: "Auxílio veículo", icone: Car, situacao: veiculo ? "ativo" : "nao", valor: veiculo ?? undefined, detalhe: veiculo ? "por mês" : undefined },
     { nome: "Auxílio celular", icone: Smartphone, situacao: celular ? "ativo" : "nao", valor: celular ?? undefined, detalhe: celular ? "por mês" : undefined },
   ];
+  // Desligado: nada está ativo; mostra o que ele tinha até o desligamento (planos com o número do beneficiário)
+  if (inativo) {
+    const sEnc = planosQ.data?.saudeEncerrado, oEnc = planosQ.data?.odontoEncerrado;
+    for (const it of itens) {
+      if (it.nome === "Plano de saúde" && sEnc && it.situacao !== "ativo") Object.assign(it, { situacao: "ativo", valor: sEnc.plano, detalhe: `nº ${sEnc.linhas.find(l => l.tipo === "T")?.numero ?? "—"}`, abrir: () => setAberto("saudeEnc") });
+      if (it.nome === "Plano odontológico" && oEnc && it.situacao !== "ativo") Object.assign(it, { situacao: "ativo", valor: oEnc.plano, detalhe: `nº ${oEnc.linhas.find(l => l.tipo === "T")?.numero ?? "—"}`, abrir: () => setAberto("odontoEnc") });
+      if (it.situacao === "ativo") it.situacao = "encerrado";
+    }
+  }
   const ativos = itens.filter(i => i.situacao === "ativo").length;
+  const encerrados = itens.filter(i => i.situacao === "encerrado").length;
   return (
     <section aria-labelledby="resumo-beneficios" className="rounded-xl border border-border/60 overflow-hidden" style={{ boxShadow: "0 1px 4px oklch(0.145 0.03 245 / 0.05)" }}>
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-border/60" style={{ background: "oklch(0.975 0.004 245)" }}>
@@ -802,11 +813,13 @@ export function ResumoBeneficios({ colaboradorId }: { colaboradorId: number }) {
           <span className="flex h-6 w-6 items-center justify-center rounded-lg" style={{ background: "#10b98122" }}><Gift className="h-3.5 w-3.5" style={{ color: "#10b981" }} /></span>
           Resumo de Benefícios
         </h2>
-        <span className="text-sm text-foreground/70"><strong className="text-[15px] text-[#155d33]">{ativos}</strong> de {itens.length} benefícios ativos</span>
+        {inativo
+          ? <span className="text-sm text-amber-800">Desligado: {encerrados} benefício(s) até o desligamento, nenhum ativo</span>
+          : <span className="text-sm text-foreground/70"><strong className="text-[15px] text-[#155d33]">{ativos}</strong> de {itens.length} benefícios ativos</span>}
       </div>
       <ul className="grid gap-3 p-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(196px, 1fr))" }}>
         {itens.map(it => {
-          const ativo = it.situacao === "ativo";
+          const ativo = it.situacao === "ativo" || it.situacao === "encerrado";
           const est = ESTILO_SITUACAO[it.situacao];
           const Icone = it.icone;
           return (
@@ -832,9 +845,9 @@ export function ResumoBeneficios({ colaboradorId }: { colaboradorId: number }) {
         })}
       </ul>
       <DetalhePlano titulo="Plano de saúde" operadora="AMIL" rotuloNumero="Nº beneficiário"
-        plano={aberto === "saude" ? (planosQ.data?.saude ?? null) : null} aoFechar={() => setAberto(null)} />
+        plano={aberto === "saude" ? (planosQ.data?.saude ?? null) : aberto === "saudeEnc" ? (planosQ.data?.saudeEncerrado ?? null) : null} aoFechar={() => setAberto(null)} />
       <DetalhePlano titulo="Plano odontológico" operadora="OdontoPrev" rotuloNumero="Nº OdontoPrev"
-        plano={aberto === "odonto" ? (planosQ.data?.odonto ?? null) : null} aoFechar={() => setAberto(null)} />
+        plano={aberto === "odonto" ? (planosQ.data?.odonto ?? null) : aberto === "odontoEnc" ? (planosQ.data?.odontoEncerrado ?? null) : null} aoFechar={() => setAberto(null)} />
     </section>
   );
 }
