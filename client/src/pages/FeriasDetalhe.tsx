@@ -14,8 +14,10 @@ import { Link } from "wouter";
 import { toast } from "sonner";
 import { calcularStatus, statusColor, statusLabel, formatDate, diasRestantes, toDateStr, calcPeriodoFerias } from "@/lib/ferias";
 
-import { mascaraInteiro, mascaraPeriodo } from "@/lib/mascaras";
+import { mascaraInteiro } from "@/lib/mascaras";
 import { lerPlanejamento } from "@shared/planejamento";
+import { calcRetorno } from "@shared/feriasCalc";
+import { PlanejamentoCampo } from "@/components/PlanejamentoCampo";
 /** Um planejamento na ficha: datas e, embaixo, dias de descanso, venda de 10 dias e total. */
 function PlanejamentoRow({ numero, texto, venda }: { numero: number; texto: string | null | undefined; venda: boolean }) {
   const lido = lerPlanejamento(texto);
@@ -30,6 +32,9 @@ function PlanejamentoRow({ numero, texto, venda }: { numero: number; texto: stri
           <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-blue-900 dark:bg-blue-950 dark:text-blue-100">
             {lido.dias} {lido.dias === 1 ? "dia" : "dias"} de descanso
           </span>
+          {(() => { const r = calcRetorno(lido.fim); return r ? (
+            <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100">Retorno {r.slice(8, 10)}/{r.slice(5, 7)}/{r.slice(0, 4)}</span>
+          ) : null; })()}
           {venda ? (
             <>
               <span className="rounded-full bg-orange-100 px-2.5 py-0.5 text-[11px] font-semibold text-orange-900 dark:bg-orange-950 dark:text-orange-100">+10 vendidos</span>
@@ -418,43 +423,12 @@ export default function FeriasDetalhe({ id }: { id: number }) {
         <SectionCard title="Planejamento" icon={FileText}>
           {editing ? (
             <div className="space-y-3">
-              {[
-                { key: "planejamento1", label: "Planejamento 1", placeholder: "Ex: 01/01/2026 a 15/01/2026" },
-                { key: "planejamento2", label: "Planejamento 2", placeholder: "Ex: 01/07/2026 a 15/07/2026" },
-                { key: "planejamento3", label: "Planejamento 3", placeholder: "Opcional: dd/mm/aaaa a dd/mm/aaaa" },
-              ].map(f => {
-                const lido = lerPlanejamento(form[f.key]);
-                const chaveVenda = `${f.key}Venda`;
-                const venda = !!form[chaveVenda];
+              {[1, 2, 3].map(n => {
+                const k = `planejamento${n}`;
                 return (
-                  <div key={f.key} className="space-y-1.5">
-                    <Label htmlFor={`campo-${f.key}`} className="text-xs text-muted-foreground uppercase tracking-wide">{f.label}</Label>
-                    <div className="flex items-center gap-2">
-                      <Input id={`campo-${f.key}`} className="h-8 text-sm" value={form[f.key]}
-                        onChange={e => setForm({ ...form, [f.key]: mascaraPeriodo(e.target.value) })} inputMode="numeric"
-                        placeholder={f.placeholder} />
-                      <span className="min-w-[52px] text-right text-xs font-semibold text-blue-900 dark:text-blue-200">
-                        {lido ? `${lido.dias} ${lido.dias === 1 ? "dia" : "dias"}` : ""}
-                      </span>
-                    </div>
-                    {form[f.key] && (
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs text-muted-foreground">Venda de 10 dias?</span>
-                        <div role="group" aria-label={`Venda de 10 dias no ${f.label.toLowerCase()}`} className="inline-flex overflow-hidden rounded-md border border-border">
-                          {[false, true].map(v => (
-                            <button key={String(v)} type="button" aria-pressed={venda === v}
-                              onClick={() => setForm({ ...form, [chaveVenda]: v })}
-                              className={`h-7 px-3 text-xs font-semibold transition-colors ${venda === v ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900" : "bg-background text-foreground hover:bg-muted"}`}>
-                              {v ? "Sim" : "Não"}
-                            </button>
-                          ))}
-                        </div>
-                        {venda && lido && (
-                          <span className="text-xs font-semibold text-orange-800 dark:text-orange-300">= {lido.dias} + 10 vendidos = {lido.dias + 10} dias</span>
-                        )}
-                      </div>
-                    )}
-                  </div>
+                  <PlanejamentoCampo key={k} label={`Planejamento ${n}`} valor={form[k] ?? ""}
+                    onChange={t => setForm(f => ({ ...f, [k]: t }))}
+                    venda={!!form[`${k}Venda`]} onVenda={v => setForm(f => ({ ...f, [`${k}Venda`]: v }))} />
                 );
               })}
               <div className="space-y-1 pt-1">
