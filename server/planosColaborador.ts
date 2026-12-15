@@ -149,6 +149,15 @@ export const planosColaboradorProcedure = protectedProcedure
     const db = await getDb();
     const [c] = db ? await db.select({ status: colaboradores.status }).from(colaboradores).where(eq(colaboradores.id, input.colaboradorId)) : [];
     // Desligado: mostra também o que ele tinha até o desligamento (com o número do beneficiário)
-    const encerrados = c?.status === "inativo" ? await planosEncerrados(input.colaboradorId).catch(() => ({ saude: null, odonto: null })) : { saude: null, odonto: null };
-    return { ...atual, saudeEncerrado: atual.saude ? null : encerrados.saude, odontoEncerrado: atual.odonto ? null : encerrados.odonto };
+    if (c?.status !== "inativo") return { ...atual, saudeEncerrado: null, odontoEncerrado: null, foto: null };
+    // Primeiro a foto tirada no desligamento; sem foto (desligados antes dela existir), as linhas encerradas do plano
+    const { lerFoto } = await import("./beneficiosFoto");
+    const foto = await lerFoto(input.colaboradorId).catch(() => null);
+    const encerrados = await planosEncerrados(input.colaboradorId).catch(() => ({ saude: null, odonto: null }));
+    return {
+      ...atual,
+      saudeEncerrado: atual.saude ? null : foto?.saude ?? encerrados.saude,
+      odontoEncerrado: atual.odonto ? null : foto?.odonto ?? encerrados.odonto,
+      foto,
+    };
   });

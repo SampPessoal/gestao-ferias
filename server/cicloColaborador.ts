@@ -136,6 +136,9 @@ export function resumoDoQueTinha(b: Awaited<ReturnType<typeof beneficiosDoColabo
 /** Inativa (se ainda estiver ativo), tira do plano de saúde, do odonto e do seguro. Auxílios, VR/VT e folha
  *  só consideram ativos, então somem sozinhos. Guarda no Histórico o "antes" e o lembrete do que tinha. */
 async function desligarDeTudo(ctx: unknown, id: number, nome: string, tinha: string[], dataDemissao: string | null) {
+  // Guarda o que ele tinha (planos com nº do beneficiário e valores, seguro, VR/VT…) antes de tirar de tudo
+  const { fotografarBeneficios } = await import("./beneficiosFoto");
+  await fotografarBeneficios(id, (ctx as Ctx).systemUser?.nome ?? null).catch((e) => console.error("[desligamento] foto dos benefícios:", e));
   const planos = await idsDosPlanos(id);
   const H = await import("./juliaHistorico");
   const fotos = await H.fotografar([
