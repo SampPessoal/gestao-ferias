@@ -2,7 +2,8 @@
 // Aparecem em Pendências (aviso dos próximos 30 dias), no Calendário e na Planilha VR/VT (desconto só da pessoa).
 import { eq } from "drizzle-orm";
 import { colaboradores, feriados } from "../drizzle/schema";
-import { cidadeChave, getDb } from "./db";
+import { getDb } from "./db";
+import { cidadeChave } from "./feriadosRegra";
 import type { SecaoPendencia } from "./pendencias";
 
 type F = { data: unknown; nome: string; tipo: string; recorrente: boolean; ativo: boolean; municipio: string | null };
