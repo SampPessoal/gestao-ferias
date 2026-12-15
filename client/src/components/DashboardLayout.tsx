@@ -32,7 +32,7 @@ import {
   Shield, UserCircle, ShieldCheck, Wallet, Palmtree,
   CalendarCheck, ChevronRight, Settings, Bell, FileSpreadsheet, MapPin, Heart, Receipt, ArrowLeftRight, Sparkles,
   Eye, EyeOff
-, Smile , Cake, ClipboardCheck, History, PiggyBank, Fingerprint, Clock, ChevronDown, CloudDownload, BarChart3, BellRing, UserPlus, Target } from "lucide-react";
+, Smile , Cake, ClipboardCheck, History, PiggyBank, Fingerprint, Clock, ChevronDown, CloudDownload, BarChart3, BellRing, UserPlus, Target, Bot } from "lucide-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { usePrivacy } from "@/contexts/PrivacyContext";
 import { useLocation } from "wouter";
@@ -122,7 +122,7 @@ const historicoItem = { icon: History, label: "Histórico de alterações", path
 const avisosItem = { icon: BellRing, label: "Avisos automáticos", path: "/avisos" };
 const admissaoItem = { icon: UserPlus, label: "Admissão digital", path: "/admissao-digital" };
 const desempenhoItem = { icon: Target, label: "Desempenho e clima", path: "/desempenho" };
-const configItem = { icon: Settings, label: "Configurações", path: "/configuracoes" };
+const configItem = { icon: Bot, label: "Assistente Júlia", path: "/configuracoes" };
 
 const SIDEBAR_WIDTH_KEY = "sidebar-width";
 const DEFAULT_WIDTH = 252;
