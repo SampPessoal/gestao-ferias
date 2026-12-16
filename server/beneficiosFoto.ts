@@ -35,13 +35,15 @@ export async function lerFoto(id: number): Promise<FotoBeneficios | null> {
 export async function seguroDeAntes(id: number, jaSeiQueTinha = false): Promise<{ tinha: boolean; valor: number | null; origem: "historico" | "empresa" | null }> {
   const db = await getDb();
   if (!db) return { tinha: false, valor: null, origem: null };
+  // Só as entradas do Histórico que mexeram nesta pessoa (o filtro @> usa o índice e evita abrir o histórico todo)
+  const filtro = JSON.stringify([{ nome: "colaboradores", ids: [id] }]);
   const hist = (await db.execute(sql`
     SELECT r->>'temSeguroVida' AS tem, r->>'valorSeguroVida' AS valor
-    FROM "juliaHistorico" h, jsonb_array_elements(h."dados") f, jsonb_array_elements(f->'antes') r
-    WHERE f->>'nome' = 'colaboradores' AND (r->>'id')::int = ${id} AND r->>'temSeguroVida' = 'true'
+    FROM (SELECT "id", "dados" FROM "juliaHistorico" WHERE "dados" @> ${filtro}::jsonb ORDER BY "id" DESC LIMIT 50) h,
+      jsonb_array_elements(h."dados") f, jsonb_array_elements(f->'antes') r
+    WHERE f->>'nome' = 'colaboradores' AND r->>'id' = ${String(id)} AND r->>'temSeguroVida' = 'true'
     ORDER BY (NULLIF(r->>'valorSeguroVida', '') IS NOT NULL) DESC, h."id" DESC LIMIT 1`).catch(() => [])) as unknown as { tem: string; valor: string | null }[];
   // Também conta o lembrete do desligamento ("tinha: ...; seguro de vida")
-  const filtro = JSON.stringify([{ nome: "colaboradores", ids: [id] }]);
   const lembrete = (await db.execute(sql`SELECT 1 AS ok FROM "juliaHistorico" WHERE "tipo" = 'desligamento' AND "desfeito" = false
     AND "dados" @> ${filtro}::jsonb AND "descricao" ILIKE '%seguro de vida%' LIMIT 1`).catch(() => [])) as unknown as unknown[];
   const tinha = jaSeiQueTinha || hist.length > 0 || lembrete.length > 0;
