@@ -428,7 +428,7 @@ function AbaAuxilioNotebook({ mes, ano, empresa, onDataLoad }: { mes: number; an
                 <th className="text-left px-4 py-2.5 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Colaborador</th>
                 <th className="text-left px-4 py-2.5 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Empresa</th>
                 <th className="text-center px-4 py-2.5 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Tipo</th>
-                <th className="text-left px-4 py-2.5 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Data Início</th>
+                <th className="text-left px-4 py-2.5 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Data (início / exclusão)</th>
                 <th className="text-right px-4 py-2.5 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Valor</th>
                 <th className="text-left px-4 py-2.5 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Observação</th>
                 <th className="px-4 py-2.5" />
@@ -446,7 +446,7 @@ function AbaAuxilioNotebook({ mes, ano, empresa, onDataLoad }: { mes: number; an
                       {r.tipo === "incluir" ? "Incluir" : "Excluir"}
                     </Badge>
                   </td>
-                  <td className="px-4 py-2.5 text-muted-foreground">{fmtDate(r.dataInicio)}</td>
+                  <td className="px-4 py-2.5 text-muted-foreground">{fmtDate(r.dataInicio)}<span className="block text-[10px]">{r.tipo === "excluir" ? "exclusão" : "início"}</span></td>
                   <td className="px-4 py-2.5 text-right font-semibold text-foreground">
                     {r.valor != null ? Number(r.valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) : "R$ 150,00"}
                   </td>
@@ -479,7 +479,7 @@ function AbaAuxilioNotebook({ mes, ano, empresa, onDataLoad }: { mes: number; an
                   </SelectContent>
                 </Select>
               </div>
-              <div><label className="text-xs text-muted-foreground mb-1 block">Data Início *</label><Input type="date" value={form.dataInicio} onChange={e => setForm(f => ({ ...f, dataInicio: e.target.value }))} /></div>
+              <div><label className="text-xs text-muted-foreground mb-1 block">{form.tipo === "excluir" ? "Data da exclusão (saída) *" : "Data de início *"}</label><Input type="date" value={form.dataInicio} onChange={e => setForm(f => ({ ...f, dataInicio: e.target.value }))} /></div>
             </div>
             <div><label className="text-xs text-muted-foreground mb-1 block">Valor (R$)</label><InputMoeda onValorChange={v => setForm(f => ({ ...f, valor: v }))} value={form.valor}  /></div>
             <div><label className="text-xs text-muted-foreground mb-1 block">Observação</label><Input value={form.observacao} onChange={e => setForm(f => ({ ...f, observacao: e.target.value }))} placeholder="Opcional..." /></div>
@@ -1759,7 +1759,7 @@ export default function MovimentacaoMes() {
     let secao: { nome: string; headers: string[]; rows: string[][] };
     const rows = dadosAbaAtual;
     if (abaAtiva === "seguroVida") secao = { nome: abaInfo!.label, headers: ["Colaborador", "Empresa", "Tipo", "Data", "Observação", "Registrado por"], rows: rows.map((r: any) => [r.nomeColaborador ?? "", r.empresa ?? "", r.tipo === "incluir" ? "Incluir" : "Excluir", fmtDate(r.data), r.observacao ?? "", r.createdByNome ?? ""]) };
-    else if (abaAtiva === "auxNotebook") secao = { nome: abaInfo!.label, headers: ["Colaborador", "Empresa", "Tipo", "Data Início", "Valor (R$)", "Observação", "Registrado por"], rows: rows.map((r: any) => [r.nomeColaborador ?? "", r.empresa ?? "", r.tipo === "incluir" ? "Incluir" : "Excluir", fmtDate(r.dataInicio), r.valor != null ? `R$ ${Number(r.valor).toFixed(2)}` : "", r.observacao ?? "", r.createdByNome ?? ""]) };
+    else if (abaAtiva === "auxNotebook") secao = { nome: abaInfo!.label, headers: ["Colaborador", "Empresa", "Tipo", "Data (início / exclusão)", "Valor (R$)", "Observação", "Registrado por"], rows: rows.map((r: any) => [r.nomeColaborador ?? "", r.empresa ?? "", r.tipo === "incluir" ? "Incluir" : "Excluir", fmtDate(r.dataInicio), r.valor != null ? `R$ ${Number(r.valor).toFixed(2)}` : "", r.observacao ?? "", r.createdByNome ?? ""]) };
     else if (abaAtiva === "planoSaude") secao = { nome: abaInfo!.label, headers: ["Colaborador", "Empresa", "Tipo", "Plano", "Categoria", "Valor (R$)", "Observação", "Registrado por"], rows: rows.map((r: any) => [r.nomeColaborador ?? "", r.empresa ?? "", r.tipo === "incluir" ? "Incluir" : "Excluir", r.tipoPlano ?? "", r.categoria ?? "", r.valor != null ? `R$ ${Number(r.valor).toFixed(2)}` : "", r.observacao ?? "", r.createdByNome ?? ""]) };
     else if (abaAtiva === "planoOdonto") secao = { nome: abaInfo!.label, headers: ["Colaborador", "Empresa", "Tipo", "Plano", "Categoria", "Valor (R$)", "Empresa (R$)", "Colaborador (R$)", "Observação", "Registrado por"], rows: rows.map((r: any) => [(r.nomeColaborador ?? "") + (r.categoria === "dependente" && r.nomeDependente ? ` (dep.: ${r.nomeDependente})` : ""), r.empresa ?? "", r.tipo === "incluir" ? "Incluir" : "Excluir", String(r.tipoPlano ?? "").replace(/^ODONTO /, ""), r.categoria === "dependente" ? "Dependente" : "Titular", r.valor != null ? `R$ ${Number(r.valor).toFixed(2)}` : "", r.valorEmpresa != null ? `R$ ${Number(r.valorEmpresa).toFixed(2)}` : "", r.valorColaborador != null ? `R$ ${Number(r.valorColaborador).toFixed(2)}` : "", r.observacao ?? "", r.createdByNome ?? ""]) };
     else if (abaAtiva === "valeTransporte") secao = { nome: abaInfo!.label, headers: ["Colaborador", "Empresa", "Tipo", "Observação", "Registrado por"], rows: rows.map((r: any) => [r.nomeColaborador ?? "", r.empresa ?? "", r.tipo === "incluir" ? "Incluir" : "Excluir", r.observacao ?? "", r.createdByNome ?? ""]) };
@@ -1779,7 +1779,7 @@ export default function MovimentacaoMes() {
     const d = result.data;
     const secoes = [
       { nome: "Seguro de Vida", headers: ["Colaborador", "Empresa", "Tipo", "Data", "Observação", "Registrado por"], rows: d.seguroVida.map((r: any) => [r.nomeColaborador ?? "", r.empresa ?? "", r.tipo === "incluir" ? "Incluir" : "Excluir", fmtDate(r.data), r.observacao ?? "", r.createdByNome ?? ""]) },
-      { nome: "Auxílio Notebook", headers: ["Colaborador", "Empresa", "Tipo", "Data Início", "Valor (R$)", "Observação", "Registrado por"], rows: d.auxNotebook.map((r: any) => [r.nomeColaborador ?? "", r.empresa ?? "", r.tipo === "incluir" ? "Incluir" : "Excluir", fmtDate(r.dataInicio), r.valor != null ? `R$ ${Number(r.valor).toFixed(2)}` : "", r.observacao ?? "", r.createdByNome ?? ""]) },
+      { nome: "Auxílio Notebook", headers: ["Colaborador", "Empresa", "Tipo", "Data (início / exclusão)", "Valor (R$)", "Observação", "Registrado por"], rows: d.auxNotebook.map((r: any) => [r.nomeColaborador ?? "", r.empresa ?? "", r.tipo === "incluir" ? "Incluir" : "Excluir", fmtDate(r.dataInicio), r.valor != null ? `R$ ${Number(r.valor).toFixed(2)}` : "", r.observacao ?? "", r.createdByNome ?? ""]) },
       { nome: "Plano de Saúde", headers: ["Colaborador", "Empresa", "Tipo", "Plano", "Categoria", "Valor (R$)", "Observação", "Registrado por"], rows: d.planoSaude.map((r: any) => [r.nomeColaborador ?? "", r.empresa ?? "", r.tipo === "incluir" ? "Incluir" : "Excluir", r.tipoPlano ?? "", r.categoria ?? "", r.valor != null ? `R$ ${Number(r.valor).toFixed(2)}` : "", r.observacao ?? "", r.createdByNome ?? ""]) },
       { nome: "Plano Odontológico", headers: ["Colaborador", "Empresa", "Tipo", "Plano", "Categoria", "Valor (R$)", "Empresa (R$)", "Colaborador (R$)", "Registrado por"], rows: ((d as any).planoOdonto ?? []).map((r: any) => [(r.nomeColaborador ?? "") + (r.categoria === "dependente" && r.nomeDependente ? ` (dep.: ${r.nomeDependente})` : ""), r.empresa ?? "", r.tipo === "incluir" ? "Incluir" : "Excluir", String(r.tipoPlano ?? "").replace(/^ODONTO /, ""), r.categoria === "dependente" ? "Dependente" : "Titular", r.valor != null ? `R$ ${Number(r.valor).toFixed(2)}` : "", r.valorEmpresa != null ? `R$ ${Number(r.valorEmpresa).toFixed(2)}` : "", r.valorColaborador != null ? `R$ ${Number(r.valorColaborador).toFixed(2)}` : "", r.createdByNome ?? ""]) },
       { nome: "Vale Transporte", headers: ["Colaborador", "Empresa", "Tipo", "Observação", "Registrado por"], rows: d.valeTransporte.map((r: any) => [r.nomeColaborador ?? "", r.empresa ?? "", r.tipo === "incluir" ? "Incluir" : "Excluir", r.observacao ?? "", r.createdByNome ?? ""]) },
