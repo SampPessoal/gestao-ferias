@@ -2790,7 +2790,7 @@ export async function getPlanilhaVRVT(
     }
     // Calcular dias efetivos considerando escala personalizada do colaborador
     if (c.escalaDias) {
-      // escalaDias é um JSON array de dias da semana permitidos: [0,1,3,4,5,6] = todos exceto terça
+      // escalaDias é um JSON array de dias da semana trabalhados: [0,1,3,4,5,6] = todos exceto terça (feriados contam)
       try {
         const diasPermitidos: number[] = JSON.parse(c.escalaDias);
         const diasNoMes = new Date(ano, mes, 0).getDate();
@@ -2798,8 +2798,8 @@ export async function getPlanilhaVRVT(
         for (let d = 1; d <= diasNoMes; d++) {
           const dow = new Date(ano, mes - 1, d).getDay();
           if (!diasPermitidos.includes(dow)) continue;
-          const dataStr = `${ano}-${String(mes).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
-          if (feriadosDaPessoa.has(dataStr)) continue;
+          // Escala própria (ex.: marinheiro que só folga às terças): trabalha em feriados e fins de semana da escala,
+          // então feriado não desconta.
           todosDiasEscala.push(d);
         }
         const totalEscala = todosDiasEscala.length;
