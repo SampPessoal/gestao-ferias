@@ -55,13 +55,56 @@ export async function seguroDeAntes(id: number, jaSeiQueTinha = false): Promise<
   return { tinha, valor: tinha ? ve : null, origem: tinha && ve ? "empresa" : null };
 }
 
+/** Lê o lembrete do desligamento ("tinha: VR R$ 41,22/dia; VT R$ 11,80/dia; auxílio notebook R$ 150,00 ...")
+ *  e devolve os valores, para completar fotos de quem saiu antes de a foto guardar tudo. */
+export function valoresDoLembrete(itens: string[]): Partial<Pick<FotoBeneficios, "vr" | "vt" | "notebook" | "auxilioVeiculo" | "auxilioCelular" | "creche">> {
+  const v = (t: string) => { const m = /R\$\s*([\d.]+,\d{2})/.exec(t); return m ? Number(m[1].replace(/\./g, "").replace(",", ".")) : null; };
+  const out: ReturnType<typeof valoresDoLembrete> = {};
+  const creche: { filho: string; valor: number }[] = [];
+  for (const it of itens) {
+    const x = it.trim();
+    if (/^VR\b/i.test(x)) out.vr = v(x);
+    else if (/^VT\b/i.test(x)) out.vt = v(x);
+    else if (/^aux[ií]lio notebook/i.test(x)) out.notebook = v(x);
+    else if (/^aux[ií]lio ve[ií]culo/i.test(x)) out.auxilioVeiculo = v(x);
+    else if (/^aux[ií]lio celular/i.test(x)) out.auxilioCelular = v(x);
+    else if (/^aux[ií]lio creche de /i.test(x)) { const val = v(x); const filho = x.replace(/^aux[ií]lio creche de /i, "").replace(/\s*R\$.*$/, "").trim(); if (val) creche.push({ filho, valor: val }); }
+  }
+  if (creche.length) out.creche = creche;
+  return out;
+}
+
+async function itensDoLembrete(id: number): Promise<string[]> {
+  const db = await getDb();
+  if (!db) return [];
+  const filtro = JSON.stringify([{ nome: "colaboradores", ids: [id] }]);
+  const rs = (await db.execute(sql`SELECT "descricao" FROM "juliaHistorico" WHERE "tipo" = 'desligamento' AND "desfeito" = false
+    AND "dados" @> ${filtro}::jsonb ORDER BY "id" DESC LIMIT 10`).catch(() => [])) as unknown as { descricao: string }[];
+  return Array.from(new Set(rs.flatMap((x) => { const m = /\(tinha: (.*)\):/.exec(x.descricao); return m ? m[1].split("; ") : []; })));
+}
+
 /** Completa o seguro de uma foto sem valor (desligados antes da foto guardar o valor) e grava. */
 export async function completarSeguroDaFoto(id: number, foto: FotoBeneficios | null, tinhaSeguro = false): Promise<FotoBeneficios | null> {
+  // VR, VT e auxílios que faltam na foto: vêm do lembrete do desligamento
+  if (foto && [foto.vr, foto.vt, foto.notebook, foto.auxilioVeiculo, foto.auxilioCelular].some((x) => x == null)) {
+    const f0 = foto;
+    const lemb = valoresDoLembrete(await itensDoLembrete(id));
+    const faltava = (Object.keys(lemb) as (keyof typeof lemb)[]).some((k) => k === "creche" ? !f0.creche?.length : f0[k] == null && lemb[k] != null);
+    if (faltava) {
+      foto = { ...foto, vr: foto.vr ?? lemb.vr ?? null, vt: foto.vt ?? lemb.vt ?? null, notebook: foto.notebook ?? lemb.notebook ?? null,
+        auxilioVeiculo: foto.auxilioVeiculo ?? lemb.auxilioVeiculo ?? null, auxilioCelular: foto.auxilioCelular ?? lemb.auxilioCelular ?? null,
+        creche: foto.creche?.length ? foto.creche : lemb.creche ?? [] };
+      const db = await getDb();
+      if (db) await db.execute(sql`UPDATE "configuracao" SET "valor" = ${JSON.stringify(foto)}, "atualizadoEm" = now() WHERE "chave" = ${P + id}`).catch(() => {});
+    }
+  }
   if (foto?.seguro?.valor) return foto;
   const antes = await seguroDeAntes(id, tinhaSeguro || !!foto?.seguro);
   if (!antes.tinha) return foto;
   if (!antes.valor) return foto ? { ...foto, seguro: foto.seguro ?? { valor: null } } : foto;
-  const base: FotoBeneficios = foto ?? { em: new Date().toISOString(), saude: null, odonto: null, seguro: null, vr: null, vt: null, auxilioVeiculo: null, auxilioCelular: null, notebook: null, creche: [] };
+  const lemb = foto ? {} : valoresDoLembrete(await itensDoLembrete(id));
+  const base: FotoBeneficios = foto ?? { em: new Date().toISOString(), saude: null, odonto: null, seguro: null, vr: lemb.vr ?? null, vt: lemb.vt ?? null,
+    auxilioVeiculo: lemb.auxilioVeiculo ?? null, auxilioCelular: lemb.auxilioCelular ?? null, notebook: lemb.notebook ?? null, creche: lemb.creche ?? [] };
   const nova: FotoBeneficios = { ...base, seguro: { valor: antes.valor, origem: antes.origem ?? undefined } };
   const db = await getDb();
   if (db) await db.execute(sql`INSERT INTO "configuracao" ("chave", "valor", "atualizadoEm", "atualizadoPor") VALUES (${P + id}, ${JSON.stringify(nova)}, now(), ${"correção do seguro"})
