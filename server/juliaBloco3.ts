@@ -127,7 +127,7 @@ async function registrar(t: string, cs: Colab[]): Promise<R3 | null> {
     const valor = VALOR(t) ?? (atual ? Number(atual.valor) : 150);
     return {
       titulo: `${excluir ? "Excluir" : "Incluir"} auxílio notebook de ${nomeBonito(c.nome)}`, texto: `Registro na Movimentação do Mês. Nada foi gravado ainda.`,
-      acao: { tipo: "movNotebook" as any, titulo: "Auxílio notebook", colunas: ["Colaborador", "Empresa", "Tipo", "Valor", "Início"], itens: [{ id: c.id, nome: nomeBonito(c.nome), cols: [nomeBonito(c.nome), c.empresa ?? "", excluir ? "Exclusão" : "Inclusão", reais(valor), br(datasDoTexto(t)[0] ?? hoje())], dados: { tipo: excluir ? "excluir" : "incluir", valor, data: datasDoTexto(t)[0] ?? hoje(), empresa: c.empresa ?? "", nome: c.nome } }] },
+      acao: { tipo: "movNotebook" as any, titulo: "Auxílio notebook", colunas: ["Colaborador", "Empresa", "Tipo", "Valor", excluir ? "Data da exclusão" : "Início"], itens: [{ id: c.id, nome: nomeBonito(c.nome), cols: [nomeBonito(c.nome), c.empresa ?? "", excluir ? "Exclusão" : "Inclusão", reais(valor), br(datasDoTexto(t)[0] ?? hoje())], dados: { tipo: excluir ? "excluir" : "incluir", valor, data: datasDoTexto(t)[0] ?? hoje(), empresa: c.empresa ?? "", nome: c.nome } }] },
     };
   }
   // Auxílio creche: "lançar auxílio creche do Igor para o filho Pedro Silva, nascido em 10/05/2024, valor 300"
