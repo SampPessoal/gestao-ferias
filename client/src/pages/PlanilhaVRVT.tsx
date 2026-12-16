@@ -510,6 +510,12 @@ function SetorTable({ setor, diasQ1, diasQ2, mes, ano, valorVR }: {
               </span>
             </th>
             {/* Totais */}
+            <th rowSpan={3} className="border border-slate-700 px-2 py-1.5 text-center font-bold text-blue-300 bg-blue-950/60 min-w-[85px]">
+              TOTAL<br />1ª QUINZENA<br /><span className="text-[9px] font-normal">(VR + VT)</span>
+            </th>
+            <th rowSpan={3} className="border border-slate-700 px-2 py-1.5 text-center font-bold text-violet-300 bg-violet-950/60 min-w-[85px]">
+              TOTAL<br />2ª QUINZENA<br /><span className="text-[9px] font-normal">(VR + VT)</span>
+            </th>
             <th rowSpan={3} className="border border-slate-700 px-2 py-1.5 text-center font-bold text-blue-300 bg-emerald-950/40 min-w-[85px]">
               TOTAL GERAL
             </th>
@@ -626,7 +632,7 @@ function SetorTable({ setor, diasQ1, diasQ2, mes, ano, valorVR }: {
                 </td>
                 {/* VT Q2 — Valor unitário */}
                 <td className="border border-slate-700/60 px-1.5 py-1 text-center bg-teal-950/10">
-                  {c.valorVT > 0 ? <span className="text-blue-400 text-[10px]">{fmtR(c.valorVT)}</span> : <span className="text-slate-600">—</span>}
+                  {c.valorVT > 0 && !(hasVtFixoQ1 && !hasVtFixoQ2) ? <span className="text-blue-400 text-[10px]">{fmtR(c.valorVT)}</span> : <span className="text-slate-600">—</span>}
                 </td>
                 {/* VT Q2 — Total */}
                 <td className="border border-slate-700/60 px-1.5 py-1 text-right font-semibold bg-teal-950/10">
@@ -637,11 +643,16 @@ function SetorTable({ setor, diasQ1, diasQ2, mes, ano, valorVR }: {
                       : c.totalVtQ2 > 0 ? <span className="text-teal-200">{fmt(c.totalVtQ2)}</span> : <span className="text-slate-600">—</span>}
                 </td>
 
+                {/* Total da 1ª e da 2ª quinzena (VR + VT) */}
+                <td className="border border-slate-700/60 px-1.5 py-1 text-right font-bold text-blue-200 bg-blue-950/30">
+                  {c.totalQ1 > 0 ? fmt(c.totalQ1) : <span className="text-slate-600">—</span>}
+                </td>
+                <td className="border border-slate-700/60 px-1.5 py-1 text-right font-bold text-violet-200 bg-violet-950/30">
+                  {c.totalQ2 > 0 ? fmt(c.totalQ2) : <span className="text-slate-600">—</span>}
+                </td>
                 {/* Total Geral (VR + VT) */}
                 <td className="border border-slate-700/60 px-1.5 py-1 text-right font-bold bg-emerald-950/20">
-                  {(hasVtFixoQ1 || hasVtFixoQ2)
-                    ? <span className="text-blue-300">{fmtR(c.geralVT)}</span>
-                    : <span className="text-blue-300">{fmt(c.totalGeral)}</span>}
+                  <span className="text-blue-300">{fmt(c.totalGeral)}</span>
                 </td>
                 {/* Total Geral VR (VR Q1 + VR Q2) */}
                 <td className="border border-slate-700/60 px-1.5 py-1 text-right font-bold text-orange-300 bg-orange-950/20">
@@ -690,6 +701,9 @@ function SetorTable({ setor, diasQ1, diasQ2, mes, ano, valorVR }: {
             <td className="border border-slate-600 px-1.5 py-1.5 text-center text-slate-500">—</td>
             <td className="border border-slate-600 px-1.5 py-1.5 text-center text-slate-500">—</td>
             <td className="border border-slate-600 px-1.5 py-1.5 text-right text-blue-300"><PrivacyValue value={fmt(setor.totalVtQ2)} iconSize={10} /></td>
+            {/* Totais por quinzena */}
+            <td className="border border-slate-600 px-1.5 py-1.5 text-right font-bold text-blue-200 bg-blue-950/40"><PrivacyValue value={fmt(setor.totalQ1)} iconSize={10} /></td>
+            <td className="border border-slate-600 px-1.5 py-1.5 text-right font-bold text-violet-200 bg-violet-950/40"><PrivacyValue value={fmt(setor.totalQ2)} iconSize={10} /></td>
             {/* Total Geral */}
             <td className="border border-slate-600 px-1.5 py-1.5 text-right font-bold text-blue-300 bg-emerald-950/30"><PrivacyValue value={fmt(setor.totalGeral)} iconSize={10} /></td>
             {/* Total Geral VR */}
@@ -1085,7 +1099,7 @@ export default function PlanilhaVRVT() {
         "VT Q1 - DIAS", "VT Q1 - VALOR", "VT Q1 - TOTAL",
         "VR Q2 - DIAS", "VR Q2 - VALOR", "VR Q2 - TOTAL",
         "VT Q2 - DIAS", "VT Q2 - VALOR", "VT Q2 - TOTAL",
-        "DESC. VR (10%)", "TOTAL GERAL",
+        "TOTAL 1ª QUINZENA", "TOTAL 2ª QUINZENA", "DESC. VR (10%)", "TOTAL GERAL",
       ]);
       for (const c of setor.colaboradores) {
         rows.push([
@@ -1094,7 +1108,7 @@ export default function PlanilhaVRVT() {
           c.diasVtQ1, c.valorVT, c.totalVtQ1,
           c.diasVrQ2, c.valorVR, c.totalVrQ2,
           c.diasVtQ2, c.valorVT, c.totalVtQ2,
-          c.descontoVR, c.totalGeral,
+          c.totalQ1, c.totalQ2, c.descontoVR, c.totalGeral,
         ]);
       }
       rows.push([
@@ -1103,7 +1117,7 @@ export default function PlanilhaVRVT() {
         "", "", setor.totalVtQ1,
         "", "", setor.totalVrQ2,
         "", "", setor.totalVtQ2,
-        setor.totalDescontoVR, setor.totalGeral,
+        setor.totalQ1, setor.totalQ2, setor.totalDescontoVR, setor.totalGeral,
       ]);
       const ws = XLSX.utils.aoa_to_sheet(rows);
       ws["!cols"] = [
@@ -1112,7 +1126,7 @@ export default function PlanilhaVRVT() {
         { wch: 8 }, { wch: 12 }, { wch: 14 },
         { wch: 8 }, { wch: 12 }, { wch: 14 },
         { wch: 8 }, { wch: 12 }, { wch: 14 },
-        { wch: 14 }, { wch: 14 },
+        { wch: 18 }, { wch: 18 }, { wch: 14 }, { wch: 14 },
       ];
       XLSX.utils.book_append_sheet(wb, ws, `${setor.setorNome}`.slice(0, 31));
     }
@@ -1371,6 +1385,26 @@ export default function PlanilhaVRVT() {
                 </>
               )}
             </div>
+
+            {/* Totais da 1ª e da 2ª quinzena (o que está na tela) */}
+            {totaisGerais && (
+              <div className="flex items-center gap-2 px-3 py-1 rounded-lg bg-slate-800/80 border border-slate-700/60">
+                <div className="flex flex-col leading-none">
+                  <span className="text-[8px] font-bold text-blue-400 uppercase tracking-wider">Total 1ª quinzena</span>
+                  <span className="text-sm font-bold text-blue-200 mt-0.5"><PrivacyValue value={fmtR(totaisGerais.totalQ1)} iconSize={11} /></span>
+                </div>
+                <div className="w-px h-5 bg-slate-700" />
+                <div className="flex flex-col leading-none">
+                  <span className="text-[8px] font-bold text-violet-400 uppercase tracking-wider">Total 2ª quinzena</span>
+                  <span className="text-sm font-bold text-violet-200 mt-0.5"><PrivacyValue value={fmtR(totaisGerais.totalQ2)} iconSize={11} /></span>
+                </div>
+                <div className="w-px h-5 bg-slate-700" />
+                <div className="flex flex-col leading-none">
+                  <span className="text-[8px] font-bold text-emerald-400 uppercase tracking-wider">Total do mês</span>
+                  <span className="text-sm font-bold text-emerald-200 mt-0.5"><PrivacyValue value={fmtR(totaisGerais.totalGeral)} iconSize={11} /></span>
+                </div>
+              </div>
+            )}
 
             {/* Feriados descontados */}
             <TooltipProvider>
