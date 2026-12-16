@@ -806,7 +806,7 @@ export function ResumoBeneficios({ colaboradorId, inativo = false }: { colaborad
       if (f) {
         if (it.nome === "Vale-refeição" && f.vr) Object.assign(it, { situacao: "ativo", valor: porMes(f.vr) });
         if (it.nome === "Vale-transporte" && f.vt) Object.assign(it, { situacao: "ativo", valor: porMes(f.vt), detalhe: "por dia" });
-        if (it.nome === "Seguro de vida" && f.seguro) Object.assign(it, { situacao: "ativo", valor: porMes(f.seguro.valor), detalhe: f.seguro.valor ? "por mês" : undefined });
+        if (it.nome === "Seguro de vida" && f.seguro) Object.assign(it, { situacao: "ativo", valor: porMes(f.seguro.valor), detalhe: f.seguro.valor ? ((f.seguro as any).origem === "empresa" ? "por mês · valor padrão da empresa" : "por mês") : "valor não gravado" });
         if (it.nome === "Auxílio notebook" && f.notebook) Object.assign(it, { situacao: "ativo", valor: porMes(f.notebook), detalhe: "por mês" });
         if (it.nome === "Auxílio veículo" && f.auxilioVeiculo) Object.assign(it, { situacao: "ativo", valor: porMes(f.auxilioVeiculo), detalhe: "por mês" });
         if (it.nome === "Auxílio celular" && f.auxilioCelular) Object.assign(it, { situacao: "ativo", valor: porMes(f.auxilioCelular), detalhe: "por mês" });
