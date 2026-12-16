@@ -151,8 +151,10 @@ export const planosColaboradorProcedure = protectedProcedure
     // Desligado: mostra também o que ele tinha até o desligamento (com o número do beneficiário)
     if (c?.status !== "inativo") return { ...atual, saudeEncerrado: null, odontoEncerrado: null, foto: null };
     // Primeiro a foto tirada no desligamento; sem foto (desligados antes dela existir), as linhas encerradas do plano
-    const { lerFoto } = await import("./beneficiosFoto");
-    const foto = await lerFoto(input.colaboradorId).catch(() => null);
+    const { lerFoto, completarSeguroDaFoto } = await import("./beneficiosFoto");
+    const lida = await lerFoto(input.colaboradorId).catch(() => null);
+    // Seguro sem valor na foto (desligados antes de a foto guardar o valor): busca no Histórico ou o valor da empresa
+    const foto = await completarSeguroDaFoto(input.colaboradorId, lida).catch(() => lida);
     const encerrados = await planosEncerrados(input.colaboradorId).catch(() => ({ saude: null, odonto: null }));
     return {
       ...atual,
