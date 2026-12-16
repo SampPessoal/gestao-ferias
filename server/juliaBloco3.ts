@@ -7,6 +7,7 @@ import {
 import { acharPorNome, type Colab, mesNaPergunta, nomeBonito, normalizar, palavrasDoNome, type RespostaJulia } from "./julia";
 import type { AcaoJulia } from "./juliaComandos";
 import { datasDoTexto } from "./juliaBloco1";
+import { MARCA_BABA, calcularValorCreche, modalidadeCreche } from "../shared/const";
 
 type R3 = RespostaJulia & { acao?: AcaoJulia };
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
@@ -43,7 +44,7 @@ async function consultaMovimentacao(t: string): Promise<R3 | null> {
   add("Plano de saúde", ps, (r) => `${r.categoria === "dependente" ? `dep. ${nomeL(r.nomeDependente)} · ` : ""}${reais(Number(r.valor))}`);
   add("Plano odontológico", od, (r) => `${String(r.tipoPlano ?? "").replace(/^ODONTO /, "")} · ${reais(Number(r.valor))}`);
   add("Vale-transporte", vt);
-  add("Auxílio creche", cr, (r) => `${nomeL(r.nomeFilho)} · ${reais(Number(r.valor))}`);
+  add("Auxílio creche/babá", cr, (r) => `${modalidadeCreche(r.observacao) === "baba" ? "Babá · " : ""}${nomeL(r.nomeFilho)} · ${reais(Number(r.valor))}`);
   add("Bônus por indicação", bo, (r) => `indicou ${nomeL(r.nomeIndicado)} · ${reais(Number(r.valorBonus))}`);
   const cont = [["Seguro", seg.length], ["Notebook", nb.length], ["Plano de saúde", ps.length], ["Odonto", od.length], ["VT", vt.length], ["Creche", cr.length], ["Bônus", bo.length]].filter(([, n]) => n).map(([a, n]) => `${a}: ${n}`).join(" · ");
   const r: R3 = {
@@ -130,16 +131,17 @@ async function registrar(t: string, cs: Colab[]): Promise<R3 | null> {
     };
   }
   // Auxílio creche: "lançar auxílio creche do Igor para o filho Pedro Silva, nascido em 10/05/2024, valor 300"
-  if (/\bcreche\b/.test(t)) {
+  if (/\b(creche|baba)\b/.test(t)) {
+    const baba = /\bbaba\b/.test(t);
     const fm = /\b(?:filh[oa]|crianca)\s+(.+?)(?:,|\s+nascid[oa]|\s+valor|\s+de\s+\d|$)/.exec(t);
     const antes = fm ? t.slice(0, fm.index) : t;
-    const p = pessoa(limpar(antes, [/\b(registrar|registra|lancar|lanca|lance|incluir|inclui|excluir|exclui|tirar|tira|colocar|cadastrar|auxilio|creche|no|na|do|da|de|o|a|para|pro|movimentacao)\b/g]), cs);
+    const p = pessoa(limpar(antes, [/\b(registrar|registra|lancar|lanca|lance|incluir|inclui|excluir|exclui|tirar|tira|colocar|cadastrar|auxilio|creche|baba|no|na|do|da|de|o|a|para|pro|movimentacao)\b/g]), cs);
     if (p.erro) return p.erro;
     if (!fm) return { texto: "Qual o nome do filho? Ex.: \"lançar auxílio creche do Igor Santos para o filho Pedro Silva, nascido em 10/05/2024, valor 300\"." };
-    const c = p.c!; const valor = VALOR(t.replace(/\d{1,2}\/\d{1,2}\/\d{4}/g, " ")); const nasc = datasDoTexto(t)[0] ?? null;
+    const c = p.c!; const nasc = datasDoTexto(t)[0] ?? null; const valor = VALOR(t.replace(/\d{1,2}\/\d{1,2}\/\d{4}/g, " ")) ?? (nasc ? calcularValorCreche(nasc) || null : null);
     return {
-      titulo: `${excluir ? "Excluir" : "Incluir"} auxílio creche de ${nomeBonito(c.nome)}`, texto: `Competência ${comp}. Nada foi gravado ainda.`,
-      acao: { tipo: "movCreche" as any, titulo: "Auxílio creche", colunas: ["Colaborador", "Filho(a)", "Nascimento", "Tipo", "Valor"], itens: [{ id: c.id, nome: nomeBonito(c.nome), cols: [nomeBonito(c.nome), nomeBonito(fm[1]), br(nasc), excluir ? "Exclusão" : "Inclusão", reais(valor)], dados: { tipo: excluir ? "excluir" : "incluir", filho: fm[1].toUpperCase(), nasc, valor, mes, ano, empresa: c.empresa ?? "", nome: c.nome } }] },
+      titulo: `${excluir ? "Excluir" : "Incluir"} auxílio ${baba ? "babá" : "creche"} de ${nomeBonito(c.nome)}`, texto: `Competência ${comp}.${baba ? " Babá tem a mesma regra da creche; o reembolso exige comprovação fiscal e profissional autônoma inscrita ou empregado doméstico registrado." : ""} Nada foi gravado ainda.`,
+      acao: { tipo: "movCreche" as any, titulo: baba ? "Auxílio babá" : "Auxílio creche", colunas: ["Colaborador", "Filho(a)", "Nascimento", "Tipo", "Valor"], itens: [{ id: c.id, nome: nomeBonito(c.nome), cols: [nomeBonito(c.nome), nomeBonito(fm[1]), br(nasc), excluir ? "Exclusão" : "Inclusão", reais(valor)], dados: { tipo: excluir ? "excluir" : "incluir", filho: fm[1].toUpperCase(), nasc, valor, mes, ano, empresa: c.empresa ?? "", nome: c.nome, obs: baba ? MARCA_BABA : null } }] },
     };
   }
   // Seguro / VT na movimentação
@@ -186,7 +188,7 @@ export async function executarBloco3(tipo: string, id: number, d: Record<string,
   } else if (tipo === "movNotebook") {
     await createMovimentacaoAuxilioNotebook({ colaboradorId: id, nomeColaborador: String(d.nome), empresa: String(d.empresa), tipo: t, dataInicio: String(d.data), valor: Number(d.valor), observacao: "Lançado pela Júlia", ...quem });
   } else if (tipo === "movCreche") {
-    await createMovimentacaoAuxilioCreche({ colaboradorId: id, nomeColaborador: String(d.nome), empresa: String(d.empresa), tipo: t, nomeFilho: String(d.filho), dataNascimentoFilho: d.nasc ? String(d.nasc) : undefined, valor: d.valor != null ? Number(d.valor) : undefined, observacao: "Lançado pela Júlia", competenciaMes: Number(d.mes), competenciaAno: Number(d.ano), ...quem });
+    await createMovimentacaoAuxilioCreche({ colaboradorId: id, nomeColaborador: String(d.nome), empresa: String(d.empresa), tipo: t, nomeFilho: String(d.filho), dataNascimentoFilho: d.nasc ? String(d.nasc) : undefined, valor: d.valor != null ? Number(d.valor) : undefined, observacao: d.obs ? `${d.obs} Lançado pela Júlia` : "Lançado pela Júlia", competenciaMes: Number(d.mes), competenciaAno: Number(d.ano), ...quem });
   } else if (tipo === "movSeguro") {
     await createMovimentacaoSeguroVida({ colaboradorId: id, nomeColaborador: String(d.nome), empresa: String(d.empresa), tipo: t, data: String(d.data), observacao: "Lançado pela Júlia", ...quem });
   } else if (tipo === "movVT") {

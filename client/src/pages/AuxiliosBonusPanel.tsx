@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 
 const EMPRESAS = ["FREIRE", "JOANES", "SUDOESTE", "SOLAR"] as const;
-const SALARIO_BASE_CRECHE = 1685.93;
+import { CRECHE_VALOR_0_2, CRECHE_VALOR_2_5, SALARIO_BASE_CRECHE, calcularValorCreche, faixaCreche, modalidadeCreche, observacaoComModalidade } from "@shared/const";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function toDateNasc(d: Date | string | null | undefined): Date | null {
@@ -38,17 +38,36 @@ function calcAnosCompletos(d: Date | string | null | undefined): number | null {
   return anos;
 }
 function calcValorCreche(d: Date | string | null | undefined): number | null {
-  const anos = calcAnosCompletos(d);
-  if (anos === null || anos > 5) return null;
-  return anos >= 2
-    ? Math.round(SALARIO_BASE_CRECHE * 0.20 * 100) / 100
-    : Math.round(SALARIO_BASE_CRECHE * 0.30 * 100) / 100;
+  if (!d) return null;
+  const v = calcularValorCreche(typeof d === "string" ? d.slice(0, 10) : d);
+  return v > 0 ? v : null;
 }
 function labelFaixaCreche(d: Date | string | null | undefined): string {
-  const anos = calcAnosCompletos(d);
-  if (anos === null) return "";
-  if (anos > 5) return "Fora da faixa (>5 anos)";
-  return anos >= 2 ? "20% — 2a1d a 5 anos" : "30% — 0 a 2 anos";
+  if (!d) return "";
+  const f = faixaCreche(typeof d === "string" ? d.slice(0, 10) : d);
+  return f === "0-24" ? "30% — até 24 meses" : f === "24-60" ? "20% — 24 meses e 1 dia a 5 anos" : "Fora da faixa (mais de 5 anos)";
+}
+const fmtPiso = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** Escolha Creche / Babá (mesma regra de valores). */
+function EscolhaModalidade({ valor, onChange }: { valor: "creche" | "baba"; onChange: (v: "creche" | "baba") => void }) {
+  return (
+    <div>
+      <label className="text-xs text-muted-foreground mb-1 block">Tipo de auxílio</label>
+      <div role="group" aria-label="Tipo de auxílio" className="inline-flex overflow-hidden rounded-md border border-border">
+        {(["creche", "baba"] as const).map((m) => (
+          <button key={m} type="button" aria-pressed={valor === m} onClick={() => onChange(m)}
+            className={`h-8 px-4 text-xs font-semibold transition-colors ${valor === m ? "bg-purple-600 text-white" : "bg-background text-foreground hover:bg-muted"}`}>
+            {m === "creche" ? "Creche" : "Babá"}
+          </button>
+        ))}
+      </div>
+      {valor === "baba" && (
+        <p className="mt-1.5 rounded-md bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+          Reembolso só com comprovação fiscal das despesas e com a criança aos cuidados de profissional inscrita como autônoma ou de empregado doméstico registrado.
+        </p>
+      )}
+    </div>
+  );
 }
 function calcIdade(d: Date | string | null | undefined): number | null {
   const dt = toDateNasc(d);
@@ -314,9 +333,10 @@ function NovoCreche({ aberto, onClose, ctx }: { aberto: boolean; onClose: () => 
   const [filho, setFilho] = useState("");
   const [nasc, setNasc] = useState("");
   const [valor, setValor] = useState("");
-  const fechar = () => { setIds([]); setFilho(""); setNasc(""); setValor(""); onClose(); };
+  const [modalidade, setModalidade] = useState<"creche" | "baba">("creche");
+  const fechar = () => { setIds([]); setFilho(""); setNasc(""); setValor(""); setModalidade("creche"); onClose(); };
   const m = trpc.movimentacao.auxCreche.create.useMutation({
-    onSuccess: () => { toast.success("Incluído no auxílio creche."); utils.auxiliosBonus.crecheAtivos.invalidate(); fechar(); },
+    onSuccess: () => { toast.success(modalidade === "baba" ? "Incluído no auxílio babá." : "Incluído no auxílio creche."); utils.auxiliosBonus.crecheAtivos.invalidate(); fechar(); },
     onError: (e) => toast.error(e.message),
   });
   const salvar = () => {
@@ -328,13 +348,15 @@ function NovoCreche({ aberto, onClose, ctx }: { aberto: boolean; onClose: () => 
     const hoje = new Date();
     const v = parseFloat(valor);
     m.mutate({ colaboradorId: p.id, nomeColaborador: p.nome, empresa: emp, tipo: "incluir", nomeFilho: filho.trim(), dataNascimentoFilho: nasc || undefined,
-      valor: !isNaN(v) && v > 0 ? v : (nasc ? calcValorCreche(nasc) ?? undefined : undefined), competenciaMes: hoje.getMonth() + 1, competenciaAno: hoje.getFullYear() });
+      valor: !isNaN(v) && v > 0 ? v : (nasc ? calcValorCreche(nasc) ?? undefined : undefined), competenciaMes: hoje.getMonth() + 1, competenciaAno: hoje.getFullYear(),
+      observacao: observacaoComModalidade("", modalidade) || undefined });
   };
   return (
     <Dialog open={aberto} onOpenChange={(o) => { if (!o) fechar(); }}>
       <DialogContent className="w-[calc(100vw-2rem)] max-w-lg">
-        <DialogHeader><DialogTitle className="flex items-center gap-2 text-base"><Baby className="w-4 h-4 text-purple-600" /> Incluir no auxílio creche</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle className="flex items-center gap-2 text-base"><Baby className="w-4 h-4 text-purple-600" /> Incluir no auxílio creche / babá</DialogTitle></DialogHeader>
         <EscolherPessoas pessoas={ctx.pessoas.lista} escolhidos={ids} onChange={setIds} multiplo={false} />
+        <EscolhaModalidade valor={modalidade} onChange={setModalidade} />
         <div><label className="text-xs text-muted-foreground mb-1 block">Nome do filho(a) *</label><Input value={filho} onChange={(e) => setFilho(e.target.value)} placeholder="Nome completo" /></div>
         <div className="grid grid-cols-2 gap-3">
           <div>
@@ -620,7 +642,7 @@ function AbaCreche({ empresa, busca, ctx }: { empresa: string; busca: string; ct
   const [editItem, setEditItem] = useState<any | null>(null);
   const [editForm, setEditForm] = useState({
     nomeColaborador: "", empresa: "", tipo: "incluir" as "incluir" | "excluir",
-    nomeFilho: "", dataNascimentoFilho: "", valor: "",
+    nomeFilho: "", dataNascimentoFilho: "", valor: "", modalidade: "creche" as "creche" | "baba", observacao: "",
   });
   const utils = trpc.useUtils();
   const editar = trpc.auxiliosBonus.updateCreche.useMutation({
@@ -635,6 +657,7 @@ function AbaCreche({ empresa, busca, ctx }: { empresa: string; busca: string; ct
     setEditForm({
       nomeColaborador: r.nomeColaborador ?? "", empresa: r.empresa,
       tipo: r.tipo ?? "incluir", nomeFilho: r.nomeFilho ?? "", dataNascimentoFilho: dn, valor: String(r.valor ?? ""),
+      modalidade: modalidadeCreche(r.observacao), observacao: r.observacao ?? "",
     });
   };
   const { data: dataBruta, isLoading } = trpc.auxiliosBonus.crecheAtivos.useQuery({
@@ -660,13 +683,18 @@ function AbaCreche({ empresa, busca, ctx }: { empresa: string; busca: string; ct
   return (
     <div className="space-y-5">
       {/* Regra visual */}
-      <div className="rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 flex flex-wrap gap-6">
-        <span className="text-xs text-blue-700">
-          <strong>0 a 2 anos:</strong> 30% × R$ 1.685,93 = <span className="font-mono font-bold">R$ 505,78</span>
-        </span>
-        <span className="text-xs text-blue-700">
-          <strong>2a1d a 5 anos:</strong> 20% × R$ 1.685,93 = <span className="font-mono font-bold">R$ 337,19</span>
-        </span>
+      <div className="rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 space-y-1.5 dark:border-blue-900 dark:bg-blue-950/40">
+        <div className="flex flex-wrap gap-x-6 gap-y-1">
+          <span className="text-xs text-blue-700 dark:text-blue-300">
+            <strong>Até 24 meses:</strong> 30% × R$ {fmtPiso(SALARIO_BASE_CRECHE)} = <span className="font-mono font-bold">{fmtMoeda(CRECHE_VALOR_0_2)}</span>
+          </span>
+          <span className="text-xs text-blue-700 dark:text-blue-300">
+            <strong>24 meses e 1 dia a 5 anos:</strong> 20% × R$ {fmtPiso(SALARIO_BASE_CRECHE)} = <span className="font-mono font-bold">{fmtMoeda(CRECHE_VALOR_2_5)}</span>
+          </span>
+        </div>
+        <p className="text-[11px] text-blue-700/80 dark:text-blue-300/80">
+          Piso da categoria R$ {fmtPiso(SALARIO_BASE_CRECHE)}, por filho. <strong>Creche e babá têm a mesma regra.</strong> Babá: reembolso só com comprovação fiscal e a criança aos cuidados de profissional inscrita como autônoma ou de empregado doméstico registrado (ou em creche/instituição de livre escolha).
+        </p>
       </div>
       {/* Cards resumo */}
       <div className="grid grid-cols-2 gap-4 max-w-sm">
@@ -691,7 +719,7 @@ function AbaCreche({ empresa, busca, ctx }: { empresa: string; busca: string; ct
         <div className="px-5 py-4 border-b border-border/60 flex items-center gap-2">
           <Baby className="w-4 h-4 text-purple-500" />
           <span className="text-sm font-bold text-foreground">
-            Colaboradores com Auxílio Creche {data ? `(${data.length})` : ""}
+            Colaboradores com Auxílio Creche / Babá {data ? `(${data.length})` : ""}
           </span>
           {ctx.isAdmin && (
             <div className="ml-auto flex items-center gap-2">
@@ -718,6 +746,7 @@ function AbaCreche({ empresa, busca, ctx }: { empresa: string; busca: string; ct
                   <th className="text-left px-5 py-3 text-xs font-bold uppercase tracking-wide text-muted-foreground">Colaborador</th>
                   <th className="text-left px-4 py-3 text-xs font-bold uppercase tracking-wide text-muted-foreground">Empresa</th>
                   <th className="text-left px-4 py-3 text-xs font-bold uppercase tracking-wide text-muted-foreground">Filho(a)</th>
+                  <th className="text-left px-4 py-3 text-xs font-bold uppercase tracking-wide text-muted-foreground">Tipo</th>
                   <th className="text-center px-4 py-3 text-xs font-bold uppercase tracking-wide text-muted-foreground">Idade</th>
                   <th className="text-left px-4 py-3 text-xs font-bold uppercase tracking-wide text-muted-foreground">Nasc.</th>
                   <th className="text-right px-5 py-3 text-xs font-bold uppercase tracking-wide text-muted-foreground">Valor Mensal</th>
@@ -732,7 +761,7 @@ function AbaCreche({ empresa, busca, ctx }: { empresa: string; busca: string; ct
                       {/* Linha de cabeçalho da empresa */}
                       <tr key={`emp-creche-${emp}`} style={{ background: "oklch(0.94 0.01 245)" }}>
                         {ctx.isAdmin && <td className="pl-5"><CaixaGrupo ids={rows.map((r) => r.id)} sel={sel} rotulo={`Selecionar ${emp}`} /></td>}
-                        <td colSpan={7} className="px-5 py-2.5">
+                        <td colSpan={8} className="px-5 py-2.5">
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-2">
                               <span className="w-2 h-2 rounded-full bg-purple-400 inline-block" />
@@ -761,6 +790,11 @@ function AbaCreche({ empresa, busca, ctx }: { empresa: string; busca: string; ct
                             </td>
                             <td className="px-4 py-3.5"><EmpresaBadge empresa={r.empresa} /></td>
                             <td className="px-4 py-3.5 font-medium text-foreground">{r.nomeFilho}</td>
+                            <td className="px-4 py-3.5">
+                              {modalidadeCreche((r as any).observacao) === "baba"
+                                ? <Badge className="text-xs bg-amber-100 text-amber-800 border-amber-200">Babá</Badge>
+                                : <Badge className="text-xs bg-purple-100 text-purple-700 border-purple-200">Creche</Badge>}
+                            </td>
                             <td className="px-4 py-3.5 text-center">
                               {idade !== null ? (
                                 <Badge className={`text-xs ${idade >= 5 ? "bg-blue-100 text-blue-700 border-blue-200" : "bg-muted text-muted-foreground border-border"}`}>
@@ -776,7 +810,7 @@ function AbaCreche({ empresa, busca, ctx }: { empresa: string; busca: string; ct
                                   <span className="text-[10px] text-muted-foreground whitespace-nowrap">{faixa}</span>
                                 </div>
                               ) : r.dataNascimentoFilho ? (
-                                <span className="text-[10px] text-blue-600 font-medium">Fora da faixa (&gt;5 anos)</span>
+                                <span className="text-[10px] text-blue-600 font-medium">Fora da faixa (mais de 5 anos)</span>
                               ) : (
                                 <span className="text-muted-foreground text-xs italic">Sem data nasc.</span>
                               )}
@@ -811,7 +845,7 @@ function AbaCreche({ empresa, busca, ctx }: { empresa: string; busca: string; ct
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Pencil className="w-4 h-4 text-primary" /> Editar — Auxílio Creche
+              <Pencil className="w-4 h-4 text-primary" /> Editar — Auxílio Creche / Babá
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-3 mt-2">
@@ -826,6 +860,7 @@ function AbaCreche({ empresa, busca, ctx }: { empresa: string; busca: string; ct
                 <SelectContent>{EMPRESAS.map(e => <SelectItem key={e} value={e}>{e}</SelectItem>)}</SelectContent>
               </Select>
             </div>
+            <EscolhaModalidade valor={editForm.modalidade} onChange={(v) => setEditForm(f => ({ ...f, modalidade: v }))} />
             <div>
               <label className="text-xs text-muted-foreground mb-1 block">Nome do Filho</label>
               <Input value={editForm.nomeFilho} onChange={e => setEditForm(f => ({ ...f, nomeFilho: e.target.value }))} placeholder="Nome completo do filho" />
@@ -867,6 +902,7 @@ function AbaCreche({ empresa, busca, ctx }: { empresa: string; busca: string; ct
                   nomeFilho: editForm.nomeFilho,
                   dataNascimentoFilho: editForm.dataNascimentoFilho || undefined,
                   valor: valorFinal ?? undefined,
+                  observacao: observacaoComModalidade(editForm.observacao, editForm.modalidade),
                 });
               }}
               disabled={editar.isPending}
@@ -1218,7 +1254,7 @@ export default function AuxiliosBonusPanel() {
   const ctx = useMemo<CtxLote>(() => ({ setorIds, pessoas, isAdmin }), [setorIds, pessoas, isAdmin]);
   const ABAS: { id: AbaId; label: string; icon: React.ReactNode; color: string }[] = [
     { id: "notebook", label: "Auxílio Notebook", icon: <Laptop className="w-4 h-4" />, color: "text-blue-600" },
-    { id: "creche", label: "Auxílio Creche", icon: <Baby className="w-4 h-4" />, color: "text-purple-600" },
+    { id: "creche", label: "Auxílio Creche / Babá", icon: <Baby className="w-4 h-4" />, color: "text-purple-600" },
     { id: "bonus", label: "Bônus por Indicação", icon: <Award className="w-4 h-4" />, color: "text-blue-600" },
   ];
   return (

@@ -67,7 +67,7 @@ export async function beneficiosDoColaborador(id: number, inclusiveInativo = fal
     odonto: planos.odonto ? planos.odonto.linhas.map((l) => `${l.nome}${l.tipo === "D" ? ` (${l.parentesco || "dependente"})` : ""}`) : [],
     seguro: !!c.temSeguroVida,
     notebook: notebook ? { valor: num(notebook.valor) } : null,
-    creche: (cr as any[]).filter((r) => r.colaboradorId === id).map((r) => ({ registroId: r.id as number, filho: String(r.nomeFilho), valor: num(r.valor) })),
+    creche: (cr as any[]).filter((r) => r.colaboradorId === id).map((r) => ({ registroId: r.id as number, filho: String(r.nomeFilho), valor: num(r.valorAtual ?? r.valor) })),
     vr: num(c.valorVR), vt: num(c.valorVT),
     folha: { auxilioVeiculo: num(c.auxilioVeiculoFolha), auxilioCelular: num(c.auxilioCelularFolha) },
     bonus: bonus.map((b) => ({ id: b.id, indicado: b.nomeIndicado, previsto: b.dataPagamentoPrevisto ? String(b.dataPagamentoPrevisto).slice(0, 10) : null })),
