@@ -9,7 +9,7 @@ import { diasEntre } from "./folgas";
 import { acharPorNome, type Colab, mesNaPergunta, nomeBonito, normalizar, palavrasDoNome, type RespostaJulia } from "./julia";
 import { moda, tipoVR } from "./juliaConhecimento";
 
-export type TipoAcao = "vr" | "vt" | "desconto" | "folga" | "seguroIncluir" | "seguroTirar" | "editar" | "status" | "cancelarFerias" | "atestado" | "abono" | "exame" | "planoIncluir" | "planoExcluir" | "planoTrocar" | "odontoIncluir" | "odontoExcluir" | "odontoTrocar" | "seguroValor" | "movBonus" | "movBonusPago" | "movNotebook" | "movCreche" | "movSeguro" | "movVT" | "folgaEditar" | "folgaExcluir" | "depIncluir" | "depExcluir" | "setorCriar" | "setorRenomear" | "feriadoCriar" | "feriadoExcluir" | "usuarioAlterar" | "desfazer" | "folgaListaIncluir" | "folgaListaTirou" | "folgaListaRemover" | "jornada" | "planejamento";
+export type TipoAcao = "vr" | "vt" | "desconto" | "folga" | "seguroIncluir" | "seguroTirar" | "editar" | "status" | "cancelarFerias" | "atestado" | "abono" | "exame" | "planoIncluir" | "planoExcluir" | "planoTrocar" | "odontoIncluir" | "odontoExcluir" | "odontoTrocar" | "seguroValor" | "movBonus" | "movBonusPago" | "movNotebook" | "movCreche" | "movSeguro" | "movVT" | "folgaEditar" | "folgaExcluir" | "depIncluir" | "depExcluir" | "setorCriar" | "setorRenomear" | "feriadoCriar" | "feriadoExcluir" | "usuarioAlterar" | "desfazer" | "folgaListaIncluir" | "folgaListaTirou" | "folgaListaRemover" | "jornada" | "planejamento" | "pisoCreche";
 export type AcaoJulia = {
   tipo: TipoAcao; titulo: string; colunas: string[];
   itens: { id: number; nome: string; cols: string[]; dados: Record<string, string | number | null> }[];
@@ -255,7 +255,7 @@ export const PLANO_DISPENSADO = ["raine andrade dos santos", "alexandre silva so
 
 export const juliaAcaoRouter = router({
   executar: protectedProcedure
-    .input(z.object({ tipo: z.enum(["vr", "vt", "desconto", "folga", "seguroIncluir", "seguroTirar", "editar", "status", "cancelarFerias", "atestado", "abono", "exame", "planoIncluir", "planoExcluir", "planoTrocar", "odontoIncluir", "odontoExcluir", "odontoTrocar", "seguroValor", "movBonus", "movBonusPago", "movNotebook", "movCreche", "movSeguro", "movVT", "folgaEditar", "folgaExcluir", "depIncluir", "depExcluir", "setorCriar", "setorRenomear", "feriadoCriar", "feriadoExcluir", "usuarioAlterar", "desfazer", "folgaListaIncluir", "folgaListaTirou", "folgaListaRemover", "jornada", "planejamento"]), itens: z.array(itemSchema).min(1).max(400) }))
+    .input(z.object({ tipo: z.enum(["vr", "vt", "desconto", "folga", "seguroIncluir", "seguroTirar", "editar", "status", "cancelarFerias", "atestado", "abono", "exame", "planoIncluir", "planoExcluir", "planoTrocar", "odontoIncluir", "odontoExcluir", "odontoTrocar", "seguroValor", "movBonus", "movBonusPago", "movNotebook", "movCreche", "movSeguro", "movVT", "folgaEditar", "folgaExcluir", "depIncluir", "depExcluir", "setorCriar", "setorRenomear", "feriadoCriar", "feriadoExcluir", "usuarioAlterar", "desfazer", "folgaListaIncluir", "folgaListaTirou", "folgaListaRemover", "jornada", "planejamento", "pisoCreche"]), itens: z.array(itemSchema).min(1).max(400) }))
     .mutation(async ({ input, ctx }) => {
       const role = (ctx as any).systemUser?.role ?? ((ctx as any).user?.role === "admin" ? "admin" : "usuario");
       if (role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Só administradores." });
@@ -306,7 +306,7 @@ export const juliaAcaoRouter = router({
           } else if (["folgaEditar", "folgaExcluir", "depIncluir", "depExcluir", "setorCriar", "setorRenomear", "feriadoCriar", "feriadoExcluir", "usuarioAlterar"].includes(input.tipo)) {
             const { executarBloco4 } = await import("./juliaBloco4");
             await executarBloco4(input.tipo, it.id, d, ctx);
-          } else if (["movBonus", "movBonusPago", "movNotebook", "movCreche", "movSeguro", "movVT"].includes(input.tipo)) {
+          } else if (["movBonus", "movBonusPago", "movNotebook", "movCreche", "movSeguro", "movVT", "pisoCreche"].includes(input.tipo)) {
             const { executarBloco3 } = await import("./juliaBloco3");
             await executarBloco3(input.tipo, it.id, d, ctx);
           } else if (["planoIncluir", "planoExcluir", "planoTrocar", "odontoIncluir", "odontoExcluir", "odontoTrocar", "seguroValor"].includes(input.tipo)) {

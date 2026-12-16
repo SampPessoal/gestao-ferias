@@ -64,7 +64,7 @@ const NOMES: Record<string, string> = {
   vr: "Alterar VR", vt: "Alterar VT", desconto: "Desconto na Planilha VR/VT", folga: "Registrar folga", seguroIncluir: "Incluir no seguro", seguroTirar: "Tirar do seguro",
   editar: "Editar cadastro", status: "Desligar/reativar", cancelarFerias: "Cancelar férias", atestado: "Lançar atestado", abono: "Lançar abono", exame: "Registrar exame",
   planoIncluir: "Incluir no plano de saúde", planoExcluir: "Excluir do plano de saúde", planoTrocar: "Trocar plano de saúde", odontoIncluir: "Incluir no odonto", odontoExcluir: "Excluir do odonto",
-  odontoTrocar: "Trocar plano odonto", seguroValor: "Valor do seguro da empresa", movBonus: "Lançar bônus", movBonusPago: "Bônus pago", movNotebook: "Auxílio notebook", movCreche: "Auxílio creche",
+  odontoTrocar: "Trocar plano odonto", seguroValor: "Valor do seguro da empresa", movBonus: "Lançar bônus", movBonusPago: "Bônus pago", movNotebook: "Auxílio notebook", movCreche: "Auxílio creche", pisoCreche: "Piso da creche/babá",
   movSeguro: "Movimentação de seguro", movVT: "Movimentação de VT", folgaEditar: "Remarcar folga", folgaExcluir: "Excluir folga", depIncluir: "Cadastrar dependente", depExcluir: "Remover dependente",
   setorCriar: "Criar setor", setorRenomear: "Renomear setor", feriadoCriar: "Cadastrar feriado", feriadoExcluir: "Excluir feriado", usuarioAlterar: "Alterar usuário", ferias: "Lançar férias (documento)",
   desligamento: "Desligamento", admissao: "Admissão (primeiros passos)", loteBeneficios: "Benefícios em lote", loteAuxilios: "Auxílios em lote", trocarSetor: "Trocar de setor", jornada: "Definir jornada", planejamento: "Planejamento de férias",

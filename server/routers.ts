@@ -2006,6 +2006,17 @@ export const appRouter = router({
   zoryaFolha: zoryaFolhaRouter,
   zoryaEspelho: zoryaEspelhoRouter,
   auxiliosBonus: router({
+    pisoCreche: protectedProcedure.query(async () => (await import("./crechePiso")).lerPisoCreche()),
+    salvarPisoCreche: protectedProcedure
+      .input(z.object({ piso: z.number() }))
+      .mutation(async ({ input, ctx }) => {
+        const c = ctx as any;
+        const role = c.systemUser?.role ?? (c.user?.role === "admin" ? "admin" : "usuario");
+        if (role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Só administradores podem trocar o piso." });
+        const m = await import("./crechePiso");
+        await m.gravarPisoCreche(input.piso, (ctx as any).systemUser?.nome ?? null);
+        return m.lerPisoCreche();
+      }),
     lote: auxiliosLoteRouter,
     notebookAtivos: protectedProcedure
       .input(z.object({

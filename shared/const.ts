@@ -10,7 +10,7 @@ export const NOT_ADMIN_ERR_MSG = 'You do not have required permission (10002)';
 //   • de 24 meses e 1 dia até 60 meses (5 anos): até 20% do piso.
 // Babá: mesma regra, com comprovação fiscal e a criança aos cuidados de profissional autônoma inscrita
 // ou de empregado doméstico registrado (ou em creche/instituição análoga de livre escolha).
-export const SALARIO_BASE_CRECHE = 1888.24; // piso da categoria
+export const SALARIO_BASE_CRECHE = 1888.24; // piso padrão da categoria (o RH pode trocar na tela; fica em configuracao "creche.piso")
 export const CRECHE_PERC_0_2 = 0.30;
 export const CRECHE_PERC_2_5 = 0.20;
 
@@ -39,10 +39,16 @@ export function faixaCreche(dataNascimento: string | Date, dataRef?: Date): "0-2
   return "fora";
 }
 
+/** Valores das duas faixas para um piso. */
+export function valoresCreche(piso: number = SALARIO_BASE_CRECHE) {
+  return { ate24: Math.round(piso * CRECHE_PERC_0_2 * 100) / 100, ate60: Math.round(piso * CRECHE_PERC_2_5 * 100) / 100 };
+}
+
 /** Valor mensal do auxílio creche/babá pela idade da criança (0 = fora da faixa). */
-export function calcularValorCreche(dataNascimento: string | Date, dataRef?: Date): number {
+export function calcularValorCreche(dataNascimento: string | Date, dataRef?: Date, piso: number = SALARIO_BASE_CRECHE): number {
   const f = faixaCreche(dataNascimento, dataRef);
-  return f === "0-24" ? CRECHE_VALOR_0_2 : f === "24-60" ? CRECHE_VALOR_2_5 : 0;
+  const v = valoresCreche(piso);
+  return f === "0-24" ? v.ate24 : f === "24-60" ? v.ate60 : 0;
 }
 
 /** Babá fica marcada no começo da observação do registro ("[Babá] ..."). */

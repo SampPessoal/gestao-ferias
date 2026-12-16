@@ -7,7 +7,7 @@ import {
 import { acharPorNome, type Colab, mesNaPergunta, nomeBonito, normalizar, palavrasDoNome, type RespostaJulia } from "./julia";
 import type { AcaoJulia } from "./juliaComandos";
 import { datasDoTexto } from "./juliaBloco1";
-import { MARCA_BABA, calcularValorCreche, modalidadeCreche } from "../shared/const";
+import { MARCA_BABA, calcularValorCreche, modalidadeCreche, valoresCreche } from "../shared/const";
 
 type R3 = RespostaJulia & { acao?: AcaoJulia };
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
@@ -138,7 +138,8 @@ async function registrar(t: string, cs: Colab[]): Promise<R3 | null> {
     const p = pessoa(limpar(antes, [/\b(registrar|registra|lancar|lanca|lance|incluir|inclui|excluir|exclui|tirar|tira|colocar|cadastrar|auxilio|creche|baba|no|na|do|da|de|o|a|para|pro|movimentacao)\b/g]), cs);
     if (p.erro) return p.erro;
     if (!fm) return { texto: "Qual o nome do filho? Ex.: \"lançar auxílio creche do Igor Santos para o filho Pedro Silva, nascido em 10/05/2024, valor 300\"." };
-    const c = p.c!; const nasc = datasDoTexto(t)[0] ?? null; const valor = VALOR(t.replace(/\d{1,2}\/\d{1,2}\/\d{4}/g, " ")) ?? (nasc ? calcularValorCreche(nasc) || null : null);
+    const c = p.c!; const nasc = datasDoTexto(t)[0] ?? null; const { piso } = await (await import("./crechePiso")).lerPisoCreche();
+    const valor = VALOR(t.replace(/\d{1,2}\/\d{1,2}\/\d{4}/g, " ")) ?? (nasc ? calcularValorCreche(nasc, undefined, piso) || null : null);
     return {
       titulo: `${excluir ? "Excluir" : "Incluir"} auxílio ${baba ? "babá" : "creche"} de ${nomeBonito(c.nome)}`, texto: `Competência ${comp}.${baba ? " Babá tem a mesma regra da creche; o reembolso exige comprovação fiscal e profissional autônoma inscrita ou empregado doméstico registrado." : ""} Nada foi gravado ainda.`,
       acao: { tipo: "movCreche" as any, titulo: baba ? "Auxílio babá" : "Auxílio creche", colunas: ["Colaborador", "Filho(a)", "Nascimento", "Tipo", "Valor"], itens: [{ id: c.id, nome: nomeBonito(c.nome), cols: [nomeBonito(c.nome), nomeBonito(fm[1]), br(nasc), excluir ? "Exclusão" : "Inclusão", reais(valor)], dados: { tipo: excluir ? "excluir" : "incluir", filho: fm[1].toUpperCase(), nasc, valor, mes, ano, empresa: c.empresa ?? "", nome: c.nome, obs: baba ? MARCA_BABA : null } }] },
@@ -159,6 +160,41 @@ async function registrar(t: string, cs: Colab[]): Promise<R3 | null> {
   };
 }
 
+// ── Piso (salário base) do auxílio creche/babá ──
+// "qual o piso da creche" · "alterar o salário base do auxílio creche para 1.950,00"
+function valorEmReais(t: string): number | null {
+  const m = /(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(?:reais)?\s*$/.exec(t.trim()) ?? /\bpara\s+r?\s*(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/.exec(t);
+  if (!m) return null;
+  let x = m[1];
+  if (/\.\d{3}/.test(x)) x = x.replace(/\./g, "");
+  const n = Number(x.replace(",", "."));
+  return Number.isFinite(n) ? n : null;
+}
+async function pisoCreche(t: string): Promise<R3 | null> {
+  if (!/\b(piso|salario base)\b/.test(t) || !/\b(creche|baba|auxilio|categoria)\b/.test(t)) return null;
+  const { lerPisoCreche, pisoValido } = await import("./crechePiso");
+  const atual = await lerPisoCreche();
+  const vAtual = valoresCreche(atual.piso);
+  const mudar = /\b(alter\w*|mud\w*|troc\w*|atualiz\w*|coloc\w*|defin\w*|passa\w*|registre|lanc\w*)\b/.test(t);
+  if (!mudar) {
+    return {
+      titulo: "Piso do auxílio creche / babá",
+      texto: `Salário base (piso da categoria): ${reais(atual.piso)}. Até 24 meses: 30% = ${reais(vAtual.ate24)}. De 24 meses e 1 dia a 5 anos: 20% = ${reais(vAtual.ate60)}.${atual.atualizadoEm ? ` Alterado em ${br(atual.atualizadoEm.slice(0, 10))}${atual.atualizadoPor ? ` por ${atual.atualizadoPor}` : ""}.` : ""}`,
+      sugestoes: ["alterar o piso da creche para 1.950,00"],
+    };
+  }
+  const novo = valorEmReais(t);
+  if (novo == null || !pisoValido(novo)) return { texto: `Qual o novo piso? Ex.: "alterar o piso da creche para 1.950,00". Hoje está em ${reais(atual.piso)}.` };
+  const v = valoresCreche(novo);
+  return {
+    titulo: "Alterar piso do auxílio creche / babá",
+    texto: `De ${reais(atual.piso)} para ${reais(novo)}. Até 24 meses passa de ${reais(vAtual.ate24)} para ${reais(v.ate24)}; de 24 meses e 1 dia a 5 anos, de ${reais(vAtual.ate60)} para ${reais(v.ate60)}. Os valores de todos os beneficiários são recalculados pela idade da criança. Nada foi gravado ainda.`,
+    acao: { tipo: "pisoCreche" as any, titulo: "Piso da creche/babá", colunas: ["", "Hoje", "Novo"], itens: [
+      { id: 1, nome: "Piso", cols: ["Salário base", reais(atual.piso), reais(novo)], dados: { piso: novo, anterior: atual.piso } },
+    ] } as any,
+  };
+}
+
 /** Jeitos de falar (e erros do ditado por voz) que viram o comando de sempre: "cancelamento" = excluir, "resiste" = registre. */
 export function falaParaComando(t: string): string {
   return t
@@ -173,10 +209,10 @@ export function falaParaComando(t: string): string {
 export async function tentarBloco3(texto: string, cs: Colab[]): Promise<R3 | null> {
   const { normCmd } = await import("./juliaComandos");
   const t = falaParaComando(normCmd(texto));
-  return (await registrar(t, cs)) ?? (await consultaMovimentacao(t)) ?? (await consultaAuxilios(t, cs));
+  return (await pisoCreche(t)) ?? (await registrar(t, cs)) ?? (await consultaMovimentacao(t)) ?? (await consultaAuxilios(t, cs));
 }
 
-export const TIPOS_BLOCO3 = ["movBonus", "movBonusPago", "movNotebook", "movCreche", "movSeguro", "movVT"] as const;
+export const TIPOS_BLOCO3 = ["movBonus", "movBonusPago", "movNotebook", "movCreche", "movSeguro", "movVT", "pisoCreche"] as const;
 
 export async function executarBloco3(tipo: string, id: number, d: Record<string, string | number | null>, ctx: any): Promise<void> {
   const quem = { createdByUserId: ctx.systemUser?.id ?? undefined, createdByNome: ctx.systemUser?.nome ?? undefined };
@@ -185,6 +221,9 @@ export async function executarBloco3(tipo: string, id: number, d: Record<string,
     await createMovimentacaoBonusIndicacao({ indicadorId: id, nomeIndicador: String(d.nomeIndicador), indicadoId: d.indicadoId ? Number(d.indicadoId) : undefined, nomeIndicado: String(d.nomeIndicado), empresa: String(d.empresa), dataAdmissaoIndicado: String(d.adm), valorBonus: Number(d.valor), observacao: "Lançado pela Júlia", competenciaMes: Number(d.mes), competenciaAno: Number(d.ano), ...quem });
   } else if (tipo === "movBonusPago") {
     await updateMovimentacaoBonusIndicacao(id, { status: "pago", dataPagamentoEfetivo: String(d.data) });
+  } else if (tipo === "pisoCreche") {
+    const { gravarPisoCreche } = await import("./crechePiso");
+    await gravarPisoCreche(Number(d.piso), ctx.systemUser?.nome ?? null);
   } else if (tipo === "movNotebook") {
     await createMovimentacaoAuxilioNotebook({ colaboradorId: id, nomeColaborador: String(d.nome), empresa: String(d.empresa), tipo: t, dataInicio: String(d.data), valor: Number(d.valor), observacao: "Lançado pela Júlia", ...quem });
   } else if (tipo === "movCreche") {

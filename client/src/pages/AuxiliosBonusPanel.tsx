@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 
 const EMPRESAS = ["FREIRE", "JOANES", "SUDOESTE", "SOLAR"] as const;
-import { CRECHE_VALOR_0_2, CRECHE_VALOR_2_5, SALARIO_BASE_CRECHE, calcularValorCreche, faixaCreche, modalidadeCreche, observacaoComModalidade } from "@shared/const";
+import { SALARIO_BASE_CRECHE, calcularValorCreche, valoresCreche, faixaCreche, modalidadeCreche, observacaoComModalidade } from "@shared/const";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function toDateNasc(d: Date | string | null | undefined): Date | null {
@@ -37,9 +37,14 @@ function calcAnosCompletos(d: Date | string | null | undefined): number | null {
   if (m < 0 || (m === 0 && hoje.getDate() < dt.getDate())) anos--;
   return anos;
 }
-function calcValorCreche(d: Date | string | null | undefined): number | null {
+/** Piso da categoria gravado (o RH pode trocar na tela ou pela Júlia). */
+function usePisoCreche(): number {
+  const { data } = trpc.auxiliosBonus.pisoCreche.useQuery(undefined, { staleTime: 60_000 });
+  return data?.piso ?? SALARIO_BASE_CRECHE;
+}
+function calcValorCreche(d: Date | string | null | undefined, piso: number = SALARIO_BASE_CRECHE): number | null {
   if (!d) return null;
-  const v = calcularValorCreche(typeof d === "string" ? d.slice(0, 10) : d);
+  const v = calcularValorCreche(typeof d === "string" ? d.slice(0, 10) : d, undefined, piso);
   return v > 0 ? v : null;
 }
 function labelFaixaCreche(d: Date | string | null | undefined): string {
@@ -329,6 +334,7 @@ function NovoNotebook({ aberto, onClose, ctx, jaRecebem }: { aberto: boolean; on
 
 function NovoCreche({ aberto, onClose, ctx }: { aberto: boolean; onClose: () => void; ctx: CtxLote }) {
   const utils = trpc.useUtils();
+  const piso = usePisoCreche();
   const [ids, setIds] = useState<number[]>([]);
   const [filho, setFilho] = useState("");
   const [nasc, setNasc] = useState("");
@@ -348,7 +354,7 @@ function NovoCreche({ aberto, onClose, ctx }: { aberto: boolean; onClose: () => 
     const hoje = new Date();
     const v = parseFloat(valor);
     m.mutate({ colaboradorId: p.id, nomeColaborador: p.nome, empresa: emp, tipo: "incluir", nomeFilho: filho.trim(), dataNascimentoFilho: nasc || undefined,
-      valor: !isNaN(v) && v > 0 ? v : (nasc ? calcValorCreche(nasc) ?? undefined : undefined), competenciaMes: hoje.getMonth() + 1, competenciaAno: hoje.getFullYear(),
+      valor: !isNaN(v) && v > 0 ? v : (nasc ? calcValorCreche(nasc, piso) ?? undefined : undefined), competenciaMes: hoje.getMonth() + 1, competenciaAno: hoje.getFullYear(),
       observacao: observacaoComModalidade("", modalidade) || undefined });
   };
   return (
@@ -361,7 +367,7 @@ function NovoCreche({ aberto, onClose, ctx }: { aberto: boolean; onClose: () => 
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="text-xs text-muted-foreground mb-1 block">Nascimento</label>
-            <Input type="date" value={nasc} onChange={(e) => { setNasc(e.target.value); const a = e.target.value ? calcValorCreche(e.target.value) : null; if (a != null) setValor(String(a)); }} />
+            <Input type="date" value={nasc} onChange={(e) => { setNasc(e.target.value); const a = e.target.value ? calcValorCreche(e.target.value, piso) : null; if (a != null) setValor(String(a)); }} />
             {nasc && <p className="text-[11px] text-muted-foreground mt-1">{calcIdade(nasc)} anos — {labelFaixaCreche(nasc)}</p>}
           </div>
           <div><label className="text-xs text-muted-foreground mb-1 block">Valor <span className="text-[10px] text-blue-600">auto</span></label><InputMoeda value={valor} onValorChange={setValor} placeholder="0,00" /></div>
@@ -634,8 +640,63 @@ function AbaNotebook({ empresa, busca, ctx }: { empresa: string; busca: string; 
   );
 }
 
+/** Regra do auxílio creche/babá com o piso editável (admin). */
+function RegraCreche({ piso, isAdmin }: { piso: number; isAdmin: boolean }) {
+  const utils = trpc.useUtils();
+  const { data } = trpc.auxiliosBonus.pisoCreche.useQuery(undefined, { staleTime: 60_000 });
+  const [editando, setEditando] = useState(false);
+  const [novo, setNovo] = useState("");
+  const salvar = trpc.auxiliosBonus.salvarPisoCreche.useMutation({
+    onSuccess: () => { toast.success("Piso atualizado. Os valores já foram recalculados."); utils.auxiliosBonus.pisoCreche.invalidate(); utils.auxiliosBonus.crecheAtivos.invalidate(); setEditando(false); },
+    onError: (e) => toast.error(e.message),
+  });
+  const v = valoresCreche(piso);
+  const n = parseFloat(novo);
+  const prev = !isNaN(n) && n > 0 ? valoresCreche(n) : null;
+  return (
+    <div className="rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 space-y-2 dark:border-blue-900 dark:bg-blue-950/40">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <span className="text-xs text-blue-800 dark:text-blue-200">
+          <strong>Salário base (piso da categoria):</strong> <span className="font-mono font-bold">R$ {fmtPiso(piso)}</span>
+        </span>
+        {isAdmin && !editando && (
+          <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={() => { setNovo(String(piso)); setEditando(true); }}>
+            <Pencil className="w-3 h-3" /> Alterar piso
+          </Button>
+        )}
+        {data?.atualizadoEm && <span className="text-[10px] text-blue-700/70 dark:text-blue-300/70">alterado em {new Date(data.atualizadoEm).toLocaleDateString("pt-BR")}{data.atualizadoPor ? ` por ${data.atualizadoPor}` : ""}</span>}
+      </div>
+      {editando && (
+        <div className="flex flex-wrap items-end gap-2 rounded-lg border border-blue-200 bg-white p-2.5 dark:border-blue-800 dark:bg-background">
+          <div className="w-40">
+            <label className="text-[11px] text-muted-foreground mb-1 block">Novo piso (R$)</label>
+            <InputMoeda value={novo} onValorChange={setNovo} placeholder="0,00" />
+          </div>
+          {prev && <p className="text-[11px] text-muted-foreground pb-2">Fica: até 24 meses {fmtMoeda(prev.ate24)} · 24 meses e 1 dia a 5 anos {fmtMoeda(prev.ate60)}</p>}
+          <div className="ml-auto flex gap-2">
+            <Button size="sm" variant="outline" className="h-8" onClick={() => setEditando(false)}>Cancelar</Button>
+            <Button size="sm" className="h-8" disabled={salvar.isPending || !prev} onClick={() => salvar.mutate({ piso: n })}>{salvar.isPending && <Spinner className="w-3 h-3 mr-1" />}Salvar</Button>
+          </div>
+        </div>
+      )}
+      <div className="flex flex-wrap gap-x-6 gap-y-1">
+        <span className="text-xs text-blue-700 dark:text-blue-300">
+          <strong>Até 24 meses:</strong> 30% × R$ {fmtPiso(piso)} = <span className="font-mono font-bold">{fmtMoeda(v.ate24)}</span>
+        </span>
+        <span className="text-xs text-blue-700 dark:text-blue-300">
+          <strong>24 meses e 1 dia a 5 anos:</strong> 20% × R$ {fmtPiso(piso)} = <span className="font-mono font-bold">{fmtMoeda(v.ate60)}</span>
+        </span>
+      </div>
+      <p className="text-[11px] text-blue-700/80 dark:text-blue-300/80">
+        Por filho. <strong>Creche e babá têm a mesma regra.</strong> Babá: reembolso só com comprovação fiscal e a criança aos cuidados de profissional inscrita como autônoma ou de empregado doméstico registrado (ou em creche/instituição de livre escolha).
+      </p>
+    </div>
+  );
+}
+
 // ─── Aba Auxílio Creche ───────────────────────────────────────────────────────
 function AbaCreche({ empresa, busca, ctx }: { empresa: string; busca: string; ctx: CtxLote }) {
+  const piso = usePisoCreche();
   const sel = useSelecao();
   const [novo, setNovo] = useState(false);
   const [apagarUm, setApagarUm] = useState<{ id: number; nome: string }[]>([]);
@@ -667,7 +728,7 @@ function AbaCreche({ empresa, busca, ctx }: { empresa: string; busca: string; ct
   const data = useMemo(() => dataBruta?.filter((r) => noSetor(ctx, r.colaboradorId)), [dataBruta, ctx]);
   const total = data?.length ?? 0;
   const totalValor = data?.reduce((a, r) => {
-    const v = calcValorCreche(r.dataNascimentoFilho as any);
+    const v = calcValorCreche(r.dataNascimentoFilho as any, piso);
     return a + (v ?? 0);
   }, 0) ?? 0;
   // Agrupar por empresa
@@ -682,20 +743,7 @@ function AbaCreche({ empresa, busca, ctx }: { empresa: string; busca: string; ct
   })() : [];
   return (
     <div className="space-y-5">
-      {/* Regra visual */}
-      <div className="rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 space-y-1.5 dark:border-blue-900 dark:bg-blue-950/40">
-        <div className="flex flex-wrap gap-x-6 gap-y-1">
-          <span className="text-xs text-blue-700 dark:text-blue-300">
-            <strong>Até 24 meses:</strong> 30% × R$ {fmtPiso(SALARIO_BASE_CRECHE)} = <span className="font-mono font-bold">{fmtMoeda(CRECHE_VALOR_0_2)}</span>
-          </span>
-          <span className="text-xs text-blue-700 dark:text-blue-300">
-            <strong>24 meses e 1 dia a 5 anos:</strong> 20% × R$ {fmtPiso(SALARIO_BASE_CRECHE)} = <span className="font-mono font-bold">{fmtMoeda(CRECHE_VALOR_2_5)}</span>
-          </span>
-        </div>
-        <p className="text-[11px] text-blue-700/80 dark:text-blue-300/80">
-          Piso da categoria R$ {fmtPiso(SALARIO_BASE_CRECHE)}, por filho. <strong>Creche e babá têm a mesma regra.</strong> Babá: reembolso só com comprovação fiscal e a criança aos cuidados de profissional inscrita como autônoma ou de empregado doméstico registrado (ou em creche/instituição de livre escolha).
-        </p>
-      </div>
+      <RegraCreche piso={piso} isAdmin={ctx.isAdmin} />
       {/* Cards resumo */}
       <div className="grid grid-cols-2 gap-4 max-w-sm">
         <div className="rounded-2xl bg-card border border-border/60 p-5" style={{ boxShadow: "0 1px 8px oklch(0.145 0.03 245 / 0.06)" }}>
@@ -755,7 +803,7 @@ function AbaCreche({ empresa, busca, ctx }: { empresa: string; busca: string; ct
               </thead>
               <tbody>
                 {porEmpresaCreche.map(([emp, rows]) => {
-                  const subtotal = rows.reduce((a, r) => a + (calcValorCreche(r.dataNascimentoFilho as any) ?? 0), 0);
+                  const subtotal = rows.reduce((a, r) => a + (calcValorCreche(r.dataNascimentoFilho as any, piso) ?? 0), 0);
                   return (
                     <>
                       {/* Linha de cabeçalho da empresa */}
@@ -774,7 +822,7 @@ function AbaCreche({ empresa, busca, ctx }: { empresa: string; busca: string; ct
                       </tr>
                       {rows.map((r, i) => {
                         const idade = calcIdade(r.dataNascimentoFilho);
-                        const valorCalc = calcValorCreche(r.dataNascimentoFilho as any);
+                        const valorCalc = calcValorCreche(r.dataNascimentoFilho as any, piso);
                         const faixa = labelFaixaCreche(r.dataNascimentoFilho as any);
                         return (
                           <tr key={r.id} data-ficha={(r as any).colaboradorId ? `/colaboradores/${(r as any).colaboradorId}` : undefined} title="Clique 2 vezes para abrir a ficha" className={`border-b border-border/40 last:border-0 transition-colors ${sel.tem(r.id) ? "bg-blue-50/70 dark:bg-blue-950/30" : `hover:bg-muted/20 ${i % 2 !== 0 ? "bg-muted/10" : ""}`}`}>
@@ -870,7 +918,7 @@ function AbaCreche({ empresa, busca, ctx }: { empresa: string; busca: string; ct
                 <label className="text-xs text-muted-foreground mb-1 block">Data de Nascimento</label>
                 <Input type="date" value={editForm.dataNascimentoFilho} onChange={e => {
                   const dn = e.target.value;
-                  const valorAuto = dn ? calcValorCreche(dn) : null;
+                  const valorAuto = dn ? calcValorCreche(dn, piso) : null;
                   setEditForm(f => ({ ...f, dataNascimentoFilho: dn, valor: valorAuto != null ? String(valorAuto) : f.valor }));
                 }} />
                 {editForm.dataNascimentoFilho && (
@@ -892,7 +940,7 @@ function AbaCreche({ empresa, busca, ctx }: { empresa: string; busca: string; ct
             <Button size="sm"
               onClick={() => {
                 if (!editItem) return;
-                const valorCalc = editForm.dataNascimentoFilho ? calcValorCreche(editForm.dataNascimentoFilho) : null;
+                const valorCalc = editForm.dataNascimentoFilho ? calcValorCreche(editForm.dataNascimentoFilho, piso) : null;
                 const valorFinal = editForm.valor ? parseFloat(editForm.valor) : valorCalc;
                 editar.mutate({
                   id: editItem.id,
