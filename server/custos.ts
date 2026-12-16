@@ -38,7 +38,7 @@ export async function fixos() {
     odonto: somarPor(odonto as { empresa: string; v: unknown }[], (x) => x.empresa, (x) => num(x.v)),
     seguro: somarPor(seguro, (x) => x.empresaNome, (x) => x.totalMensal),
     notebook: somarPor(nb as any[], (x) => x.empresa, (x) => num(x.valor)),
-    creche: somarPor(cr as any[], (x) => x.empresa, (x) => num(x.valor)),
+    creche: somarPor(cr as any[], (x) => x.empresa, (x) => num(x.valorAtual ?? x.valor)),
     auxVeiculoFolha: somarPor(folha, (x) => x.empresa, (x) => num(x.veic)),
     auxCelularFolha: somarPor(folha, (x) => x.empresa, (x) => num(x.cel)),
   };

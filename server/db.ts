@@ -2434,6 +2434,7 @@ export type PlanilhaVRVTColaborador = {
 };
 
 export { cidadeChave } from "./feriadosRegra";
+import { calcularValorCreche, modalidadeCreche } from "../shared/const";
 import { feriadoValePara, regraDoFeriado, type RegraFeriado } from "./feriadosRegra";
 
 export type PlanilhaVRVTSetor = {
@@ -4640,7 +4641,13 @@ export async function getAuxilioCrecheAtivos(filters: {
   const empresaAtual = await empresaAtualDosAtivos();
   let ativos = Array.from(porChave.values())
     .filter(r => r.tipo === "incluir" && empresaAtual.has(r.colaboradorId))
-    .map(r => ({ ...r, empresa: (empresaAtual.get(r.colaboradorId) || r.empresa) as typeof r.empresa }));
+    .map(r => ({
+      ...r,
+      empresa: (empresaAtual.get(r.colaboradorId) || r.empresa) as typeof r.empresa,
+      modalidade: modalidadeCreche(r.observacao),
+      // Valor do mês pela idade da criança (piso atual); sem nascimento, o valor gravado
+      valorAtual: r.dataNascimentoFilho ? calcularValorCreche(String(r.dataNascimentoFilho).slice(0, 10)) : Number(r.valor ?? 0),
+    }));
   if (filters.empresa) ativos = ativos.filter(r => String(r.empresa).toUpperCase() === String(filters.empresa).toUpperCase());
   if (filters.busca) {
     const lower = filters.busca.toLowerCase();

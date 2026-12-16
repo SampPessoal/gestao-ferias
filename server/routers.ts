@@ -2073,6 +2073,7 @@ export const appRouter = router({
         nomeFilho: z.string().optional(),
         dataNascimentoFilho: z.string().optional(),
         valor: z.number().optional(),
+        observacao: z.string().max(500).optional(),
       }))
       .mutation(async ({ input }) => {
         const db = await getDb();

@@ -54,6 +54,11 @@ describe("Júlia — Bloco 3", () => {
       expect(r.acao!.itens[0].dados).toMatchObject({ tipo: "excluir", nome: "YAN FREIRE DA SILVA CERQUEIRA" });
     }
   });
+  it("auxílio babá com a regra da creche", async () => {
+    const r = (await tentarBloco3("lançar auxílio babá do Igor Santos para o filho Pedro Silva, nascido em 10/05/2026", cs))!;
+    expect(r.acao!.titulo).toBe("Auxílio babá");
+    expect(r.acao!.itens[0].dados).toMatchObject({ filho: "PEDRO SILVA", obs: "[Babá]", valor: 566.47 });
+  });
   it("movimentação de VT", async () => {
     const r = (await tentarBloco3("registrar na movimentação a exclusão do VT do Igor Santos", cs))!;
     expect(r.acao!.tipo).toBe("movVT");
