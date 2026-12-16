@@ -2429,6 +2429,8 @@ export type PlanilhaVRVTColaborador = {
   vtFixoQ2?: number;
   geralVT: number;
   totalGeral: number;
+  /** Dias a mais de VT na 2ª quinzena (ex.: Fábrica Smed AL). */
+  vtDiasExtrasQ2?: number;
   /** Feriados da cidade do interior desta pessoa no mês (descontados só dela). */
   feriadosLocais?: { data: string; nome: string; cidade: string }[];
 };
@@ -2461,10 +2463,12 @@ export async function editarColaboradorVRVT(id: number, data: {
   valorVR?: number | null;
   valorVT?: number | null;
   ativoVRVT?: boolean;
+  vtDiasExtrasQ2?: number;
 }) {
   const db = await getDb();
   if (!db) throw new Error("DB not available");
   const updateData: Record<string, any> = {};
+  if (data.vtDiasExtrasQ2 !== undefined) updateData.vtDiasExtrasQ2 = Math.max(0, Math.round(data.vtDiasExtrasQ2));
   if (data.nome !== undefined) updateData.nome = data.nome;
   if (data.valorVR !== undefined) updateData.valorVR = data.valorVR;
   if (data.valorVT !== undefined) updateData.valorVT = data.valorVT;
@@ -2918,6 +2922,7 @@ export async function getPlanilhaVRVT(
       vtFixoQ2: vtFixoQ2 > 0 ? vtFixoQ2 : undefined,
       geralVT,
       totalGeral,
+      vtDiasExtrasQ2: vtExtrasQ2 || undefined,
       feriadosLocais: locaisDaPessoa.length ? locaisDaPessoa.map((mr) => ({ data: mr.key, nome: mr.nome, cidade: mr.cidadeNome })) : undefined,
     });
 

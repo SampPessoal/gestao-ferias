@@ -1272,6 +1272,7 @@ export const appRouter = router({
         valorVR: z.number().nullable().optional(),
         valorVT: z.number().nullable().optional(),
         ativoVRVT: z.boolean().optional(),
+        vtDiasExtrasQ2: z.number().int().min(0).max(10).optional(),
       }))
       .mutation(async ({ input }) => {
         const { id, ...data } = input;
