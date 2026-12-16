@@ -337,12 +337,13 @@ function SetorHeader({ setor, aberto, onToggle }: { setor: SetorData; aberto: bo
 
 // ─── Tabela do setor ─────────────────────────────────────────────────────────
 // ── Modal de Edição de Colaborador ─────────────────────────────────────────
-type ColabEdit = { id: number; nome: string; valorVR: number; valorVT: number };
+type ColabEdit = { id: number; nome: string; valorVR: number; valorVT: number; vtDiasExtrasQ2?: number };
 function ModalEditarColaborador({ colab, onClose }: { colab: ColabEdit | null; onClose: () => void }) {
   const utils = trpc.useUtils();
   const [nome, setNome] = useState("");
   const [vr, setVr] = useState("");
   const [vt, setVt] = useState("");
+  const [extras, setExtras] = useState("0");
 
   // Sincronizar campos quando o colaborador selecionado mudar
   useEffect(() => {
@@ -350,6 +351,7 @@ function ModalEditarColaborador({ colab, onClose }: { colab: ColabEdit | null; o
       setNome(colab.nome);
       setVr(colab.valorVR != null ? String(colab.valorVR) : "0");
       setVt(colab.valorVT != null ? String(colab.valorVT) : "0");
+      setExtras(String(colab.vtDiasExtrasQ2 ?? 0));
     }
   }, [colab?.id]);
 
@@ -368,6 +370,7 @@ function ModalEditarColaborador({ colab, onClose }: { colab: ColabEdit | null; o
       nome: nome.trim() || undefined,
       valorVR: isNaN(vrNum) ? null : vrNum,
       valorVT: isNaN(vtNum) ? null : vtNum,
+      vtDiasExtrasQ2: Math.max(0, Math.min(10, parseInt(extras, 10) || 0)),
     });
   };
 
@@ -442,6 +445,16 @@ function ModalEditarColaborador({ colab, onClose }: { colab: ColabEdit | null; o
               </div>
               <p className="text-[10px] text-slate-500">Valor por dia trabalhado (0 = não recebe)</p>
             </div>
+          </div>
+
+          {/* Dias a mais de VT */}
+          <div className="space-y-2">
+            <label htmlFor="vt-extras" className="text-xs font-semibold uppercase tracking-wider text-blue-400 flex items-center gap-1.5">
+              <Bus className="w-3 h-3" /> Dias a mais de VT (2ª quinzena)
+            </label>
+            <Input id="vt-extras" type="number" min={0} max={10} value={extras} onChange={e => setExtras(e.target.value)}
+              className="w-24 bg-slate-800/80 border-slate-600/60 text-slate-100 text-sm h-10 rounded-xl" />
+            <p className="text-[10px] text-slate-500">Somados aos dias úteis da 2ª quinzena todo mês (ex.: Fábrica Smed AL). 0 = nenhum.</p>
           </div>
 
           {/* Rodapé */}
@@ -669,7 +682,7 @@ function SetorTable({ setor, diasQ1, diasQ2, mes, ano, valorVR }: {
                 {/* Ações — Editar */}
                 <td className="border border-slate-700/60 px-1 py-1 text-center bg-slate-800/40">
                   <button
-                    onClick={() => setColabEditando({ id: c.id, nome: c.nome, valorVR: c.valorVR, valorVT: c.valorVT })}
+                    onClick={() => setColabEditando({ id: c.id, nome: c.nome, valorVR: c.valorVR, valorVT: c.valorVT, vtDiasExtrasQ2: (c as any).vtDiasExtrasQ2 })}
                     className="p-1.5 rounded hover:bg-blue-500/20 text-slate-500 hover:text-blue-400 transition-colors"
                     title="Editar colaborador">
                     <Pencil className="w-3.5 h-3.5" />
