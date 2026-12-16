@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
 const BONUS = [{ id: 30002, nomeIndicador: "ERE BARBOSA DE FREITAS MATOS", nomeIndicado: "GABRIELE SOUZA DOS SANTOS", empresa: "SUDOESTE", dataAdmissaoIndicado: "2026-08-17", dataPagamentoPrevisto: "2026-11-17", dataPagamentoEfetivo: null, valorBonus: "1000.00", status: "pendente" }];
+vi.mock("./crechePiso", () => ({
+  lerPisoCreche: async () => ({ piso: 1888.24, atualizadoEm: null, atualizadoPor: null }),
+  pisoValido: (v: number) => v >= 500 && v <= 20000, gravarPisoCreche: async () => {},
+}));
 vi.mock("./db", () => ({
   getMovimentacaoBonusIndicacao: async () => BONUS,
   getMovimentacaoSeguroVida: async () => [{ nomeColaborador: "IGOR SANTOS SILVA", empresa: "SUDOESTE", tipo: "incluir", data: "2026-11-10" }],
@@ -58,6 +62,17 @@ describe("Júlia — Bloco 3", () => {
     const r = (await tentarBloco3("lançar auxílio babá do Igor Santos para o filho Pedro Silva, nascido em 10/05/2026", cs))!;
     expect(r.acao!.titulo).toBe("Auxílio babá");
     expect(r.acao!.itens[0].dados).toMatchObject({ filho: "PEDRO SILVA", obs: "[Babá]", valor: 566.47 });
+  });
+  it("piso da creche: consultar e alterar", async () => {
+    const q = (await tentarBloco3("qual o piso da creche", cs))!;
+    expect(q.texto).toContain("1.888,24");
+    expect(q.acao).toBeUndefined();
+    for (const frase of ["alterar o piso da creche para 1.950,00", "mudar salário base do auxílio creche para 1950", "trocar o piso do auxílio babá para R$ 1.950"]) {
+      const r = (await tentarBloco3(frase, cs))!;
+      expect(r.acao?.tipo, frase).toBe("pisoCreche");
+      expect(r.acao!.itens[0].dados, frase).toMatchObject({ piso: 1950, anterior: 1888.24 });
+    }
+    expect((await tentarBloco3("alterar o piso da creche", cs))!.texto).toContain("Qual o novo piso");
   });
   it("movimentação de VT", async () => {
     const r = (await tentarBloco3("registrar na movimentação a exclusão do VT do Igor Santos", cs))!;
