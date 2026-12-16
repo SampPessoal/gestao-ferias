@@ -4,45 +4,53 @@ export const AXIOS_TIMEOUT_MS = 30_000;
 export const UNAUTHED_ERR_MSG = 'Please login (10001)';
 export const NOT_ADMIN_ERR_MSG = 'You do not have required permission (10002)';
 
-// ── Auxílio Creche ──────────────────────────────────────────────────────────
-export const SALARIO_BASE_CRECHE = 1685.93;
-export const CRECHE_PERC_0_2 = 0.30;   // 30% para filhos de 0 a 2 anos
-export const CRECHE_PERC_2_5 = 0.20;   // 20% para filhos de 2a1d a 5 anos
+// ── Auxílio Creche / Babá ───────────────────────────────────────────────────
+// Reembolso por filho, pelo piso da categoria:
+//   • até 24 meses de idade: até 30% do piso;
+//   • de 24 meses e 1 dia até 60 meses (5 anos): até 20% do piso.
+// Babá: mesma regra, com comprovação fiscal e a criança aos cuidados de profissional autônoma inscrita
+// ou de empregado doméstico registrado (ou em creche/instituição análoga de livre escolha).
+export const SALARIO_BASE_CRECHE = 1888.24; // piso da categoria
+export const CRECHE_PERC_0_2 = 0.30;
+export const CRECHE_PERC_2_5 = 0.20;
 
-export const CRECHE_VALOR_0_2 = parseFloat((SALARIO_BASE_CRECHE * CRECHE_PERC_0_2).toFixed(2)); // R$ 505.78
-export const CRECHE_VALOR_2_5 = parseFloat((SALARIO_BASE_CRECHE * CRECHE_PERC_2_5).toFixed(2)); // R$ 337.19
+export const CRECHE_VALOR_0_2 = Math.round(SALARIO_BASE_CRECHE * CRECHE_PERC_0_2 * 100) / 100; // R$ 566,47
+export const CRECHE_VALOR_2_5 = Math.round(SALARIO_BASE_CRECHE * CRECHE_PERC_2_5 * 100) / 100; // R$ 377,65
 
-/**
- * Calcula o valor do Auxílio Creche com base na data de nascimento do filho.
- * Regra:
- *   - 0 a 730 dias (0 a 2 anos): 30% do salário base = R$ 505,78
- *   - 731 dias a 5 anos completos: 20% do salário base = R$ 337,19
- *   - Acima de 5 anos: não recebe (retorna 0)
- * @param dataNascimento - Data de nascimento do filho (string ISO ou Date)
- * @param dataRef - Data de referência para cálculo (padrão: hoje)
- */
+function somarMeses(d: Date, meses: number): Date {
+  const r = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + meses, d.getUTCDate()));
+  // 31/01 + 1 mês → último dia de fevereiro
+  if (r.getUTCDate() !== d.getUTCDate()) r.setUTCDate(0);
+  return r;
+}
+function paraData(d: string | Date): Date {
+  if (d instanceof Date) return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const s = String(d).slice(0, 10);
+  const [y, m, dd] = s.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, dd));
+}
+
+/** Faixa do auxílio pela idade da criança: "0-24" (30%), "24-60" (20%) ou "fora" (mais de 60 meses). */
+export function faixaCreche(dataNascimento: string | Date, dataRef?: Date): "0-24" | "24-60" | "fora" {
+  const nasc = paraData(dataNascimento);
+  const ref = paraData(dataRef ?? new Date());
+  if (ref.getTime() <= somarMeses(nasc, 24).getTime()) return "0-24";
+  if (ref.getTime() <= somarMeses(nasc, 60).getTime()) return "24-60";
+  return "fora";
+}
+
+/** Valor mensal do auxílio creche/babá pela idade da criança (0 = fora da faixa). */
 export function calcularValorCreche(dataNascimento: string | Date, dataRef?: Date): number {
-  const nasc = new Date(dataNascimento);
-  const ref = dataRef ?? new Date();
+  const f = faixaCreche(dataNascimento, dataRef);
+  return f === "0-24" ? CRECHE_VALOR_0_2 : f === "24-60" ? CRECHE_VALOR_2_5 : 0;
+}
 
-  const diasVividos = Math.floor((ref.getTime() - nasc.getTime()) / (1000 * 60 * 60 * 24));
-
-  // Calcular anos completos
-  let anosCompletos = ref.getFullYear() - nasc.getFullYear();
-  const mesRef = ref.getMonth();
-  const mesNasc = nasc.getMonth();
-  if (mesRef < mesNasc || (mesRef === mesNasc && ref.getDate() < nasc.getDate())) {
-    anosCompletos--;
-  }
-
-  if (diasVividos <= 730) {
-    // 0 a 2 anos (inclusive 730 dias)
-    return CRECHE_VALOR_0_2;
-  } else if (anosCompletos < 5) {
-    // 2 anos e 1 dia até 4 anos e 364 dias
-    return CRECHE_VALOR_2_5;
-  } else {
-    // 5 anos ou mais — não recebe
-    return 0;
-  }
+/** Babá fica marcada no começo da observação do registro ("[Babá] ..."). */
+export const MARCA_BABA = "[Babá]";
+export function modalidadeCreche(observacao: string | null | undefined): "creche" | "baba" {
+  return String(observacao ?? "").trim().startsWith(MARCA_BABA) ? "baba" : "creche";
+}
+export function observacaoComModalidade(observacao: string | null | undefined, modalidade: "creche" | "baba"): string {
+  const resto = String(observacao ?? "").replace(MARCA_BABA, "").trim();
+  return modalidade === "baba" ? `${MARCA_BABA}${resto ? " " + resto : ""}` : resto;
 }
