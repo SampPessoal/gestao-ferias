@@ -99,7 +99,7 @@ import {
   deleteFeriado,
   getFeriadosDoMes,
   getAusenciasDoMes,
-  upsertAusencia,
+  upsertAusencia, lancarAusenciasEmLote,
   upsertDiasCustomVRVT,
   isMesGerado,
   marcarMesGerado,
@@ -1231,6 +1231,16 @@ export const appRouter = router({
         );
         return { ok: true };
       }),
+    lancarLote: protectedProcedure
+      .input(z.object({
+        colaboradorIds: z.array(z.number().int()).min(1).max(2000),
+        ano: z.number().int().min(2020).max(2100),
+        mes: z.number().int().min(1).max(12),
+        dias: z.number().int().min(1).max(31),
+        modo: z.enum(["lancar", "retirar"]),
+        motivo: z.string().max(200).optional(),
+      }))
+      .mutation(async ({ input }) => lancarAusenciasEmLote(input)),
   }),
   planilhaVRVT: router({
     getDados: protectedProcedure
