@@ -206,13 +206,13 @@ export default function AdmissaoPublica({ token }: { token: string }) {
     <div className="min-h-screen bg-slate-100 dark:bg-background pb-28 lg:pb-10">
       {/* Cabeçalho */}
       <header className="bg-slate-900 text-white">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5 sm:py-7">
+        <div className="max-w-6xl mx-auto px-4 sm:px-8 py-6 sm:py-9">
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="rounded-full bg-white/10 px-2.5 py-1 font-medium">Admissão digital</span>
             {d.empresa && <span className="rounded-full bg-blue-500/20 text-blue-100 px-2.5 py-1">{d.empresa}</span>}
             {d.cargo && <span className="rounded-full bg-white/10 px-2.5 py-1">{d.cargo}</span>}
           </div>
-          <h1 className="mt-3 text-xl sm:text-2xl font-semibold">Olá, {d.nome.split(" ")[0]}! Vamos fazer seu cadastro.</h1>
+          <h1 className="mt-3 text-xl sm:text-3xl font-semibold">Olá, {d.nome.split(" ")[0]}! Vamos fazer seu cadastro.</h1>
           <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs sm:text-sm text-slate-300">
             <span className="inline-flex items-center gap-1.5"><Clock className="w-4 h-4" /> Leva uns 10 minutos</span>
             <span className="inline-flex items-center gap-1.5"><ShieldCheck className="w-4 h-4" /> Salvo a cada etapa — pode parar e voltar por este link até {br(d.validoAte)}</span>
@@ -220,10 +220,10 @@ export default function AdmissaoPublica({ token }: { token: string }) {
         </div>
       </header>
 
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 -mt-3 lg:grid lg:grid-cols-[250px_minmax(0,1fr)] lg:gap-6">
+      <div className="max-w-6xl mx-auto px-4 sm:px-8 mt-5 sm:mt-8 lg:grid lg:grid-cols-[280px_minmax(0,1fr)] lg:gap-8">
         {/* Etapas (computador) */}
         <aside className="hidden lg:block">
-          <nav className="sticky top-4 rounded-2xl border bg-white p-3 shadow-sm dark:bg-slate-900">
+          <nav className="sticky top-6 rounded-2xl border bg-white p-4 shadow-sm dark:bg-slate-900">
             <p className="px-2 pb-2 text-xs font-medium text-slate-500">Etapa {etapa + 1} de {etapas.length}</p>
             <ol className="space-y-0.5">
               {etapas.map((nome, i) => {
@@ -253,14 +253,14 @@ export default function AdmissaoPublica({ token }: { token: string }) {
           </div>
 
           <section className="rounded-2xl border bg-white shadow-sm dark:bg-slate-900">
-            <div className="border-b px-5 sm:px-7 py-4">
+            <div className="border-b px-5 sm:px-8 py-5">
               <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">{etapas[etapa]}</h2>
               <p className="text-sm text-slate-500">
                 {etapa < nEtapasCampos ? SUBTITULO[etapa] ?? "" : etapa === nEtapasCampos ? "Cônjuge e filhos (para salário-família, plano e imposto de renda). Se não tiver, só avance." : etapa === nEtapasCampos + 1 ? `Tire uma foto de cada documento (bem iluminado, sem cortar as bordas) ou envie o PDF. ${nDocs} de ${DOCS_ADMISSAO.length} enviados.` : "Confira tudo antes de mandar. Depois de enviar, só o RH pode alterar."}
               </p>
             </div>
 
-            <div className="px-5 sm:px-7 py-5">
+            <div className="px-5 sm:px-8 py-6">
               {etapa < nEtapasCampos && (
                 <div className="grid grid-cols-2 sm:grid-cols-6 gap-x-3 sm:gap-x-4 gap-y-4">
                   {ETAPAS_ADMISSAO[etapa].campos.map((c) => (
