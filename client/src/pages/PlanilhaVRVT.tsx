@@ -1,7 +1,6 @@
 import { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useIsMobile } from "@/hooks/useMobile";
-import * as XLSX from "xlsx";
 import { trpc } from "@/lib/trpc";
 import { PrivacyValue } from "@/components/PrivacyValue";
 import { Button } from "@/components/ui/button";
@@ -1097,71 +1096,18 @@ export default function PlanilhaVRVT() {
     );
   }, [setoresFiltrados]);
 
-  function exportarExcel() {
+  async function exportarExcel() {
     if (!data) return;
-    const wb = XLSX.utils.book_new();
-    const mesNome = MESES[mes - 1].toUpperCase();
-    const competencia = `${mesNome} / ${ano} - ${data.diasUteis} DIAS ÚTEIS`;
-    for (const setor of blocos) {
-      const rows: (string | number)[][] = [];
-      rows.push([`BENEFÍCIO: ${setor.empresaNome} - ( ${setor.setorNome} )`]);
-      rows.push([`MÊS DE COMPETÊNCIA: ${competencia}`]);
-      rows.push([
-        "COLABORADOR", "AUSÊNCIAS",
-        "VR Q1 - DIAS", "VR Q1 - VALOR", "VR Q1 - TOTAL",
-        "VT Q1 - DIAS", "VT Q1 - VALOR", "VT Q1 - TOTAL", "TOTAL 1ª QUINZENA",
-        "VR Q2 - DIAS", "VR Q2 - VALOR", "VR Q2 - TOTAL",
-        "VT Q2 - DIAS", "VT Q2 - VALOR", "VT Q2 - TOTAL", "TOTAL 2ª QUINZENA",
-        "DESC. VR (10%)", "TOTAL GERAL",
-      ]);
-      for (const c of setor.colaboradores) {
-        rows.push([
-          c.nome, c.diasAusencia > 0 ? c.diasAusencia : "",
-          c.diasVrQ1, c.valorVR, c.totalVrQ1,
-          c.diasVtQ1, c.valorVT, c.totalVtQ1, c.totalQ1,
-          c.diasVrQ2, c.valorVR, c.totalVrQ2,
-          c.diasVtQ2, c.valorVT, c.totalVtQ2, c.totalQ2,
-          c.descontoVR, c.totalGeral,
-        ]);
-      }
-      rows.push([
-        "TOTAL", "",
-        "", "", setor.totalVrQ1,
-        "", "", setor.totalVtQ1, setor.totalQ1,
-        "", "", setor.totalVrQ2,
-        "", "", setor.totalVtQ2, setor.totalQ2,
-        setor.totalDescontoVR, setor.totalGeral,
-      ]);
-      const ws = XLSX.utils.aoa_to_sheet(rows);
-      ws["!cols"] = [
-        { wch: 35 }, { wch: 10 },
-        { wch: 8 }, { wch: 12 }, { wch: 14 },
-        { wch: 8 }, { wch: 12 }, { wch: 14 }, { wch: 18 },
-        { wch: 8 }, { wch: 12 }, { wch: 14 },
-        { wch: 8 }, { wch: 12 }, { wch: 14 }, { wch: 18 },
-        { wch: 14 }, { wch: 14 },
-      ];
-      XLSX.utils.book_append_sheet(wb, ws, `${setor.setorNome}`.slice(0, 31));
+    try {
+      const { baixarExcelVRVT } = await import("@/lib/excelVRVT");
+      await baixarExcelVRVT(blocos as any, {
+        mes: MESES[mes - 1], ano, diasUteis: data.diasUteis, diasQ1: data.diasQ1, diasQ2: data.diasQ2,
+        tipo: aba === "pedido" ? "pedido" : "contabilidade",
+      });
+    } catch (e) {
+      console.error(e);
+      toast.error("Não consegui gerar o Excel. Tente de novo.");
     }
-    // Resumo
-    const resumoRows: (string | number)[][] = [
-      [`RESUMO FINANCEIRO - ${competencia}`], [],
-      [aba === "pedido" ? "GRUPO" : "SETOR", "EMPRESA", "COLABORADORES", "TOTAL VR Q1", "TOTAL VT Q1", "TOTAL Q1", "TOTAL VR Q2", "TOTAL VT Q2", "TOTAL Q2", "DESC. VR", "TOTAL GERAL"],
-    ];
-    for (const s of blocos) {
-      resumoRows.push([s.setorNome, s.empresaNome, s.colaboradores.length, s.totalVrQ1, s.totalVtQ1, s.totalQ1, s.totalVrQ2, s.totalVtQ2, s.totalQ2, s.totalDescontoVR, s.totalGeral]);
-    }
-    if (totaisGerais) {
-      resumoRows.push([]);
-      resumoRows.push(["TOTAL GERAL", "", setoresVisiveis.reduce((a, s) => a + s.colaboradores.length, 0), totaisGerais.totalVrQ1, totaisGerais.totalVtQ1, totaisGerais.totalQ1, totaisGerais.totalVrQ2, totaisGerais.totalVtQ2, totaisGerais.totalQ2, totaisGerais.totalDescontoVR, totaisGerais.totalGeral]);
-    }
-    const wsResumo = XLSX.utils.aoa_to_sheet(resumoRows);
-    wsResumo["!cols"] = [{ wch: 30 }, { wch: 20 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 12 }, { wch: 14 }];
-    XLSX.utils.book_append_sheet(wb, wsResumo, "Resumo Financeiro");
-    const sheetNames = wb.SheetNames;
-    const resumoIdx = sheetNames.indexOf("Resumo Financeiro");
-    if (resumoIdx > 0) { sheetNames.splice(resumoIdx, 1); sheetNames.unshift("Resumo Financeiro"); }
-    XLSX.writeFile(wb, `VTVR-${aba === "pedido" ? "PEDIDO-" : "CONTABILIDADE-"}${MESES[mes - 1].toUpperCase()}-${ano}.xlsx`);
   }
 
   const totalColaboradores = setoresVisiveis.reduce((a, s) => a + s.colaboradores.length, 0);
