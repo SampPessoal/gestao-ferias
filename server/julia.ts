@@ -327,6 +327,10 @@ export async function responderJulia(perguntaOriginal: string, ctxJulia?: unknow
   // Vocabulário aberto: abreviações, sinônimos, pedidos livres e erros de digitação
   // Ponto (Zorya) antes do vocabulário, para "ponto" não virar nome de pessoa
   // Novidades (Folgas a tirar, Folha de ponto) antes do ponto e das folgas comuns
+  // Planilha VR/VT: guia da tela e descontos (ausências) em lote
+  const { tentarPlanilhaVRVT } = await import("./juliaPlanilhaVRVT");
+  const pvr = await tentarPlanilhaVRVT(perguntaOriginal, await carregarColaboradores());
+  if (pvr) return pvr;
   const { tentarPlanejamento } = await import("./juliaPlanejamento");
   const plan = await tentarPlanejamento(perguntaOriginal, await carregarColaboradores());
   if (plan) return plan;
