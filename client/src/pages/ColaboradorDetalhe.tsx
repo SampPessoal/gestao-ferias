@@ -4,6 +4,7 @@ import { avisoCpf } from "@shared/cpf";
 import { DialogDesligar, LembreteDesligamento } from "@/components/CicloColaborador";
 import { ChecklistDesligamento } from "@/components/ChecklistDesligamento";
 import { AtestadosColaborador } from "@/components/AtestadosColaborador";
+import { DocumentosColaborador, useFotoFicha } from "@/components/DocumentosColaborador";
 import { trpc } from "@/lib/trpc";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,7 +24,7 @@ import {
 import {
   ArrowLeft, Edit2, Save, X, Building2, UserX, UserCheck, Trash2,
   User, Phone, FileText, Briefcase, AlertTriangle, CalendarDays, MapPin, Baby,
-  FileDown, FileSpreadsheet, Download, ChevronDown, Gift, Stethoscope } from "lucide-react";
+  FileDown, FileSpreadsheet, Download, ChevronDown, Gift, Stethoscope, FolderOpen } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { toast } from "sonner";
 import { formatDate, toDateStr } from "@/lib/ferias";
@@ -211,7 +212,8 @@ export default function ColaboradorDetalhe({ id }: { id: number }) {
   });
 
   const [editingFicha, setEditingFicha] = useState(false);
-  const [abaFicha, setAbaFicha] = useState<"dados" | "beneficios" | "atestados">("dados");
+  const [abaFicha, setAbaFicha] = useState<"dados" | "beneficios" | "atestados" | "documentos">("dados");
+  const fotoFicha = useFotoFicha(id);
   const [baixandoFicha, setBaixandoFicha] = useState<null | "pdf" | "xlsx" | "docx">(null);
 
   // Baixa a ficha gerada no servidor com os dados atuais do cadastro (PDF ou Excel)
@@ -527,10 +529,17 @@ export default function ColaboradorDetalhe({ id }: { id: number }) {
         <div className="h-1.5" style={{ background: `linear-gradient(90deg, ${color}, ${color}88)` }} />
         <div className="px-6 py-5 flex items-center gap-5 flex-wrap">
           {/* Avatar */}
+          {fotoFicha.data?.foto ? (
+            <button type="button" title="Ver documentos e foto" onClick={() => setAbaFicha("documentos")}
+              className="w-16 h-[84px] rounded-xl overflow-hidden shrink-0 shadow-lg border-2 border-white/20">
+              <img src={fotoFicha.data.foto} alt={`Foto de ${colaborador.nome}`} className="w-full h-full object-cover" />
+            </button>
+          ) : (
           <div className="w-16 h-16 rounded-2xl flex items-center justify-center text-white text-xl font-black shrink-0 shadow-lg"
             style={{ background: `linear-gradient(135deg, ${color}, ${color}bb)`, boxShadow: `0 4px 16px ${color}44` }}>
             {getInitials(colaborador.nome)}
           </div>
+          )}
           {/* Info */}
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-3 flex-wrap">
@@ -594,7 +603,7 @@ export default function ColaboradorDetalhe({ id }: { id: number }) {
 
       {/* ── Abas da ficha: dados do colaborador e resumo de benefícios ── */}
       <nav role="tablist" aria-label="Seções da ficha" className="flex gap-7 border-b border-border/70 px-1">
-        {([["dados", "Dados do Colaborador", User], ["beneficios", "Benefícios", Gift], ["atestados", "Atestados", Stethoscope]] as const).map(([valor, rotulo, Icone]) => {
+        {([["dados", "Dados do Colaborador", User], ["beneficios", "Benefícios", Gift], ["atestados", "Atestados", Stethoscope], ["documentos", "Documentos", FolderOpen]] as const).map(([valor, rotulo, Icone]) => {
           const ativa = abaFicha === valor;
           return (
             <button key={valor} type="button" role="tab" aria-selected={ativa} onClick={() => setAbaFicha(valor)}
@@ -607,6 +616,7 @@ export default function ColaboradorDetalhe({ id }: { id: number }) {
 
       {abaFicha === "beneficios" && <ResumoBeneficios colaboradorId={id} inativo={isInativo} />}
       {abaFicha === "atestados" && <AtestadosColaborador colaboradorId={id} />}
+      {abaFicha === "documentos" && <DocumentosColaborador colaboradorId={id} nome={colaborador.nome} />}
 
       {/* Aba "Dados do Colaborador": os cartões da ficha (ficam montados para não perder o que está sendo editado) */}
       <div role="tabpanel" className={abaFicha === "dados" ? "space-y-5" : "hidden"}>

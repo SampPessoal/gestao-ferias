@@ -261,6 +261,8 @@ export const admissaoDigitalRouter = router({
           ON CONFLICT ("colaboradorId") DO NOTHING`);
       }
     } catch { /* tabela das fotos pode não existir */ }
+    // Documentos que o candidato mandou vão para a aba Documentos da ficha
+    try { await (await import("./documentosColaborador")).copiarDaAdmissao(a.token, id, quem(ctx)); } catch (e) { console.error("[admissao] copiar documentos:", e); }
     return { colaboradorId: id };
   }),
 });

@@ -63,16 +63,18 @@ export const ETAPAS_ADMISSAO: EtapaAdmissao[] = [
 ];
 export const CAMPOS_ADMISSAO = ETAPAS_ADMISSAO.flatMap((e) => e.campos);
 
-export type DocAdmissao = { tipo: string; rotulo: string; obrigatorio?: boolean | ((d: Record<string, string>) => boolean); dica?: string };
+export type DocAdmissao = { tipo: string; rotulo: string; obrigatorio?: boolean | ((d: Record<string, string>) => boolean); dica?: string; camera?: boolean };
 export const DOCS_ADMISSAO: DocAdmissao[] = [
-  { tipo: "foto3x4", rotulo: "Foto 3x4 (pode ser selfie de frente, fundo claro)", obrigatorio: true },
+  { tipo: "foto3x4", rotulo: "Foto 3x4 do rosto (tirada agora pela câmera)", obrigatorio: true, camera: true, dica: "De frente, sem óculos escuros e sem boné, num lugar claro" },
   { tipo: "rgFrente", rotulo: "RG — frente", obrigatorio: true },
   { tipo: "rgVerso", rotulo: "RG — verso", obrigatorio: true },
+  { tipo: "cpfDoc", rotulo: "CPF", dica: "Só se o número do CPF não estiver no RG" },
   { tipo: "comprovanteResidencia", rotulo: "Comprovante de residência (últimos 3 meses)", obrigatorio: true },
   { tipo: "ctps", rotulo: "Carteira de trabalho (print da CTPS digital com seus dados)", obrigatorio: true },
-  { tipo: "tituloEleitor", rotulo: "Título de eleitor" },
+  { tipo: "tituloEleitor", rotulo: "Título de eleitor", dica: "Pode ser o print do e-Título" },
   { tipo: "reservista", rotulo: "Certificado de reservista", obrigatorio: (d) => d.sexo === "masculino", dica: "Homens de 18 a 45 anos" },
   { tipo: "escolaridade", rotulo: "Comprovante de escolaridade (diploma ou declaração)" },
+  { tipo: "comprovanteMatricula", rotulo: "Comprovante de matrícula", dica: "Se você estiver estudando (faculdade, curso técnico, escola)" },
   { tipo: "certidaoCasamento", rotulo: "Certidão de casamento ou declaração de união estável", obrigatorio: (d) => d.estadoCivil === "casado" || d.estadoCivil === "uniao_estavel" },
   { tipo: "certidaoFilhos", rotulo: "Certidão de nascimento dos filhos menores de 14 anos" },
   { tipo: "vacinaFilhos", rotulo: "Cartão de vacina dos filhos menores de 7 anos" },

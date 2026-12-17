@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DOCS_ADMISSAO, docObrigatorio, ETAPAS_ADMISSAO, type CampoAdmissao, type DependenteAdmissao } from "@shared/admissaoDigital";
 import { buscarCep } from "@/lib/cep";
+import { prepararArquivo } from "@/lib/arquivoDoc";
+import { CameraFoto } from "@/components/CameraFoto";
 
 const br = (s: string) => `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}`;
 const mascara = (tipo: CampoAdmissao["tipo"], v: string) => {
@@ -16,28 +18,6 @@ const mascara = (tipo: CampoAdmissao["tipo"], v: string) => {
   if (tipo === "telefone") return d.slice(0, 11).replace(/^(\d{2})(\d)/, "($1) $2").replace(/(\d{5})(\d{4})$/, "$1-$2");
   return v;
 };
-
-/** Reduz a foto (lado maior 1600 px, JPEG) para caber no envio. */
-async function prepararArquivo(f: File): Promise<string> {
-  if (f.type === "application/pdf") {
-    if (f.size > 1_000_000) throw new Error("PDF grande demais (até 1 MB). Tire uma foto do documento.");
-    return await new Promise((ok, erro) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => erro(new Error("Não consegui ler o arquivo.")); r.readAsDataURL(f); });
-  }
-  if (!f.type.startsWith("image/")) throw new Error("Envie uma foto ou PDF.");
-  const url = URL.createObjectURL(f);
-  try {
-    const img = await new Promise<HTMLImageElement>((ok, erro) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => erro(new Error("Não consegui abrir a foto.")); i.src = url; });
-    for (const [lado, q] of [[1600, 0.8], [1280, 0.7], [1000, 0.6]] as const) {
-      const k = Math.min(1, lado / Math.max(img.width, img.height));
-      const c = document.createElement("canvas");
-      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-      c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
-      const dado = c.toDataURL("image/jpeg", q);
-      if (dado.length < 1_400_000) return dado;
-    }
-    throw new Error("Foto grande demais. Tente de novo mais de perto.");
-  } finally { URL.revokeObjectURL(url); }
-}
 
 // Largura de cada campo na grade de 6 colunas (tablet/computador). No celular tudo ocupa a linha inteira.
 const LARGURA: Record<string, string> = {
@@ -119,6 +99,7 @@ export default function AdmissaoPublica({ token }: { token: string }) {
   const [enviando, setEnviando] = useState<string | null>(null);
   const [fim, setFim] = useState(false);
   const [statusCep, setStatusCep] = useState<StatusCep>(null);
+  const [camera, setCamera] = useState<string | null>(null);
   const ultimoCep = useRef("");
   const iniciou = useRef(false);
   useEffect(() => { if (q.data && !iniciou.current) { iniciou.current = true; setDados(q.data.dados); setDeps(q.data.dependentes); if (q.data.status === "enviado") setFim(true); } }, [q.data]);
@@ -312,6 +293,11 @@ export default function AdmissaoPublica({ token }: { token: string }) {
                         {enviando === doc.tipo ? <Loader2 className="w-5 h-5 animate-spin text-blue-600" /> : tem ? (
                           <button className="text-xs text-red-600 underline shrink-0" onClick={async () => { try { await removerDoc.mutateAsync({ token, tipo: doc.tipo }); await q.refetch(); } catch (e) { toast.error((e as Error).message); } }}>Trocar</button>
                         ) : (
+                          doc.camera ? (
+                            <button className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm px-3 py-2 shrink-0" onClick={() => setCamera(doc.tipo)}>
+                              <Camera className="w-4 h-4" /> Tirar foto
+                            </button>
+                          ) : (
                           <label className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm px-3 py-2 cursor-pointer shrink-0">
                             <Camera className="w-4 h-4" /> Enviar
                             <input type="file" accept="image/*,application/pdf" className="hidden" onChange={async (e) => {
@@ -323,6 +309,7 @@ export default function AdmissaoPublica({ token }: { token: string }) {
                               finally { setEnviando(null); }
                             }} />
                           </label>
+                          )
                         )}
                       </div>
                     );
@@ -378,6 +365,13 @@ export default function AdmissaoPublica({ token }: { token: string }) {
         </main>
       </div>
       <Navegacao fixa />
+      <CameraFoto aberto={!!camera} onFechar={() => setCamera(null)} onFoto={async (foto) => {
+        const tipo = camera!;
+        setEnviando(tipo);
+        try { await enviarDoc.mutateAsync({ token, tipo, nome: "foto-3x4.jpg", arquivo: foto }); await q.refetch(); toast.success("Foto enviada"); }
+        catch (err) { toast.error((err as Error).message); throw err; }
+        finally { setEnviando(null); }
+      }} />
     </div>
   );
 }
