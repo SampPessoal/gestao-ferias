@@ -160,6 +160,7 @@ export async function lerRegistroEmpregado(colaboradorId: number) {
     temSeguroVida: colaboradores.temSeguroVida, valorSeguroVida: colaboradores.valorSeguroVida,
     auxilioVeiculo: colaboradores.auxilioVeiculo, auxilioVeiculoFolha: colaboradores.auxilioVeiculoFolha,
     auxilioCelularFolha: colaboradores.auxilioCelularFolha,
+    statusColab: colaboradores.status,
   };
 
   // Consultas independentes rodam ao mesmo tempo (antes eram 7 em fila: ~0,3 s cada no banco remoto)
@@ -205,14 +206,17 @@ export async function lerRegistroEmpregado(colaboradorId: number) {
   const mov = movs[0];
   const { plano, dependentesPlano } = planoComDeps;
   const pisoCreche = movCreche.length ? (await (await import("./crechePiso")).lerPisoCreche()).piso : 0;
+  // Ativo: a mesma lista do painel de auxílios e dos custos (respeita os registros apagados do painel)
+  const doPainel = movCreche.length ? ((await (await import("./db")).getAuxilioCrecheAtivos({})) as any[]).filter((r) => r.colaboradorId === colaboradorId) : [];
   const ultimoPorFilho = new Map<string, typeof movCreche[number]>();
   for (const m of movCreche) ultimoPorFilho.set(m.nomeFilho.trim().toUpperCase(), m);
-  const crecheAtivos = Array.from(ultimoPorFilho.values()).filter(m => m.tipo === "incluir");
+  // ativo: só o que o painel mostra; desligado: o último lançamento de cada filho (para a ficha de quem saiu)
+  const crecheAtivos = ben?.statusColab === "ativo" ? doPainel : Array.from(ultimoPorFilho.values()).filter(m => m.tipo === "incluir");
   const creche = movCreche.length ? {
     ativo: crecheAtivos.length > 0,
     filhos: crecheAtivos.length,
     // valor do mês pela idade de cada criança e o piso atual (o mesmo do painel de auxílios e dos custos)
-    valor: crecheAtivos.length ? crecheAtivos.reduce((t, m) => t + (m.dataNascimentoFilho ? calcularValorCreche(String(m.dataNascimentoFilho).slice(0, 10), undefined, pisoCreche) : Number(m.valor ?? 0)), 0).toFixed(2) : null,
+    valor: crecheAtivos.length ? crecheAtivos.reduce((t: number, m: any) => t + (m.valorAtual != null ? Number(m.valorAtual) : m.dataNascimentoFilho ? calcularValorCreche(String(m.dataNascimentoFilho).slice(0, 10), undefined, pisoCreche) : Number(m.valor ?? 0)), 0).toFixed(2) : null,
   } : null;
   return {
     campos,
