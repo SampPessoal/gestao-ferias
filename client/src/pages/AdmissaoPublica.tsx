@@ -276,6 +276,10 @@ export default function AdmissaoPublica({ token }: { token: string }) {
               )}
 
               {etapa === nEtapasCampos + 1 && (
+                <>
+                <p className="mb-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900 dark:bg-blue-950/30 dark:text-blue-200 dark:border-blue-900">
+                  <b>Sobre a foto 3x4:</b> ela vai ficar na sua ficha de colaborador e também vai aparecer no card do seu aniversário, que é divulgado para a equipe.
+                </p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   {DOCS_ADMISSAO.map((doc) => {
                     const tem = d.docs[doc.tipo];
@@ -294,9 +298,22 @@ export default function AdmissaoPublica({ token }: { token: string }) {
                           <button className="text-xs text-red-600 underline shrink-0" onClick={async () => { try { await removerDoc.mutateAsync({ token, tipo: doc.tipo }); await q.refetch(); } catch (e) { toast.error((e as Error).message); } }}>Trocar</button>
                         ) : (
                           doc.camera ? (
-                            <button className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm px-3 py-2 shrink-0" onClick={() => setCamera(doc.tipo)}>
-                              <Camera className="w-4 h-4" /> Tirar foto
-                            </button>
+                            <div className="flex flex-col sm:flex-row gap-1.5 shrink-0">
+                              <button className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm px-3 py-2" onClick={() => setCamera(doc.tipo)}>
+                                <Camera className="w-4 h-4" /> Tirar foto
+                              </button>
+                              <label className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-blue-600 text-blue-700 hover:bg-blue-50 text-sm px-3 py-2 cursor-pointer">
+                                <UploadCloud className="w-4 h-4" /> Anexar
+                                <input type="file" accept="image/*" className="hidden" onChange={async (e) => {
+                                  const f = e.target.files?.[0]; e.target.value = "";
+                                  if (!f) return;
+                                  setEnviando(doc.tipo);
+                                  try { const arquivo = await prepararArquivo(f); await enviarDoc.mutateAsync({ token, tipo: doc.tipo, nome: f.name.slice(0, 120), arquivo }); await q.refetch(); }
+                                  catch (err) { toast.error((err as Error).message); }
+                                  finally { setEnviando(null); }
+                                }} />
+                              </label>
+                            </div>
                           ) : (
                           <label className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm px-3 py-2 cursor-pointer shrink-0">
                             <Camera className="w-4 h-4" /> Enviar
@@ -315,6 +332,7 @@ export default function AdmissaoPublica({ token }: { token: string }) {
                     );
                   })}
                 </div>
+                </>
               )}
 
               {etapa === ultima && (
@@ -365,7 +383,9 @@ export default function AdmissaoPublica({ token }: { token: string }) {
         </main>
       </div>
       <Navegacao fixa />
-      <CameraFoto aberto={!!camera} onFechar={() => setCamera(null)} onFoto={async (foto) => {
+      <CameraFoto aberto={!!camera} onFechar={() => setCamera(null)}
+        aviso="Esta foto vai ficar na sua ficha de colaborador e também vai aparecer no card do seu aniversário, que é divulgado para a equipe."
+        onFoto={async (foto) => {
         const tipo = camera!;
         setEnviando(tipo);
         try { await enviarDoc.mutateAsync({ token, tipo, nome: "foto-3x4.jpg", arquivo: foto }); await q.refetch(); toast.success("Foto enviada"); }
