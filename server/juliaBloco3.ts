@@ -74,7 +74,7 @@ async function consultaAuxilios(t: string, cs: Colab[]): Promise<R3 | null> {
   if (pal.length && acharPorNome(pal, cs).length) return null;
   const linhas: string[][] = [];
   if (!/\bcreche|veiculo\b/.test(t)) for (const x of (await getAuxilioNotebookAtivos({})) as any[]) linhas.push(["Notebook", nomeL(x.nomeColaborador), String(x.empresa), br(x.dataInicio), reais(Number(x.valor))]);
-  if (!/\bnotebook|veiculo\b/.test(t)) for (const x of (await getAuxilioCrecheAtivos({})) as any[]) linhas.push(["Creche", `${nomeL(x.nomeColaborador)} (filho: ${nomeL(x.nomeFilho)})`, String(x.empresa), br(x.dataNascimentoFilho), reais(Number(x.valor))]);
+  if (!/\bnotebook|veiculo\b/.test(t)) for (const x of (await getAuxilioCrecheAtivos({})) as any[]) linhas.push(["Creche", `${nomeL(x.nomeColaborador)} (filho: ${nomeL(x.nomeFilho)})`, String(x.empresa), br(x.dataNascimentoFilho), reais(Number(x.valorAtual ?? x.valor))]);
   if (!/\bnotebook|creche\b/.test(t)) for (const c of cs) if (c.status === "ativo" && Number(c.auxilioVeiculo ?? 0) > 0) linhas.push(["Veículo", nomeBonito(c.nome), c.empresa ?? "", "", reais(Number(c.auxilioVeiculo))]);
   const r: R3 = { titulo: "Auxílios ativos", texto: `${linhas.length} auxílio(s) ativo(s).`, tabela: linhas.length ? { colunas: ["Auxílio", "Colaborador", "Empresa", "Data", "Valor"], linhas } : undefined };
   if (querArquivo(t)) r.planilha = { arquivo: `Auxilios_${hoje()}.xlsx`, titulo: "Auxílios ativos", colunas: ["Auxílio", "Colaborador", "Empresa", "Data", "Valor"], linhas };
