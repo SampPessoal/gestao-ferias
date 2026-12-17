@@ -65,7 +65,7 @@ export const CAMPOS_ADMISSAO = ETAPAS_ADMISSAO.flatMap((e) => e.campos);
 
 export type DocAdmissao = { tipo: string; rotulo: string; obrigatorio?: boolean | ((d: Record<string, string>) => boolean); dica?: string; camera?: boolean };
 export const DOCS_ADMISSAO: DocAdmissao[] = [
-  { tipo: "foto3x4", rotulo: "Foto 3x4 do rosto (tirada agora pela câmera)", obrigatorio: true, camera: true, dica: "De frente, sem óculos escuros e sem boné, num lugar claro" },
+  { tipo: "foto3x4", rotulo: "Foto 3x4 do rosto", obrigatorio: true, camera: true, dica: "Tire agora ou anexe: de frente, sem óculos escuros e sem boné, fundo claro." },
   { tipo: "rgFrente", rotulo: "RG — frente", obrigatorio: true },
   { tipo: "rgVerso", rotulo: "RG — verso", obrigatorio: true },
   { tipo: "cpfDoc", rotulo: "CPF", dica: "Só se o número do CPF não estiver no RG" },
