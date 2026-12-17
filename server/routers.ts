@@ -3,6 +3,7 @@ import { planoOdontologicoRouter } from "./planoOdontologico";
 import { planosColaboradorProcedure } from "./planosColaborador";
 import { aniversariantesProcedure } from "./aniversarios";
 import { aniversarioFotosRouter } from "./aniversarioFotos";
+import { documentosColaboradorRouter } from "./documentosColaborador";
 import { folgasRouter } from "./folgas";
 import { folgasListasRouter } from "./folgasListas";
 import { juliaProcedure } from "./julia";
@@ -1384,6 +1385,7 @@ export const appRouter = router({
   folgasListas: folgasListasRouter,
   aniversariantes: aniversariantesProcedure,
   aniversarioFotos: aniversarioFotosRouter,
+  documentosColaborador: documentosColaboradorRouter,
   planosColaborador: planosColaboradorProcedure,
   planoOdontologico: planoOdontologicoRouter,
   planoSaude: router({
