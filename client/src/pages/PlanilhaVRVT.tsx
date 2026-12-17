@@ -992,8 +992,10 @@ function ModalGerenciarColaboradores({ open, onClose, mes, ano }: { open: boolea
 export default function PlanilhaVRVT() {
   const isMobile = useIsMobile();
   const hoje = new Date();
-  const [mes, setMes] = useState(hoje.getMonth() + 1);
-  const [ano, setAno] = useState(hoje.getFullYear());
+  // Abre no mês seguinte: em dezembro o RH prepara o Caju de janeiro
+  const proximo = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 1);
+  const [mes, setMes] = useState(proximo.getMonth() + 1);
+  const [ano, setAno] = useState(proximo.getFullYear());
 
   const [empresaFiltro, setEmpresaFiltro] = useState<string>("todas");
   const [setorFiltro, setSetorFiltro] = useState<string>("todos");
