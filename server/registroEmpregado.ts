@@ -7,6 +7,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "./_core/trpc";
 import { getDb, colunasExistentes } from "./db";
+import { calcularValorCreche } from "../shared/const";
 import { colaboradores, dependentes, movimentacaoAuxilioCreche, movimentacaoAuxilioNotebook, planoSaude } from "../drizzle/schema";
 import { CAMPOS_REGISTRO, PARENTESCOS, UFS, type CampoRegistro, type Dependente, type RegistroEmpregado } from "../shared/registroEmpregado";
 
@@ -203,13 +204,15 @@ export async function lerRegistroEmpregado(colaboradorId: number) {
   const ben = linha as any;
   const mov = movs[0];
   const { plano, dependentesPlano } = planoComDeps;
+  const pisoCreche = movCreche.length ? (await (await import("./crechePiso")).lerPisoCreche()).piso : 0;
   const ultimoPorFilho = new Map<string, typeof movCreche[number]>();
   for (const m of movCreche) ultimoPorFilho.set(m.nomeFilho.trim().toUpperCase(), m);
   const crecheAtivos = Array.from(ultimoPorFilho.values()).filter(m => m.tipo === "incluir");
   const creche = movCreche.length ? {
     ativo: crecheAtivos.length > 0,
     filhos: crecheAtivos.length,
-    valor: crecheAtivos.length ? crecheAtivos.reduce((t, m) => t + Number(m.valor ?? 0), 0).toFixed(2) : null,
+    // valor do mês pela idade de cada criança e o piso atual (o mesmo do painel de auxílios e dos custos)
+    valor: crecheAtivos.length ? crecheAtivos.reduce((t, m) => t + (m.dataNascimentoFilho ? calcularValorCreche(String(m.dataNascimentoFilho).slice(0, 10), undefined, pisoCreche) : Number(m.valor ?? 0)), 0).toFixed(2) : null,
   } : null;
   return {
     campos,
