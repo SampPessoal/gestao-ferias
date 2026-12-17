@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Spinner } from "@/components/ui/spinner";
 import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { FileSpreadsheet, Download, ChevronDown, ChevronUp, Building2, Users, UserMinus, TrendingUp, Bus, Utensils, AlertCircle, UserPlus, UserX, Search, X, Pencil, CalendarPlus, ChevronRight, ChevronLeft, Calendar, CalendarX2, Layers, Sparkles, RefreshCw, Trash2 } from "lucide-react";
+import { FileSpreadsheet, Download, ChevronDown, ChevronUp, Building2, Users, UserMinus, TrendingUp, Bus, Utensils, AlertCircle, UserPlus, UserX, Search, X, Pencil, CalendarPlus, ChevronRight, ChevronLeft, Calendar, CalendarX2, Layers, Sparkles, RefreshCw, Trash2, CalendarMinus } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -18,6 +18,7 @@ import { InputMoeda } from "@/components/InputMoeda";
 import { mascaraInteiro } from "@/lib/mascaras";
 import { contemTexto } from "@/lib/busca";
 import { RelacaoFinanceiraVRVT } from "@/components/RelacaoFinanceiraVRVT";
+import { DescontosLoteVRVT } from "@/components/DescontosLoteVRVT";
 const MESES = [
   "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
   "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro",
@@ -1066,6 +1067,7 @@ export default function PlanilhaVRVT() {
   }, [data]);
   // Abas: Relação de Pedido (empresa + Live/Fábrica), Relação da Contabilidade (por setor), Relação Financeira
   const [aba, setAba] = useState<"pedido" | "contabilidade" | "financeira">("pedido");
+  const [descontosAberto, setDescontosAberto] = useState(false);
   // Setores com colaboradores filtrados pela busca (usado na renderização e no Excel)
   const setoresVisiveis = useMemo(() => {
     if (!buscaColaborador.trim()) return setoresFiltrados;
@@ -1117,6 +1119,7 @@ export default function PlanilhaVRVT() {
     // Barra de controles vai via Portal para o slot sticky do DashboardLayout
     <>
     <ModalGerenciarColaboradores open={modalAberto} onClose={() => setModalAberto(false)} mes={mes} ano={ano} />
+    <DescontosLoteVRVT open={descontosAberto} onClose={() => setDescontosAberto(false)} ano={ano} mes={mes} setores={setoresFiltrados} />
     {/* Portal: injeta a barra de controles no bloco sticky da topbar */}
     {stickySlot && createPortal(
       <div className="bg-[#0f1623] border-b border-slate-700/60">
@@ -1182,6 +1185,18 @@ export default function PlanilhaVRVT() {
               <Users className="w-3.5 h-3.5" />
               Gerenciar Colaboradores
             </Button>
+            {mesGerado && (
+              <Button
+                onClick={() => setDescontosAberto(true)}
+                disabled={!data || isLoading}
+                size="sm"
+                variant="outline"
+                className="h-8 text-xs gap-1.5 border-rose-800/60 bg-slate-800/80 text-rose-300 hover:bg-rose-950/60 hover:text-rose-200 transition-all"
+              >
+                <CalendarMinus className="w-3.5 h-3.5" />
+                Descontos em lote
+              </Button>
+            )}
             {mesGerado && (
               <TooltipProvider>
                 <Tooltip>

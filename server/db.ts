@@ -3084,6 +3084,47 @@ export async function upsertAusencia(
   }
 }
 
+/**
+ * Lança (ou retira) dias de ausência de VR/VT para várias pessoas de uma vez.
+ * Soma aos dias manuais que a pessoa já tem no mês (nunca abaixo de 0 nem acima de 31)
+ * e guarda o motivo na observação.
+ */
+export async function lancarAusenciasEmLote(input: {
+  colaboradorIds: number[]; ano: number; mes: number; dias: number; modo: "lancar" | "retirar"; motivo?: string;
+}): Promise<{ alterados: number }> {
+  const db = await getDb();
+  if (!db) throw new Error("DB not available");
+  const ids = Array.from(new Set(input.colaboradorIds));
+  if (!ids.length || input.dias <= 0) return { alterados: 0 };
+  const existentes = await db.select().from(ausenciasVRVT)
+    .where(and(eq(ausenciasVRVT.ano, input.ano), eq(ausenciasVRVT.mes, input.mes), inArray(ausenciasVRVT.colaboradorId, ids)));
+  const porColab = new Map(existentes.map((e) => [e.colaboradorId, e]));
+  const motivo = (input.motivo ?? "").trim();
+  let alterados = 0;
+  for (const id of ids) {
+    const atual = porColab.get(id);
+    const antes = atual?.diasAusencia ?? 0;
+    const depois = input.modo === "lancar" ? Math.min(31, antes + input.dias) : Math.max(0, antes - input.dias);
+    if (depois === antes) continue;
+    let obs = atual?.observacao ?? "";
+    if (motivo) {
+      const marca = `${input.modo === "lancar" ? "+" : "-"}${input.dias}d ${motivo}`;
+      obs = (obs ? `${obs} | ${marca}` : marca).slice(-500);
+    }
+    if (atual) {
+      if (depois === 0 && input.modo === "retirar") {
+        await db.delete(ausenciasVRVT).where(eq(ausenciasVRVT.id, atual.id));
+      } else {
+        await db.update(ausenciasVRVT).set({ diasAusencia: depois, observacao: obs || null, updatedAt: new Date() }).where(eq(ausenciasVRVT.id, atual.id));
+      }
+    } else {
+      await db.insert(ausenciasVRVT).values({ colaboradorId: id, ano: input.ano, mes: input.mes, diasAusencia: depois, observacao: obs || null });
+    }
+    alterados++;
+  }
+  return { alterados };
+}
+
 // ─── Dias Customizados VR/VT ─────────────────────────────────────────────────
 
 export async function getDiasCustomDoMes(
