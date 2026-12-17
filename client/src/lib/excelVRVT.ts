@@ -168,7 +168,7 @@ function abaDoBloco(ws: Worksheet, b: BlocoVRVT, o: { mesAno: string; diasUteis:
   caju.getCell(16).font = { name: FONTE, size: 10, bold: true };
   caju.getCell(16).fill = { type: "pattern", pattern: "solid", fgColor: { argb: VERDE } };
   borda(ws, r + 2, 16, r + 2, 16);
-  return { aba: ws.name, linhaTotal: r, q1: totais[2][2], q2: totais[5][2], vr: totais[6][2], desc: totais[7][2], pessoas: b.colaboradores.length };
+  return { aba: ws.name, linhaTotal: r, vrQ1: totais[0][2], vtQ1: totais[1][2], q1: totais[2][2], vrQ2: totais[3][2], vtQ2: totais[4][2], q2: totais[5][2], vr: totais[6][2], pessoas: b.colaboradores.length };
 }
 
 /** Gera e baixa o Excel da Planilha VR/VT no modelo do RH. */
@@ -185,58 +185,82 @@ export async function baixarExcelVRVT(blocos: BlocoVRVT[], o: { mes: string; ano
     resumo.push({ ...abaDoBloco(ws, b, { mesAno, diasUteis: o.diasUteis, diasQ1: o.diasQ1, diasQ2: o.diasQ2, mostrarSetor: o.tipo === "pedido" }), empresa: b.empresaNome, setor: b.setorNome });
   }
 
-  // RESUMO (última aba)
-  const ws = wb.addWorksheet("RESUMO", { views: [{ showGridLines: false }] });
+  // RESUMO (última aba): por setor, cada quinzena com total, VR e VT; depois total Caju, geral VR e geral VT
+  const ws = wb.addWorksheet("RESUMO", { views: [{ state: "frozen", xSplit: 1, ySplit: 3, showGridLines: false }] });
   ws.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
-  ws.columns = [{ width: 34 }, { width: 14 }, { width: 12 }, { width: 17 }, { width: 17 }, { width: 17 }, { width: 15 }, { width: 15 }];
-  ws.mergeCells(1, 1, 1, 8);
+  ws.columns = [{ width: 30 }, { width: 13 }, { width: 10 }, { width: 16 }, { width: 15 }, { width: 15 }, { width: 16 }, { width: 15 }, { width: 15 }, { width: 17 }, { width: 15 }, { width: 15 }];
+  const NC = 12;
+  ws.mergeCells(1, 1, 1, NC);
   const t = ws.getCell(1, 1);
   t.value = `RESUMO VR/VT CAJU - ${o.tipo === "pedido" ? "RELAÇÃO DE PEDIDO" : "RELAÇÃO DA CONTABILIDADE"} - ${mesAno} - ${o.diasUteis} DIAS ÚTEIS`;
   t.font = { name: FONTE, size: 11, bold: true, color: { argb: "FFFFFFFF" } };
   t.fill = { type: "pattern", pattern: "solid", fgColor: { argb: AZUL_ESCURO } };
   t.alignment = { horizontal: "center", vertical: "middle" };
   ws.getRow(1).height = 22;
-  const hs = [o.tipo === "pedido" ? "GRUPO" : "SETOR", "EMPRESA", "PESSOAS", "TOTAL 1ª QUINZENA", "TOTAL 2ª QUINZENA", "TOTAL CAJU", "GERAL VR", "DESCONTOS VR"];
+  // Linha 2: faixas das quinzenas
+  const faixa = (c1: number, c2: number, txt: string, cor: string) => {
+    ws.mergeCells(2, c1, 2, c2);
+    const c = ws.getCell(2, c1);
+    c.value = txt; c.font = { name: FONTE, size: 9, bold: true, color: { argb: "FFFFFFFF" } };
+    c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: cor } };
+    c.alignment = { horizontal: "center", vertical: "middle" };
+  };
+  faixa(4, 6, "1ª QUINZENA", AZUL_ESCURO);
+  faixa(7, 9, "2ª QUINZENA", LILAS_ESCURO);
+  faixa(10, 12, "MÊS", "FF375623");
+  const hs = [o.tipo === "pedido" ? "GRUPO" : "SETOR", "EMPRESA", "PESSOAS",
+    "TOTAL 1ª QUINZENA", "GERAL VR 1ª QUINZENA", "GERAL VT 1ª QUINZENA",
+    "TOTAL 2ª QUINZENA", "GERAL VR 2ª QUINZENA", "GERAL VT 2ª QUINZENA",
+    "TOTAL CAJU", "GERAL VR", "GERAL VT"];
+  const corR = (col: number) => (col <= 3 ? CINZA : col <= 6 ? AZUL : col <= 9 ? LILAS : VERDE);
   const hr = ws.getRow(3);
   hs.forEach((h, i) => {
     const c = hr.getCell(i + 1);
     c.value = h; c.font = { name: FONTE, size: 9, bold: true };
-    c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: CINZA } };
+    c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: corR(i + 1) } };
     c.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
   });
-  hr.height = 26;
+  hr.height = 30;
+  const r2 = (v: number) => Math.round(v * 100) / 100;
   let r = 4;
   for (const s of resumo) {
     const ref = (col: string) => `'${s.aba.replace(/'/g, "''")}'!${col}${s.linhaTotal}`;
     const row = ws.getRow(r);
     row.values = [s.setor, s.empresa, s.pessoas];
-    row.getCell(4).value = { formula: ref("I"), result: s.q1 };
-    row.getCell(5).value = { formula: ref("P"), result: s.q2 };
-    row.getCell(6).value = { formula: `D${r}+E${r}`, result: s.q1 + s.q2 };
-    row.getCell(7).value = { formula: ref("Q"), result: s.vr };
-    row.getCell(8).value = { formula: ref("R"), result: s.desc };
+    row.getCell(4).value = { formula: ref("I"), result: r2(s.q1) };
+    row.getCell(5).value = { formula: ref("E"), result: r2(s.vrQ1) };
+    row.getCell(6).value = { formula: ref("H"), result: r2(s.vtQ1) };
+    row.getCell(7).value = { formula: ref("P"), result: r2(s.q2) };
+    row.getCell(8).value = { formula: ref("L"), result: r2(s.vrQ2) };
+    row.getCell(9).value = { formula: ref("O"), result: r2(s.vtQ2) };
+    row.getCell(10).value = { formula: `D${r}+G${r}`, result: r2(s.q1 + s.q2) };
+    row.getCell(11).value = { formula: `E${r}+H${r}`, result: r2(s.vrQ1 + s.vrQ2) };
+    row.getCell(12).value = { formula: `F${r}+I${r}`, result: r2(s.vtQ1 + s.vtQ2) };
     row.font = { name: FONTE, size: 9 };
     row.getCell(3).alignment = { horizontal: "center" };
-    for (const col of [4, 5, 6, 7, 8]) row.getCell(col).numFmt = MOEDA;
+    for (let col = 4; col <= NC; col++) row.getCell(col).numFmt = MOEDA;
+    for (const col of [4, 7, 10]) row.getCell(col).font = { name: FONTE, size: 9, bold: true };
     r++;
   }
   const tr = ws.getRow(r);
   tr.getCell(1).value = "TOTAL GERAL";
-  const somaR = (col: string, f: (s: (typeof resumo)[number]) => number) => ({ formula: `SUM(${col}4:${col}${r - 1})`, result: Math.round(resumo.reduce((a, s) => a + f(s), 0) * 100) / 100 });
-  tr.getCell(3).value = somaR("C", (s) => s.pessoas);
-  tr.getCell(4).value = somaR("D", (s) => s.q1);
-  tr.getCell(5).value = somaR("E", (s) => s.q2);
-  tr.getCell(6).value = somaR("F", (s) => s.q1 + s.q2);
-  tr.getCell(7).value = somaR("G", (s) => s.vr);
-  tr.getCell(8).value = somaR("H", (s) => s.desc);
-  for (let col = 1; col <= 8; col++) {
+  const somaR = (col: string, f: (s: (typeof resumo)[number]) => number) => ({ formula: `SUM(${col}4:${col}${r - 1})`, result: r2(resumo.reduce((a, s) => a + f(s), 0)) });
+  const camposR: [string, (s: (typeof resumo)[number]) => number][] = [
+    ["C", (s) => s.pessoas], ["D", (s) => s.q1], ["E", (s) => s.vrQ1], ["F", (s) => s.vtQ1],
+    ["G", (s) => s.q2], ["H", (s) => s.vrQ2], ["I", (s) => s.vtQ2],
+    ["J", (s) => s.q1 + s.q2], ["K", (s) => s.vrQ1 + s.vrQ2], ["L", (s) => s.vtQ1 + s.vtQ2],
+  ];
+  camposR.forEach(([col, f], i) => { tr.getCell(i + 3).value = somaR(col, f); });
+  for (let col = 1; col <= NC; col++) {
     const c = tr.getCell(col);
     c.font = { name: FONTE, size: 10, bold: true };
     c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: VERDE } };
     if (col >= 4) c.numFmt = MOEDA;
     if (col === 3) c.alignment = { horizontal: "center" };
   }
-  borda(ws, 3, 1, r, 8);
+  tr.height = 18;
+  borda(ws, 2, 4, 2, NC);
+  borda(ws, 3, 1, r, NC);
   ws.getCell(r + 2, 1).value = "Auxílio veículo não entra no Caju (é pago na folha). Os totais são fórmulas: se mudar um valor numa aba, o resumo acompanha.";
   ws.getCell(r + 2, 1).font = { name: FONTE, size: 8, italic: true, color: { argb: "FF666666" } };
 
