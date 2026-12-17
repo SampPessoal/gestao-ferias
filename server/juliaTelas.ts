@@ -11,11 +11,15 @@ const EMPRESAS = ["FREIRE", "JOANES", "SOLAR", "SUDOESTE"];
 const num = (v: unknown) => { const n = Number(String(v ?? "").replace(",", ".")); return isFinite(n) ? n : 0; };
 
 /** Mês/ano citado: "dezembro", "mês passado", "próximo mês"; padrão: mês atual. Ano explícito vale. */
-export function mesCitado(t: string, hoje = hojeBahia()): { ano: number; mes: number; rotulo: string } {
+export function mesCitado(t: string, hoje = hojeBahia(), olhaParaFrente = false): { ano: number; mes: number; rotulo: string } {
   let a = Number(hoje.slice(0, 4)), m = Number(hoje.slice(5, 7));
   if (/\bmes (passado|anterior)\b/.test(t)) { m--; if (!m) { m = 12; a--; } }
   else if (/\bproximo mes\b|\bmes que vem\b/.test(t)) { m++; if (m > 12) { m = 1; a++; } }
-  else { const mm = mesNaPergunta(t); if (mm) m = mm; }
+  else {
+    const mm = mesNaPergunta(t);
+    // Planilha VR/VT é feita no mês anterior: em dezembro, "janeiro" é o janeiro que vem
+    if (mm) { if (olhaParaFrente && mm < m - 6) a++; m = mm; }
+  }
   const ano = /\b(20\d{2})\b/.exec(t);
   if (ano) a = Number(ano[1]);
   return { ano: a, mes: m, rotulo: `${MESES[m - 1]}/${a}` };
@@ -42,7 +46,7 @@ async function planilhaVRVT(t: string, cs: Colab[]): Promise<R | null> {
   const temPlanilha = /\bplanilha( (de |do )?(vr|vt|vr ?vt|vr e vt))?\b/.test(t);
   const pedeValor = /\b(vr|vt|vale refeicao|vale transporte)\b/.test(t) && /\b(quanto|total|recebe|receber|vai (receber|ganhar)|dias|valor)\b/.test(t) && (!!mesNaPergunta(t) || /\bmes\b/.test(t));
   if ((!temPlanilha && !pedeValor) || naoEhConsulta(t.replace(/\bplanilha\b/g, ""))) return null;
-  const { ano, mes, rotulo } = mesCitado(t);
+  const { ano, mes, rotulo } = mesCitado(t, undefined, true);
   const { getPlanilhaVRVT } = await import("./db");
   const p = await getPlanilhaVRVT(ano, mes);
   const p1 = pessoa(t, /\b(planilha|vr|vt|vale|refeicao|transporte|quanto|total|recebe|receber|vai|ganhar|dias|valor|mes|passado|anterior|proximo|que|vem|de|do|da|e|em|no|na|o|a)\b/g, cs);
