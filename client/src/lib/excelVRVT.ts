@@ -3,7 +3,7 @@
 //   BENEFÍCIO: CAJU <EMPRESA> - ( <SETOR> )
 //   MÊS DE COMPETÊNCIA : <MÊS> / <ANO> - <N> DIAS ÚTEIS
 //   1ª QUINZENA <n> DIAS | 2ª QUINZENA <n> DIAS
-//   COLABORADOR | QTD DIAS | VALOR VR | TOTAL VR 1ª | QTD VT | VALOR VT | VALOR VT 1ª | TOTAL VR E VT 1ª | ... 2ª ... | GERAL VR | DESCONTOS VR
+//   COLABORADOR | EMPRESA / SETOR | QTD DIAS | VALOR VR | TOTAL VR 1ª | QTD VT | VALOR VT | VALOR VT 1ª | TOTAL VR E VT 1ª | ... 2ª ... | GERAL VR | DESCONTOS VR
 // e a linha "OBSERVAÇÕES" com os totais (fórmulas, para continuar certo se alguém mexer). No fim, uma aba RESUMO.
 import type { Worksheet } from "exceljs";
 
@@ -41,18 +41,20 @@ function borda(ws: Worksheet, r1: number, c1: number, r2: number, c2: number) {
 }
 
 function abaDoBloco(ws: Worksheet, b: BlocoVRVT, o: { mesAno: string; diasUteis: number; diasQ1: number; diasQ2: number; mostrarSetor: boolean }) {
-  ws.views = [{ state: "frozen", xSplit: 1, ySplit: 4, showGridLines: false }];
+  // Colunas: A colaborador | B empresa/setor | C–I 1ª quinzena | J–P 2ª quinzena | Q geral VR | R descontos
+  ws.views = [{ state: "frozen", xSplit: 2, ySplit: 4, showGridLines: false }];
   ws.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9, margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 } };
   ws.columns = [
-    { width: 40 }, { width: 8 }, { width: 13 }, { width: 15 }, { width: 8 }, { width: 13 }, { width: 15 }, { width: 17 },
+    { width: 40 }, { width: 30 }, { width: 8 }, { width: 13 }, { width: 15 }, { width: 8 }, { width: 13 }, { width: 15 }, { width: 17 },
     { width: 8 }, { width: 13 }, { width: 15 }, { width: 8 }, { width: 13 }, { width: 15 }, { width: 17 }, { width: 15 }, { width: 15 },
   ];
+  const FIM_Q1 = 9, INI_Q2 = 10, ULT = 18;
   const valorVR = b.colaboradores.find((c) => c.valorVR > 0)?.valorVR ?? 0;
   const titulo = `BENEFÍCIO: CAJU ${b.empresaNome.toUpperCase()} - ( ${b.setorNome.toUpperCase()} )`;
   const comp = `MÊS DE COMPETÊNCIA : ${o.mesAno} - ${o.diasUteis} DIAS ÚTEIS`;
-  const cab = (r: number, txt: string, size: number, fillQ1: string, fillQ2: string) => {
-    ws.mergeCells(r, 1, r, 8); ws.mergeCells(r, 9, r, 17);
-    for (const [c, fill] of [[1, fillQ1], [9, fillQ2]] as const) {
+  const cab = (r: number, txt: string, size: number) => {
+    ws.mergeCells(r, 1, r, FIM_Q1); ws.mergeCells(r, INI_Q2, r, ULT);
+    for (const [c, fill] of [[1, AZUL], [INI_Q2, LILAS]] as const) {
       const cell = ws.getCell(r, c);
       cell.value = txt;
       cell.font = { name: FONTE, size, bold: true, color: { argb: "FF000000" } };
@@ -60,10 +62,10 @@ function abaDoBloco(ws: Worksheet, b: BlocoVRVT, o: { mesAno: string; diasUteis:
       cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: fill } };
     }
   };
-  cab(1, titulo, 11, AZUL, LILAS);
-  cab(2, comp, 10, AZUL, LILAS);
-  ws.mergeCells(3, 1, 3, 8); ws.mergeCells(3, 9, 3, 17);
-  const q = [[1, `1ª QUINZENA - ${o.diasQ1} DIAS`, AZUL_ESCURO], [9, `2ª QUINZENA - ${o.diasQ2} DIAS`, LILAS_ESCURO]] as const;
+  cab(1, titulo, 11);
+  cab(2, comp, 10);
+  ws.mergeCells(3, 1, 3, FIM_Q1); ws.mergeCells(3, INI_Q2, 3, ULT);
+  const q = [[1, `1ª QUINZENA - ${o.diasQ1} DIAS`, AZUL_ESCURO], [INI_Q2, `2ª QUINZENA - ${o.diasQ2} DIAS`, LILAS_ESCURO]] as const;
   for (const [c, t, cor] of q) {
     const cell = ws.getCell(3, c);
     cell.value = t;
@@ -75,9 +77,10 @@ function abaDoBloco(ws: Worksheet, b: BlocoVRVT, o: { mesAno: string; diasUteis:
 
   const vr = `VALOR VR\nR$ ${fmtBR(valorVR)}`;
   const heads = [
-    "COLABORADOR", "QTD DIAS", vr, "TOTAL VR\n1ª QUINZENA", "QTD VT", "VALOR VT", "VALOR VT\n1ª QUINZENA", "TOTAL VR E VT\n1ª QUINZENA",
+    "COLABORADOR", "EMPRESA / SETOR", "QTD DIAS", vr, "TOTAL VR\n1ª QUINZENA", "QTD VT", "VALOR VT", "VALOR VT\n1ª QUINZENA", "TOTAL VR E VT\n1ª QUINZENA",
     "QTD DIAS", vr, "TOTAL VR\n2ª QUINZENA", "QTD VT", "VALOR VT", "VALOR VT\n2ª QUINZENA", "TOTAL VR E VT\n2ª QUINZENA", "GERAL VR", "DESCONTOS VR\n(10%)",
   ];
+  const corCol = (col: number) => (col <= 2 ? CINZA : col <= FIM_Q1 ? AZUL : col <= 16 ? LILAS : col === 17 ? VERDE : LARANJA);
   const hr = ws.getRow(4);
   hr.height = 32;
   heads.forEach((h, i) => {
@@ -85,10 +88,14 @@ function abaDoBloco(ws: Worksheet, b: BlocoVRVT, o: { mesAno: string; diasUteis:
     cell.value = h;
     cell.font = { name: FONTE, size: 9, bold: true };
     cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
-    const fill = i === 0 ? CINZA : i <= 7 ? AZUL : i <= 14 ? LILAS : i === 15 ? VERDE : LARANJA;
-    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: fill } };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: corCol(i + 1) } };
   });
 
+  // "SUDOESTE - Fábrica Smed Alagoas" (sem repetir o nome da empresa no setor)
+  const empresaSetor = (setor: string) => {
+    const s = setor.replace(new RegExp(`\\b${b.empresaNome}\\b`, "i"), "").replace(/\s+/g, " ").trim();
+    return `${b.empresaNome.toUpperCase()} - ${s || setor}`;
+  };
   let r = 5;
   const primeira = r;
   for (const c of b.colaboradores) {
@@ -98,33 +105,32 @@ function abaDoBloco(ws: Worksheet, b: BlocoVRVT, o: { mesAno: string; diasUteis:
     const vtQ2 = veiculo ? 0 : c.totalVtQ2;
     const fixoQ1 = (c.vtFixoQ1 ?? 0) > 0, fixoQ2 = (c.vtFixoQ2 ?? 0) > 0;
     const row = ws.getRow(r);
-    const nome = o.mostrarSetor && c.setorOrigem ? `${c.nome}  (${c.setorOrigem})` : c.nome;
     row.values = [
-      nome,
+      c.nome, empresaSetor(o.mostrarSetor && c.setorOrigem ? c.setorOrigem : b.setorNome),
       c.diasVrQ1, c.valorVR, null, veiculo || fixoQ1 ? 0 : c.diasVtQ1, fixoQ1 ? c.vtFixoQ1 : c.valorVT, vtQ1, null,
       c.diasVrQ2, c.valorVR, null, veiculo || fixoQ2 ? 0 : c.diasVtQ2, fixoQ2 ? c.vtFixoQ2 : c.valorVT, vtQ2, null,
       null, c.descontoVR,
     ];
     // Totais em fórmula (com o valor já calculado, para abrir certo em qualquer programa)
-    row.getCell(4).value = { formula: `B${r}*C${r}`, result: c.totalVrQ1 };
-    row.getCell(8).value = { formula: `D${r}+G${r}`, result: c.totalVrQ1 + vtQ1 };
-    row.getCell(11).value = { formula: `I${r}*J${r}`, result: c.totalVrQ2 };
-    row.getCell(15).value = { formula: `K${r}+N${r}`, result: c.totalVrQ2 + vtQ2 };
-    row.getCell(16).value = { formula: `D${r}+K${r}`, result: c.totalVrQ1 + c.totalVrQ2 };
+    row.getCell(5).value = { formula: `C${r}*D${r}`, result: c.totalVrQ1 };
+    row.getCell(9).value = { formula: `E${r}+H${r}`, result: c.totalVrQ1 + vtQ1 };
+    row.getCell(12).value = { formula: `J${r}*K${r}`, result: c.totalVrQ2 };
+    row.getCell(16).value = { formula: `L${r}+O${r}`, result: c.totalVrQ2 + vtQ2 };
+    row.getCell(17).value = { formula: `E${r}+L${r}`, result: c.totalVrQ1 + c.totalVrQ2 };
     row.font = { name: FONTE, size: 9 };
     row.getCell(1).alignment = { vertical: "middle" };
-    for (const col of [2, 5, 9, 12]) row.getCell(col).alignment = { horizontal: "center" };
-    for (const col of [3, 4, 6, 7, 8, 10, 11, 13, 14, 15, 16, 17]) row.getCell(col).numFmt = MOEDA;
-    for (const col of [8, 15]) row.getCell(col).font = { name: FONTE, size: 9, bold: true };
+    for (const col of [3, 6, 10, 13]) row.getCell(col).alignment = { horizontal: "center" };
+    for (const col of [4, 5, 7, 8, 9, 11, 12, 14, 15, 16, 17, 18]) row.getCell(col).numFmt = MOEDA;
+    for (const col of [9, 16]) row.getCell(col).font = { name: FONTE, size: 9, bold: true };
     if (veiculo || fixoQ1 || fixoQ2) {
       const nota = veiculo ? "Auxílio veículo: pago na folha, fora do Caju" : "VT com valor fixo na quinzena";
       row.getCell(1).note = nota;
     }
-    if ((r - primeira) % 2 === 1) for (let col = 1; col <= 17; col++) row.getCell(col).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF7F9FC" } };
+    if ((r - primeira) % 2 === 1) for (let col = 1; col <= ULT; col++) row.getCell(col).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF7F9FC" } };
     r++;
   }
   const ultima = r - 1;
-  borda(ws, 4, 1, Math.max(ultima, 4), 17);
+  borda(ws, 4, 1, Math.max(ultima, 4), ULT);
 
   // OBSERVAÇÕES / totais
   const tr = ws.getRow(r);
@@ -134,34 +140,34 @@ function abaDoBloco(ws: Worksheet, b: BlocoVRVT, o: { mesAno: string; diasUteis:
   const vt1 = (c: LinhaVRVT) => (c.tipoRecebimentoCaju === "auxilio_veiculo" ? 0 : c.totalVtQ1);
   const vt2 = (c: LinhaVRVT) => (c.tipoRecebimentoCaju === "auxilio_veiculo" ? 0 : c.totalVtQ2);
   const totais: [number, string, number][] = [
-    [4, "D", somaRes((c) => c.totalVrQ1)], [7, "G", somaRes(vt1)], [8, "H", somaRes((c) => c.totalVrQ1 + vt1(c))],
-    [11, "K", somaRes((c) => c.totalVrQ2)], [14, "N", somaRes(vt2)], [15, "O", somaRes((c) => c.totalVrQ2 + vt2(c))],
-    [16, "P", somaRes((c) => c.totalVrQ1 + c.totalVrQ2)], [17, "Q", somaRes((c) => c.descontoVR)],
+    [5, "E", somaRes((c) => c.totalVrQ1)], [8, "H", somaRes(vt1)], [9, "I", somaRes((c) => c.totalVrQ1 + vt1(c))],
+    [12, "L", somaRes((c) => c.totalVrQ2)], [15, "O", somaRes(vt2)], [16, "P", somaRes((c) => c.totalVrQ2 + vt2(c))],
+    [17, "Q", somaRes((c) => c.totalVrQ1 + c.totalVrQ2)], [18, "R", somaRes((c) => c.descontoVR)],
   ];
   for (const [col, letra, res] of totais) {
     const f = soma(letra);
     tr.getCell(col).value = typeof f === "number" ? 0 : { ...f, result: Math.round(res * 100) / 100 };
     tr.getCell(col).numFmt = MOEDA;
   }
-  tr.getCell(6).value = "TOTAL"; tr.getCell(13).value = "TOTAL";
+  tr.getCell(7).value = "TOTAL"; tr.getCell(14).value = "TOTAL";
   tr.height = 18;
-  for (let col = 1; col <= 17; col++) {
+  for (let col = 1; col <= ULT; col++) {
     const cell = tr.getCell(col);
     cell.font = { name: FONTE, size: 9, bold: true };
-    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: col <= 8 ? AZUL : col <= 15 ? LILAS : col === 16 ? VERDE : LARANJA } };
-    if (col === 6 || col === 13) cell.alignment = { horizontal: "right" };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: col <= 2 ? AZUL : corCol(col) } };
+    if (col === 7 || col === 14) cell.alignment = { horizontal: "right" };
   }
-  borda(ws, r, 1, r, 17);
+  borda(ws, r, 1, r, ULT);
   // Total do Caju do setor (VR + VT das duas quinzenas)
   const caju = ws.getRow(r + 2);
-  caju.getCell(14).value = "TOTAL CAJU (VR + VT):";
-  caju.getCell(14).alignment = { horizontal: "right" };
-  caju.getCell(14).font = { name: FONTE, size: 10, bold: true };
-  caju.getCell(15).value = { formula: `H${r}+O${r}`, result: Math.round((totais[2][2] + totais[5][2]) * 100) / 100 };
-  caju.getCell(15).numFmt = MOEDA;
+  caju.getCell(15).value = "TOTAL CAJU (VR + VT):";
+  caju.getCell(15).alignment = { horizontal: "right" };
   caju.getCell(15).font = { name: FONTE, size: 10, bold: true };
-  caju.getCell(15).fill = { type: "pattern", pattern: "solid", fgColor: { argb: VERDE } };
-  borda(ws, r + 2, 15, r + 2, 15);
+  caju.getCell(16).value = { formula: `I${r}+P${r}`, result: Math.round((totais[2][2] + totais[5][2]) * 100) / 100 };
+  caju.getCell(16).numFmt = MOEDA;
+  caju.getCell(16).font = { name: FONTE, size: 10, bold: true };
+  caju.getCell(16).fill = { type: "pattern", pattern: "solid", fgColor: { argb: VERDE } };
+  borda(ws, r + 2, 16, r + 2, 16);
   return { aba: ws.name, linhaTotal: r, q1: totais[2][2], q2: totais[5][2], vr: totais[6][2], desc: totais[7][2], pessoas: b.colaboradores.length };
 }
 
@@ -204,11 +210,11 @@ export async function baixarExcelVRVT(blocos: BlocoVRVT[], o: { mes: string; ano
     const ref = (col: string) => `'${s.aba.replace(/'/g, "''")}'!${col}${s.linhaTotal}`;
     const row = ws.getRow(r);
     row.values = [s.setor, s.empresa, s.pessoas];
-    row.getCell(4).value = { formula: ref("H"), result: s.q1 };
-    row.getCell(5).value = { formula: ref("O"), result: s.q2 };
+    row.getCell(4).value = { formula: ref("I"), result: s.q1 };
+    row.getCell(5).value = { formula: ref("P"), result: s.q2 };
     row.getCell(6).value = { formula: `D${r}+E${r}`, result: s.q1 + s.q2 };
-    row.getCell(7).value = { formula: ref("P"), result: s.vr };
-    row.getCell(8).value = { formula: ref("Q"), result: s.desc };
+    row.getCell(7).value = { formula: ref("Q"), result: s.vr };
+    row.getCell(8).value = { formula: ref("R"), result: s.desc };
     row.font = { name: FONTE, size: 9 };
     row.getCell(3).alignment = { horizontal: "center" };
     for (const col of [4, 5, 6, 7, 8]) row.getCell(col).numFmt = MOEDA;
