@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Camera, Loader2, RefreshCw, X } from "lucide-react";
 
-export function CameraFoto({ aberto, onFechar, onFoto, titulo = "Foto 3x4" }: {
-  aberto: boolean; onFechar: () => void; onFoto: (dataUrl: string) => void | Promise<void>; titulo?: string;
+export function CameraFoto({ aberto, onFechar, onFoto, titulo = "Foto 3x4", aviso }: {
+  aberto: boolean; onFechar: () => void; onFoto: (dataUrl: string) => void | Promise<void>; titulo?: string; aviso?: string;
 }) {
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
@@ -66,6 +66,7 @@ export function CameraFoto({ aberto, onFechar, onFoto, titulo = "Foto 3x4" }: {
           <button aria-label="Fechar" className="p-1 rounded hover:bg-slate-100" onClick={() => { parar(); onFechar(); }}><X className="w-5 h-5" /></button>
         </div>
         <div className="p-4 space-y-3">
+          {aviso && <p className="rounded-lg bg-blue-50 border border-blue-200 px-3 py-2 text-xs text-blue-900">{aviso}</p>}
           <div className="relative mx-auto w-full max-w-[300px] aspect-[3/4] rounded-xl overflow-hidden bg-slate-900">
             {foto ? <img src={foto} alt="Prévia da foto" className="w-full h-full object-cover" /> : (
               <>
