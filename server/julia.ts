@@ -2,6 +2,7 @@
 // Entende perguntas por palavras-chave + nome do colaborador (tolerante a erros de digitação)
 // e responde com os dados do banco.
 import { metadeEmpresa } from "../shared/seguroVida";
+import { contextoSchema } from "./juliaContexto";
 import { TRPCError } from "@trpc/server";
 import { and, eq, gte, lte, sql } from "drizzle-orm";
 import { z } from "zod/v4";
@@ -24,6 +25,10 @@ export type RespostaJulia = {
   linhas?: LinhaJulia[];
   tabela?: { colunas: string[]; linhas: string[][] };
   sugestoes?: string[];
+  /** Pessoa de quem a resposta fala (a conversa lembra para "dele/dela/e a Fulana?") */
+  sobre?: { id: number; nome: string };
+  /** Botão com link (ex.: abrir o WhatsApp com a mensagem pronta) */
+  link?: { rotulo: string; url: string };
 };
 
 // ── Texto ──
@@ -454,9 +459,23 @@ async function responderJuliaBase(pergunta: string, ctxJulia?: unknown): Promise
 }
 
 export const juliaProcedure = protectedProcedure
-  .input(z.object({ pergunta: z.string().max(500) }))
-  .mutation(async ({ input, ctx }) => {
+  .input(z.object({ pergunta: z.string().max(500), contexto: contextoSchema }))
+  .mutation(async ({ input: entrada, ctx }) => {
     const role = (ctx as any).systemUser?.role ?? ((ctx as any).user?.role === "admin" ? "admin" : "usuario");
+    // Conversa: "manda isso para…" e "dele / dela / e a Fulana?"
+    const Conv = await import("./juliaConversa");
+    const csConv = await carregarColaboradores();
+    if (Conv.ehPedidoDeEnvio(entrada.pergunta)) {
+      if (role !== "admin") return { texto: "Só administradores podem mandar resultados para outras pessoas." };
+      return Conv.prepararEnvio(entrada.pergunta, entrada.contexto, csConv, (ctx as any).systemUser?.nome ?? null);
+    }
+    const perguntaResolvida = Conv.resolverReferencias(entrada.pergunta, entrada.contexto, csConv);
+    const input = { pergunta: perguntaResolvida };
+    const comContexto = <T extends RespostaJulia>(r: T): T => {
+      const sobre = Conv.pessoaDaPergunta(perguntaResolvida, csConv) ?? r.sobre;
+      const nota = perguntaResolvida !== entrada.pergunta ? `Entendi: "${perguntaResolvida}". ` : "";
+      return { ...r, ...(sobre ? { sobre } : {}), ...(nota && r.texto ? { texto: nota + r.texto } : nota ? { texto: nota.trim() } : {}) };
+    };
     // "Gemini, ..." ou "IA: ..." vai direto para a IA
     const direto = /^\s*(gemini|ia)\s*[,:]\s*([\s\S]+)$/i.exec(input.pergunta);
     if (direto) {
@@ -488,10 +507,10 @@ export const juliaProcedure = protectedProcedure
       const nova = await traduzirPedido(input.pergunta, await carregarColaboradores()).catch(() => null);
       if (nova) {
         const r2 = await responder(nova);
-        if (!vale_traduzir(r2)) return { ...r2, texto: `Entendi assim: "${nova}".${r2.texto ? ` ${r2.texto}` : ""}` };
+        if (!vale_traduzir(r2)) return comContexto({ ...r2, texto: `Entendi assim: "${nova}".${r2.texto ? ` ${r2.texto}` : ""}` });
       }
     }
-    return anotarSeNaoEntendeu(input.pergunta, r, ctx);
+    return comContexto(await anotarSeNaoEntendeu(input.pergunta, r, ctx));
   });
 
 /** Pergunta de "como faço" (explicação), não um comando nem uma consulta de dados. */
