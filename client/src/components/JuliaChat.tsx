@@ -22,6 +22,8 @@ type Resposta = {
   linhas?: { rotulo: string; valor: string }[];
   tabela?: { colunas: string[]; linhas: string[][] };
   sugestoes?: string[];
+  sobre?: { id: number; nome: string };
+  link?: { rotulo: string; url: string };
 };
 type ItemFerias = {
   linha: string; status: "ok" | "aviso" | "ja_lancado" | "erro"; mensagens: string[];
@@ -169,12 +171,59 @@ function AcaoPrevia({ a, estado, resultado, onConfirmar, onCancelar }: { a: Acao
   );
 }
 
+// ── Conversa guardada no navegador ──
+const MAX_MSGS = 80;
+function lerConversa(chave: string): Mensagem[] | null {
+  try {
+    const x = JSON.parse(localStorage.getItem(chave) ?? "null");
+    if (!Array.isArray(x) || !x.length) return null;
+    // prévias que estavam "lançando/executando" voltam como aguardando (o envio não foi concluído nesta tela)
+    return (x as Mensagem[]).map((m) => (m.de === "previa" && m.estado === "lancando" ? { ...m, estado: "aguardando" } : m.de === "julia" && (m as any).estado === "executando" ? { ...m, estado: "aguardando" } : m)) as Mensagem[];
+  } catch { return null; }
+}
+function guardarConversa(chave: string, msgs: Mensagem[]) {
+  try {
+    let lista = msgs.slice(-MAX_MSGS).map((m) => (m.de === "julia" && m.r.planilha ? { ...m, r: { ...m.r, planilha: { ...m.r.planilha, linhas: m.r.planilha.linhas.slice(0, 300) } } } : m));
+    let json = JSON.stringify(lista);
+    while (json.length > 1_500_000 && lista.length > 2) { lista = lista.slice(Math.ceil(lista.length / 4)); json = JSON.stringify(lista); }
+    localStorage.setItem(chave, json);
+  } catch { /* navegador sem espaço: segue sem guardar */ }
+}
+/** O que a Júlia precisa lembrar: a última pergunta, a última pessoa e o último resultado com conteúdo. */
+function contextoDa(msgs: Mensagem[]) {
+  let ultimaPergunta: string | undefined; let pessoa: { id: number; nome: string } | undefined; let ultima: any;
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    const m = msgs[i];
+    if (!ultimaPergunta && m.de === "eu" && !m.texto.startsWith("📎")) ultimaPergunta = m.texto.slice(0, 500);
+    if (m.de === "julia") {
+      if (!pessoa && m.r.sobre) pessoa = m.r.sobre;
+      if (!ultima && (m.r.tabela || m.r.linhas?.length || m.r.planilha || (m.r.texto && m.r.titulo))) {
+        const tab = m.r.tabela ?? (m.r.planilha ? { colunas: m.r.planilha.colunas, linhas: m.r.planilha.linhas.map((l) => l.map((c) => (c == null ? "" : String(c)))) } : undefined);
+        ultima = {
+          titulo: (m.r.titulo ?? m.r.planilha?.titulo)?.slice(0, 300),
+          texto: m.r.texto?.slice(0, 4000),
+          linhas: m.r.linhas?.slice(0, 80).map((l) => ({ rotulo: String(l.rotulo).slice(0, 200), valor: String(l.valor).slice(0, 2000) })),
+          tabela: tab ? { colunas: tab.colunas.slice(0, 30).map((c) => String(c).slice(0, 120)), linhas: tab.linhas.slice(0, 400).map((l) => l.slice(0, 30).map((c) => String(c).slice(0, 300))) } : undefined,
+        };
+      }
+    }
+    if (ultimaPergunta && pessoa && ultima) break;
+  }
+  return { ultimaPergunta, pessoa, ultima };
+}
+
 /** Júlia — assistente do próprio sistema (sem IA externa). Administradores: tudo; usuários: só consultas. */
 export function JuliaChat() {
-  const { isAdmin, isLoggedIn } = useSystemAuth() as { isAdmin?: boolean; isLoggedIn?: boolean };
+  const auth = useSystemAuth() as { isAdmin?: boolean; isLoggedIn?: boolean; user?: { id?: number } | null };
+  const { isAdmin, isLoggedIn } = auth;
   const [aberto, setAberto] = useState(false);
   const [texto, setTexto] = useState("");
-  const [msgs, setMsgs] = useState<Mensagem[]>([{ de: "julia", r: isAdmin === false ? BOAS_VINDAS_USUARIO : BOAS_VINDAS }]);
+  // A conversa fica guardada neste navegador (por usuário) e volta quando a Júlia é aberta de novo
+  const chaveConversa = `julia_conversa_${auth.user?.id ?? "x"}`;
+  const [msgs, setMsgs] = useState<Mensagem[]>(() => lerConversa(chaveConversa) ?? [{ de: "julia", r: isAdmin === false ? BOAS_VINDAS_USUARIO : BOAS_VINDAS }]);
+  useEffect(() => { const salva = lerConversa(chaveConversa); if (salva) setMsgs(salva); }, [chaveConversa]);
+  useEffect(() => { guardarConversa(chaveConversa, msgs); }, [chaveConversa, msgs]);
+  const limparConversa = () => { try { localStorage.removeItem(chaveConversa); } catch { /* sem armazenamento */ } setMsgs([{ de: "julia", r: isAdmin ? BOAS_VINDAS : BOAS_VINDAS_USUARIO }]); };
   useEffect(() => { setMsgs((m) => (m.length === 1 && m[0].de === "julia" ? [{ de: "julia", r: isAdmin ? BOAS_VINDAS : BOAS_VINDAS_USUARIO }] : m)); }, [isAdmin]);
   const fimRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -286,7 +335,7 @@ export function JuliaChat() {
     if (!q || perguntar.isPending) return;
     setMsgs((m) => [...m, { de: "eu", texto: q }]);
     setTexto("");
-    perguntar.mutate({ pergunta: q });
+    perguntar.mutate({ pergunta: q, contexto: contextoDa(msgs) });
   };
 
   return (
@@ -305,8 +354,10 @@ export function JuliaChat() {
             <div className="flex h-9 w-9 items-center justify-center rounded-full" style={{ background: "oklch(0.48 0.20 252)" }}><Bot className="h-5 w-5" /></div>
             <div className="flex-1">
               <p className="text-sm font-bold leading-none">Júlia</p>
-              <p className="mt-1 text-[11px] opacity-70">Assistente do sistema · os dados não saem do sistema</p>
+              <p className="mt-1 text-[11px] opacity-70">Assistente do sistema · lembra da conversa</p>
             </div>
+            {msgs.length > 1 && <button type="button" onClick={() => { if (window.confirm("Apagar a conversa com a Júlia?")) limparConversa(); }} title="Limpar conversa"
+              className="rounded px-2 py-1 text-[11px] opacity-80 hover:bg-white/10 hover:opacity-100">Limpar</button>}
             <button type="button" onClick={() => setAberto(false)} aria-label="Fechar" className="rounded p-1 opacity-80 hover:opacity-100"><X className="h-4 w-4" /></button>
           </header>
           <div className="flex-1 space-y-3 overflow-y-auto bg-muted/30 p-3 text-sm">
@@ -320,6 +371,10 @@ export function JuliaChat() {
             ) : (
               <div key={i} className="max-w-[95%] rounded-2xl rounded-bl-sm border bg-card px-3 py-2.5 text-foreground/90">
                 <RespostaJulia r={m.r} onSugestao={enviar} />
+                {m.r.link && (
+                  <a href={m.r.link.url} target="_blank" rel="noopener noreferrer"
+                    className="mt-2 inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700">{m.r.link.rotulo} ↗</a>
+                )}
                 {(m.r.planilha || m.r.ficha) && (
                   <button type="button" onClick={() => void baixar(m.r)} className="mt-2 rounded-md border px-2.5 py-1 text-[11px] hover:bg-muted">⬇ Baixar de novo</button>
                 )}
