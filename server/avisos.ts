@@ -107,7 +107,7 @@ export async function avisosDoColaborador(hoje: string, tipos: Set<TipoAviso>): 
     const daqui7 = somarDias(hoje, 7);
     const d = await db();
     const fer = (await d.execute(sql`SELECT "colaboradorId" AS id, to_char("dataSaida", 'YYYY-MM-DD') AS saida, to_char("dataRetorno", 'YYYY-MM-DD') AS volta
-      FROM "historicoFerias" WHERE "dataSaida" = ${daqui7}::date`)) as unknown as { id: number; saida: string; volta: string | null }[];
+      FROM "historicoFerias" WHERE "dataSaida" = ${daqui7}::date AND COALESCE("diasGozados", 1) > 0`)) as unknown as { id: number; saida: string; volta: string | null }[];
     for (const f of fer) {
       const c = porId.get(Number(f.id));
       if (!c) continue;
