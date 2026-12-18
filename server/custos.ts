@@ -3,7 +3,7 @@
 // são o cadastro atual (o sistema não guarda o histórico mensal desses valores).
 import { and, eq, gte, lte } from "drizzle-orm";
 import { z } from "zod/v4";
-import { colaboradores, empresas, movimentacaoBonusIndicacao, planoOdontologico, planoSaude } from "../drizzle/schema";
+import { colaboradores, empresas, movimentacaoBonusIndicacao, planoOdontologico, planoSaude, setores } from "../drizzle/schema";
 import { protectedProcedure, router } from "./_core/trpc";
 import { getAuxilioCrecheAtivos, getAuxilioNotebookAtivos, getDb, getPlanilhaVRVT, getResumoSeguroPorEmpresa } from "./db";
 
@@ -62,6 +62,105 @@ export async function bonusPagos(ano: number, mes: number) {
   return somarPor(l, (x) => x.empresa, (x) => num(x.v));
 }
 
+// ─── Custos por setor (e Live / Fábrica) ─────────────────────────────────────
+export const CHAVES_CUSTO = ["vr", "vt", "auxCaju", "saude", "odonto", "seguro", "notebook", "creche", "veicFolha", "celFolha", "bonus"] as const;
+export type ChaveCusto = (typeof CHAVES_CUSTO)[number];
+export type LinhaSetor = { empresa: string; setor: string; tipo: "Live" | "Fábrica" | "Sem setor"; valores: Partial<Record<ChaveCusto, number>> };
+export const SEM_SETOR = "Sem setor (fora do cadastro)";
+export const tipoDoSetor = (setor: string): LinhaSetor["tipo"] => (setor === SEM_SETOR ? "Sem setor" : /\blive\b/i.test(setor) ? "Live" : "Fábrica");
+
+const semAcento = (s: string | null | undefined) => (s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z ]/g, " ").replace(/\s+/g, " ").trim();
+const soDig = (s: string | null | undefined) => (s ?? "").replace(/\D/g, "");
+const PART = new Set(["DE", "DA", "DO", "DOS", "DAS", "E"]);
+const palavras = (s: string) => semAcento(s).split(" ").filter((w) => w.length > 1 && !PART.has(w));
+
+type Pessoa = { id: number; nome: string; cpf: string | null; setor: string | null };
+/** Acha o colaborador de uma linha da fatura: vínculo, CPF ou nome (a fatura corta o nome). */
+export function acharPessoa(linha: { colaboradorId?: number | null; cpf?: string | null; nome: string }, pessoas: Pessoa[], porId: Map<number, Pessoa>): Pessoa | null {
+  if (linha.colaboradorId && porId.has(linha.colaboradorId)) return porId.get(linha.colaboradorId)!;
+  const cpf = soDig(linha.cpf);
+  if (cpf.length === 11) { const p = pessoas.find((x) => soDig(x.cpf) === cpf); if (p) return p; }
+  const n = semAcento(linha.nome);
+  if (!n) return null;
+  const exato = pessoas.filter((x) => semAcento(x.nome) === n);
+  if (exato.length === 1) return exato[0];
+  const comeca = pessoas.filter((x) => semAcento(x.nome).startsWith(n));
+  if (comeca.length === 1) return comeca[0];
+  const pl = palavras(linha.nome);
+  if (pl.length < 2) return null;
+  const parecidos = pessoas.filter((x) => { const px = palavras(x.nome); if (px[0] !== pl[0]) return false; const set = new Set(px); return pl.filter((w) => set.has(w)).length >= Math.min(3, pl.length); });
+  return parecidos.length === 1 ? parecidos[0] : null;
+}
+
+export async function custosPorSetor(ano: number, mes: number): Promise<LinhaSetor[]> {
+  const db = (await getDb())!;
+  const [planilha, saude, odonto, todos, nb, cr, bonusRows] = await Promise.all([
+    getPlanilhaVRVT(ano, mes),
+    db.select({ empresa: planoSaude.empresa, v: planoSaude.mensalidade, colaboradorId: planoSaude.colaboradorId, cpf: planoSaude.cpf, nome: planoSaude.nome, tipo: planoSaude.tipo, numero: planoSaude.numeroBeneficiario, titular: planoSaude.titularNumeroBeneficiario })
+      .from(planoSaude).where(eq(planoSaude.ativo, true)),
+    db.select({ empresa: planoOdontologico.empresa, v: planoOdontologico.valor, colaboradorId: planoOdontologico.colaboradorId, cpf: planoOdontologico.cpf, nome: planoOdontologico.nome, tipo: planoOdontologico.tipo, numero: planoOdontologico.numeroOdontoprev, titular: planoOdontologico.titularNumeroOdontoprev })
+      .from(planoOdontologico).where(eq(planoOdontologico.ativo, true)).catch(() => []),
+    db.select({ id: colaboradores.id, nome: colaboradores.nome, cpf: colaboradores.cpf, status: colaboradores.status, empresa: empresas.nome, setor: setores.nome,
+      temSeguro: colaboradores.temSeguroVida, seguro: colaboradores.valorSeguroVida, veic: colaboradores.auxilioVeiculoFolha, cel: colaboradores.auxilioCelularFolha })
+      .from(colaboradores).leftJoin(empresas, eq(colaboradores.empresaId, empresas.id)).leftJoin(setores, eq(colaboradores.setorId, setores.id)),
+    getAuxilioNotebookAtivos({}),
+    getAuxilioCrecheAtivos({}),
+    (async () => {
+      const ini = `${ano}-${String(mes).padStart(2, "0")}-01`;
+      const fim = new Date(Date.UTC(ano, mes, 0)).toISOString().slice(0, 10);
+      return db.select({ empresa: movimentacaoBonusIndicacao.empresa, v: movimentacaoBonusIndicacao.valorBonus, indicadorId: movimentacaoBonusIndicacao.indicadorId }).from(movimentacaoBonusIndicacao)
+        .where(and(eq(movimentacaoBonusIndicacao.status, "pago"), gte(movimentacaoBonusIndicacao.dataPagamentoEfetivo, ini as any), lte(movimentacaoBonusIndicacao.dataPagamentoEfetivo, fim as any)));
+    })(),
+  ]);
+
+  const mapa = new Map<string, LinhaSetor>();
+  const somar = (empresaNome: string | null | undefined, setor: string | null | undefined, chave: ChaveCusto, valor: number) => {
+    if (!valor) return;
+    const e = empresaDe(empresaNome);
+    const st = (setor ?? "").trim() || SEM_SETOR;
+    const k = `${e}|${st}`;
+    let l = mapa.get(k);
+    if (!l) { l = { empresa: e, setor: st, tipo: tipoDoSetor(st), valores: {} }; mapa.set(k, l); }
+    l.valores[chave] = r2((l.valores[chave] ?? 0) + valor);
+  };
+
+  // VR / VT / auxílio veículo do Caju: setores da Planilha VR/VT
+  for (const s of planilha.setores) {
+    somar(s.empresaNome, s.setorNome, "vr", s.totalVrQ1 + s.totalVrQ2);
+    somar(s.empresaNome, s.setorNome, "vt", s.totalVtQ1 + s.totalVtQ2);
+    somar(s.empresaNome, s.setorNome, "auxCaju", (s as any).totalAuxilioVeiculo ?? 0);
+  }
+
+  const pessoas: Pessoa[] = todos.map((c) => ({ id: c.id, nome: c.nome, cpf: c.cpf, setor: c.setor }));
+  const ativosPrimeiro = [...pessoas].sort((a, b) => (todos.find((x) => x.id === a.id)?.status === "ativo" ? 0 : 1) - (todos.find((x) => x.id === b.id)?.status === "ativo" ? 0 : 1));
+  const porId = new Map(pessoas.map((p) => [p.id, p]));
+
+  // Planos: titular pelo cadastro; dependente vai para o setor do titular
+  const porPlano = (rows: { empresa: string; v: unknown; colaboradorId: number | null; cpf: string | null; nome: string; tipo: string; numero: string; titular: string | null }[], chave: ChaveCusto) => {
+    const setorDoTitular = new Map<string, string | null>();
+    for (const r of rows) if (r.tipo === "T") setorDoTitular.set(r.numero, acharPessoa(r, ativosPrimeiro, porId)?.setor ?? null);
+    for (const r of rows) {
+      const setor = r.tipo === "T" ? setorDoTitular.get(r.numero) : (r.titular ? setorDoTitular.get(r.titular) : null) ?? acharPessoa(r, ativosPrimeiro, porId)?.setor ?? null;
+      somar(r.empresa, setor, chave, num(r.v));
+    }
+  };
+  porPlano(saude as any, "saude");
+  porPlano(odonto as any, "odonto");
+
+  const ativos = todos.filter((c) => c.status === "ativo");
+  const setorDe = (id: number) => porId.get(id)?.setor ?? null;
+  for (const c of ativos) {
+    if (c.temSeguro) somar(c.empresa, c.setor, "seguro", num(c.seguro));
+    somar(c.empresa, c.setor, "veicFolha", num(c.veic));
+    somar(c.empresa, c.setor, "celFolha", num(c.cel));
+  }
+  for (const x of nb as any[]) somar(x.empresa, setorDe(x.colaboradorId), "notebook", num(x.valor));
+  for (const x of cr as any[]) somar(x.empresa, setorDe(x.colaboradorId), "creche", num(x.valorAtual ?? x.valor));
+  for (const b of bonusRows) somar(b.empresa, setorDe(b.indicadorId), "bonus", num(b.v));
+
+  return Array.from(mapa.values()).sort((a, b) => a.empresa.localeCompare(b.empresa) || (a.tipo === b.tipo ? a.setor.localeCompare(b.setor, "pt-BR") : ["Live", "Fábrica", "Sem setor"].indexOf(a.tipo) - ["Live", "Fábrica", "Sem setor"].indexOf(b.tipo)));
+}
+
 const MES = z.object({ ano: z.number().int().min(2020).max(2100), mes: z.number().int().min(1).max(12) });
 export const custosRouter = router({
   fixos: protectedProcedure.query(() => fixos()),
@@ -71,4 +170,5 @@ export const custosRouter = router({
     return { atual, anterior };
   }),
   bonus: protectedProcedure.input(MES).query(({ input }) => bonusPagos(input.ano, input.mes)),
+  porSetor: protectedProcedure.input(MES).query(({ input }) => custosPorSetor(input.ano, input.mes)),
 });

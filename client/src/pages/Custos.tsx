@@ -1,5 +1,5 @@
 // Custos por mês: quanto cada empresa gasta em VR, VT, planos, seguro e auxílios.
-import { useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { ArrowDownRight, ArrowUpRight, PiggyBank } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -21,6 +21,8 @@ export default function Custos() {
   const fixos = trpc.custos.fixos.useQuery(undefined, { staleTime: 60_000 });
   const vrvt = trpc.custos.vrvt.useQuery({ ano, mes }, { staleTime: 60_000 });
   const bonus = trpc.custos.bonus.useQuery({ ano, mes }, { staleTime: 60_000 });
+  const [visao, setVisao] = useState<"empresa" | "tipo" | "setor">("empresa");
+  const porSetor = trpc.custos.porSetor.useQuery({ ano, mes }, { staleTime: 60_000, enabled: visao !== "empresa" });
 
   const linhas: Linha[] = useMemo(() => [
     { chave: "vr", rotulo: "VR (Caju)", nota: "Planilha VR/VT do mês", valores: vrvt.data?.atual.vr, anterior: vrvt.data?.anterior.vr, carregando: vrvt.isLoading },
@@ -36,7 +38,18 @@ export default function Custos() {
     { chave: "bonus", rotulo: "Bônus por indicação pagos", nota: "Pagos no mês", valores: bonus.data, carregando: bonus.isLoading },
   ], [vrvt.data, vrvt.isLoading, fixos.data, fixos.isLoading, bonus.data, bonus.isLoading]);
 
-  const porEmpresa = (e: string) => linhas.reduce((t, l) => t + (l.valores?.[e] ?? 0), 0);
+  // Live / Fábrica: soma dos setores por tipo
+  const porTipo = useMemo(() => {
+    const m: Record<string, PorEmpresa> = {};
+    for (const l of porSetor.data ?? []) for (const [k, v] of Object.entries(l.valores)) {
+      m[k] = m[k] ?? {}; m[k][l.tipo] = Math.round(((m[k][l.tipo] ?? 0) + (v ?? 0)) * 100) / 100;
+    }
+    return m;
+  }, [porSetor.data]);
+  const temSemSetor = (porSetor.data ?? []).some((l) => l.tipo === "Sem setor");
+  const colunas = visao === "tipo" ? ["Live", "Fábrica", ...(temSemSetor ? ["Sem setor"] : [])] : EMPRESAS;
+  const valoresDa = (l: Linha): PorEmpresa | undefined => (visao === "tipo" ? porTipo[l.chave] : l.valores);
+  const carregandoTipo = visao === "tipo" && porSetor.isLoading;
   const geral = linhas.reduce((t, l) => t + total(l.valores), 0);
   const maior = Math.max(1, ...linhas.map((l) => total(l.valores)));
   const vrvtAtual = total(vrvt.data?.atual.vr) + total(vrvt.data?.atual.vt);
@@ -90,13 +103,22 @@ export default function Custos() {
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs text-muted-foreground mr-1">Dividir por:</span>
+        {([["empresa", "Empresa"], ["tipo", "Live e Fábrica"], ["setor", "Setor"]] as const).map(([v, r]) => (
+          <button key={v} onClick={() => setVisao(v)}
+            className={`px-3 py-1.5 rounded-lg text-sm border transition-colors ${visao === v ? "bg-primary text-primary-foreground border-primary" : "bg-card hover:bg-muted"}`}>{r}</button>
+        ))}
+      </div>
+
+      {visao === "setor" ? <TabelaSetores dados={porSetor.data} carregando={porSetor.isLoading} /> : (
       <div className="rounded-xl border bg-card shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="bg-muted/40 border-b">
                 <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Custo</th>
-                {EMPRESAS.map((e) => <th key={e} className="text-right px-3 py-3 text-xs font-semibold text-muted-foreground">{e}</th>)}
+                {colunas.map((e) => <th key={e} className="text-right px-3 py-3 text-xs font-semibold text-muted-foreground">{e === "Sem setor" ? "Sem setor*" : e}</th>)}
                 <th className="text-right px-4 py-3 text-xs font-semibold text-muted-foreground">Total</th>
                 <th className="w-40 px-4 py-3 text-xs font-semibold text-muted-foreground text-left">Peso</th>
               </tr>
@@ -111,11 +133,14 @@ export default function Custos() {
                       <span className="font-medium text-foreground">{l.rotulo}</span>
                       {l.nota && <span className="block text-[11px] text-muted-foreground">{l.nota}</span>}
                     </td>
-                    {EMPRESAS.map((e) => (
-                      <td key={e} className="px-3 py-2.5 text-right tabular-nums text-muted-foreground">
-                        {l.carregando ? <Skeleton className="h-4 w-16 ml-auto" /> : (l.valores?.[e] ?? 0) > 0 ? <PrivacyValue value={brl(l.valores![e])} iconSize={10} /> : "—"}
-                      </td>
-                    ))}
+                    {colunas.map((e) => {
+                      const v = valoresDa(l)?.[e] ?? 0;
+                      return (
+                        <td key={e} className="px-3 py-2.5 text-right tabular-nums text-muted-foreground">
+                          {l.carregando || carregandoTipo ? <Skeleton className="h-4 w-16 ml-auto" /> : v > 0 ? <PrivacyValue value={brl(v)} iconSize={10} /> : "—"}
+                        </td>
+                      );
+                    })}
                     <td className="px-4 py-2.5 text-right tabular-nums font-semibold">
                       {l.carregando ? <Skeleton className="h-4 w-20 ml-auto" /> : <>
                         <PrivacyValue value={brl(t)} iconSize={10} />
@@ -136,7 +161,7 @@ export default function Custos() {
               })}
               <tr className="bg-muted/40 font-bold">
                 <td className="px-4 py-3">Total</td>
-                {EMPRESAS.map((e) => <td key={e} className="px-3 py-3 text-right tabular-nums">{carregandoAlgo ? "…" : <PrivacyValue value={brl(porEmpresa(e))} iconSize={10} />}</td>)}
+                {colunas.map((e) => <td key={e} className="px-3 py-3 text-right tabular-nums">{carregandoAlgo || carregandoTipo ? "…" : <PrivacyValue value={brl(linhas.reduce((t, l) => t + (valoresDa(l)?.[e] ?? 0), 0))} iconSize={10} />}</td>)}
                 <td className="px-4 py-3 text-right tabular-nums">{carregandoAlgo ? "…" : <PrivacyValue value={brl(geral)} iconSize={10} />}</td>
                 <td />
               </tr>
@@ -145,8 +170,88 @@ export default function Custos() {
         </div>
         <p className="px-4 py-2.5 text-xs text-muted-foreground border-t">
           VR, VT e auxílio veículo Caju vêm da Planilha VR/VT do mês escolhido (com comparação com o mês anterior). Planos, seguro e os outros auxílios são os valores do cadastro hoje: o sistema não guarda o histórico mensal deles. Os planos aparecem pelo valor da fatura (sem descontar a parte do colaborador).
+          {visao === "tipo" && <> Live = setores com "Live" no nome; Fábrica = os demais. Dependentes dos planos entram no setor do titular.{temSemSetor && <> *Sem setor = quem está na fatura do plano mas não está no cadastro de colaboradores (ex.: sócios).</>}</>}
         </p>
       </div>
+      )}
     </div>
   );
 }
+
+// ─── Visão por setor: uma linha por setor, uma coluna por custo ───────────────
+type LinhaSetor = { empresa: string; setor: string; tipo: "Live" | "Fábrica" | "Sem setor"; valores: Record<string, number | undefined> };
+const COLS_SETOR: [string, string][] = [
+  ["vr", "VR"], ["vt", "VT"], ["auxCaju", "Aux. veíc. Caju"], ["saude", "Plano saúde"], ["odonto", "Odonto"], ["seguro", "Seguro"],
+  ["notebook", "Notebook"], ["creche", "Creche"], ["veicFolha", "Aux. veíc. folha"], ["celFolha", "Aux. celular"], ["bonus", "Bônus"],
+];
+const somaLinha = (l: LinhaSetor) => COLS_SETOR.reduce((t, [k]) => t + (l.valores[k] ?? 0), 0);
+
+function TabelaSetores({ dados, carregando }: { dados?: LinhaSetor[]; carregando: boolean }) {
+  const [abertas, setAbertas] = useState<Record<string, boolean>>({});
+  if (carregando) return <Skeleton className="h-80 rounded-xl" />;
+  const lista = dados ?? [];
+  const usadas = COLS_SETOR.filter(([k]) => lista.some((l) => (l.valores[k] ?? 0) > 0));
+  const empresas = Array.from(new Set(lista.map((l) => l.empresa)));
+  const somaCol = (ls: LinhaSetor[], k: string) => ls.reduce((t, l) => t + (l.valores[k] ?? 0), 0);
+  const geral = lista.reduce((t, l) => t + somaLinha(l), 0);
+  const cel = (v: number, forte = false) => <td className={`px-3 py-2 text-right tabular-nums whitespace-nowrap ${forte ? "font-semibold" : "text-muted-foreground"}`}>{v > 0 ? <PrivacyValue value={brl(v)} iconSize={10} /> : "—"}</td>;
+  const corTipo = (t: string) => (t === "Live" ? "bg-blue-500/15 text-blue-700 dark:text-blue-300" : t === "Fábrica" ? "bg-amber-500/15 text-amber-700 dark:text-amber-300" : "bg-muted text-muted-foreground");
+  return (
+    <div className="rounded-xl border bg-card shadow-sm overflow-hidden">
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="bg-muted/40 border-b">
+              <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground sticky left-0 bg-muted min-w-[230px]">Setor</th>
+              {usadas.map(([k, r]) => <th key={k} className="text-right px-3 py-3 text-xs font-semibold text-muted-foreground whitespace-nowrap">{r}</th>)}
+              <th className="text-right px-4 py-3 text-xs font-semibold text-muted-foreground">Total</th>
+              <th className="text-right px-3 py-3 text-xs font-semibold text-muted-foreground">%</th>
+            </tr>
+          </thead>
+          <tbody>
+            {empresas.map((e) => {
+              const ls = lista.filter((l) => l.empresa === e);
+              const tot = ls.reduce((t, l) => t + somaLinha(l), 0);
+              const aberta = abertas[e] ?? true;
+              return (
+                <React.Fragment key={e}>
+                  <tr className="bg-muted/30 border-b cursor-pointer hover:bg-muted/50" onClick={() => setAbertas((x) => ({ ...x, [e]: !aberta }))}>
+                    <td className="px-4 py-2 font-bold sticky left-0 bg-muted">{aberta ? "▾" : "▸"} {e} <span className="text-xs font-normal text-muted-foreground">({ls.length} setores)</span></td>
+                    {usadas.map(([k]) => <React.Fragment key={k}>{cel(somaCol(ls, k), true)}</React.Fragment>)}
+                    {cel(tot, true)}
+                    <td className="px-3 py-2 text-right tabular-nums text-xs font-semibold">{geral ? ((tot / geral) * 100).toFixed(1).replace(".", ",") : "0"}%</td>
+                  </tr>
+                  {aberta && ls.map((l) => {
+                    const t = somaLinha(l);
+                    return (
+                      <tr key={l.setor} className="border-b border-border/40 hover:bg-muted/20">
+                        <td className="px-4 py-2 pl-8 sticky left-0 bg-card">
+                          <span className="font-medium">{l.setor}</span>
+                          <span className={`ml-2 inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold ${corTipo(l.tipo)}`}>{l.tipo}</span>
+                        </td>
+                        {usadas.map(([k]) => <React.Fragment key={k}>{cel(l.valores[k] ?? 0)}</React.Fragment>)}
+                        {cel(t, true)}
+                        <td className="px-3 py-2 text-right tabular-nums text-xs text-muted-foreground">{geral ? ((t / geral) * 100).toFixed(1).replace(".", ",") : "0"}%</td>
+                      </tr>
+                    );
+                  })}
+                </React.Fragment>
+              );
+            })}
+            <tr className="bg-muted/40 font-bold">
+              <td className="px-4 py-3 sticky left-0 bg-muted">Total</td>
+              {usadas.map(([k]) => <React.Fragment key={k}>{cel(somaCol(lista, k), true)}</React.Fragment>)}
+              {cel(geral, true)}
+              <td className="px-3 py-3 text-right text-xs">100%</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p className="px-4 py-2.5 text-xs text-muted-foreground border-t">
+        Cada custo vai para o setor da pessoa no cadastro (dependentes dos planos entram no setor do titular; bônus no setor de quem indicou). Clique na empresa para abrir ou fechar os setores.
+        {lista.some((l) => l.tipo === "Sem setor") && <> "Sem setor" = quem está na fatura do plano mas não está no cadastro de colaboradores (ex.: sócios).</>}
+      </p>
+    </div>
+  );
+}
+
