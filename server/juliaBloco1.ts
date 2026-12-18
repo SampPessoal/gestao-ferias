@@ -155,7 +155,7 @@ async function cmdFerias(t: string, cs: Colab[]): Promise<RespostaB1 | null> {
   const vend = /\bvenda\s*(?:de\s*)?(100\s*%|\d{1,2})\b/.exec(t);
   const vendaTotal = vend && /100/.test(vend[1]);
   const dias = vendaTotal ? 30 : dm ? Number(dm[1]) : 30;
-  const p = pessoa(t, cs, [/\b(lanc|registr|marc|agend|coloc)\w*\b/g, /\bferias\b/g, /\bvenda\s*(de\s*)?(100\s*%|\d+)\s*(dias)?/g, /\b\d+\s*dias\b/g, /\b(as|a|o|do|da|de|dia|em|com|sem|saindo|saida|corridos?|dias)\b/g]);
+  const p = pessoa(t, cs, [/\b(lanc|registr|marc|agend|coloc)\w*\b/g, /\bferias\b/g, /\bvenda\s*(de\s*)?(100\s*%|\d+)\s*(dias)?/g, /\b\d+\s*dias\b/g, /\b(as|a|o|do|da|de|dia|em|com|sem|saindo|saida|corridos?|dias|vend\w*|abono|pecuniario|retorno|volta|partir|apartir)\b/g]);
   if (p.erro) return p.erro;
   const c = p.c!;
   const fim = calcDataFim(data, dias);
