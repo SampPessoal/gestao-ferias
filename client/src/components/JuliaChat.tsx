@@ -67,8 +67,8 @@ function PreviaFerias({ m, onConfirmar, onCancelar }: { m: Extract<Mensagem, { d
                   {i.mensagens.map((t, j) => <span key={j} className={`block ${i.status === "erro" ? "text-red-700" : i.status === "aviso" ? "text-amber-700" : "text-muted-foreground"}`}>{t}</span>)}
                 </td>
                 <td className="px-2 py-1 whitespace-nowrap">{brData(i.dataSaida)}</td>
-                <td className="px-2 py-1 whitespace-nowrap">{i.diasGozados === 0 ? "—" : brData(i.dataRetorno)}</td>
-                <td className="px-2 py-1 whitespace-nowrap">{i.diasGozados === 0 ? `vende ${i.diasVendidos}` : `${i.diasGozados ?? "—"}${i.diasVendidos ? ` + venda ${i.diasVendidos}` : ""}`}</td>
+                <td className="px-2 py-1 whitespace-nowrap">{brData(i.dataRetorno)}</td>
+                <td className="px-2 py-1 whitespace-nowrap">{i.diasGozados === 0 ? `venda 100% (${i.diasVendidos})` : `${i.diasGozados ?? "—"}${i.diasVendidos ? ` + venda ${i.diasVendidos}` : ""}`}</td>
               </tr>
             ))}
           </tbody>
