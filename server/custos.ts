@@ -74,22 +74,40 @@ const soDig = (s: string | null | undefined) => (s ?? "").replace(/\D/g, "");
 const PART = new Set(["DE", "DA", "DO", "DOS", "DAS", "E"]);
 const palavras = (s: string) => semAcento(s).split(" ").filter((w) => w.length > 1 && !PART.has(w));
 
-type Pessoa = { id: number; nome: string; cpf: string | null; setor: string | null };
+type Pessoa = { id: number; nome: string; cpf: string | null; setor: string | null; _n?: string; _cpf?: string; _pal?: string[] };
+/** Prepara nomes/CPFs uma vez só (a busca roda para cada linha das faturas). */
+export function prepararPessoas<T extends Pessoa>(lista: T[]): T[] {
+  for (const p of lista) { p._n = semAcento(p.nome); p._cpf = soDig(p.cpf); p._pal = palavras(p.nome); }
+  return lista;
+}
 /** Acha o colaborador de uma linha da fatura: vínculo, CPF ou nome (a fatura corta o nome). */
 export function acharPessoa(linha: { colaboradorId?: number | null; cpf?: string | null; nome: string }, pessoas: Pessoa[], porId: Map<number, Pessoa>): Pessoa | null {
   if (linha.colaboradorId && porId.has(linha.colaboradorId)) return porId.get(linha.colaboradorId)!;
+  if (pessoas.length && pessoas[0]._n === undefined) prepararPessoas(pessoas);
   const cpf = soDig(linha.cpf);
-  if (cpf.length === 11) { const p = pessoas.find((x) => soDig(x.cpf) === cpf); if (p) return p; }
+  if (cpf.length === 11) { const p = pessoas.find((x) => x._cpf === cpf); if (p) return p; }
   const n = semAcento(linha.nome);
   if (!n) return null;
-  const exato = pessoas.filter((x) => semAcento(x.nome) === n);
+  const exato = pessoas.filter((x) => x._n === n);
   if (exato.length === 1) return exato[0];
-  const comeca = pessoas.filter((x) => semAcento(x.nome).startsWith(n));
+  const comeca = pessoas.filter((x) => x._n!.startsWith(n));
   if (comeca.length === 1) return comeca[0];
   const pl = palavras(linha.nome);
   if (pl.length < 2) return null;
-  const parecidos = pessoas.filter((x) => { const px = palavras(x.nome); if (px[0] !== pl[0]) return false; const set = new Set(px); return pl.filter((w) => set.has(w)).length >= Math.min(3, pl.length); });
+  const parecidos = pessoas.filter((x) => { const px = x._pal!; if (px[0] !== pl[0]) return false; const set = new Set(px); return pl.filter((w) => set.has(w)).length >= Math.min(3, pl.length); });
   return parecidos.length === 1 ? parecidos[0] : null;
+}
+
+// Guarda o resultado por 1 minuto (a tela e a troca de visão pedem várias vezes seguidas)
+const cacheSetor = new Map<string, { em: number; p: Promise<LinhaSetor[]> }>();
+export function custosPorSetorCache(ano: number, mes: number): Promise<LinhaSetor[]> {
+  const k = `${ano}-${mes}`;
+  const c = cacheSetor.get(k);
+  if (c && Date.now() - c.em < 60_000) return c.p;
+  const p = custosPorSetor(ano, mes);
+  cacheSetor.set(k, { em: Date.now(), p });
+  p.catch(() => cacheSetor.delete(k));
+  return p;
 }
 
 export async function custosPorSetor(ano: number, mes: number): Promise<LinhaSetor[]> {
@@ -132,7 +150,8 @@ export async function custosPorSetor(ano: number, mes: number): Promise<LinhaSet
   }
 
   const pessoas: Pessoa[] = todos.map((c) => ({ id: c.id, nome: c.nome, cpf: c.cpf, setor: c.setor }));
-  const ativosPrimeiro = [...pessoas].sort((a, b) => (todos.find((x) => x.id === a.id)?.status === "ativo" ? 0 : 1) - (todos.find((x) => x.id === b.id)?.status === "ativo" ? 0 : 1));
+  const ativoIds = new Set(todos.filter((c) => c.status === "ativo").map((c) => c.id));
+  const ativosPrimeiro = prepararPessoas([...pessoas].sort((a, b) => (ativoIds.has(a.id) ? 0 : 1) - (ativoIds.has(b.id) ? 0 : 1)));
   const porId = new Map(pessoas.map((p) => [p.id, p]));
 
   // Planos: titular pelo cadastro; dependente vai para o setor do titular
@@ -170,5 +189,5 @@ export const custosRouter = router({
     return { atual, anterior };
   }),
   bonus: protectedProcedure.input(MES).query(({ input }) => bonusPagos(input.ano, input.mes)),
-  porSetor: protectedProcedure.input(MES).query(({ input }) => custosPorSetor(input.ano, input.mes)),
+  porSetor: protectedProcedure.input(MES).query(({ input }) => custosPorSetorCache(input.ano, input.mes)),
 });
