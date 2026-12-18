@@ -1,7 +1,7 @@
 // Zorya › Ponto de hoje: quem bateu, quem está em intervalo, quem já saiu e quem ainda não bateu.
 // Busca direto no Zorya (cai na cópia guardada se ele não responder), liga ao cadastro do RH SEMPRE PELO NOME
 // e cruza com férias, atestados, folgas e abonos do dia para não cobrar quem está ausente com motivo.
-import { and, eq, gte, lte, or, sql } from "drizzle-orm";
+import { and, eq, gt, gte, lte, or, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod/v4";
 import { abonos, atestados, colaboradores, empresas, folgas, historicoFerias, setores } from "../drizzle/schema";
@@ -66,7 +66,7 @@ async function ausenciasDoDia(dia: string): Promise<Map<number, string>> {
   const mapa = new Map<number, string>();
   const [fer, ate, fol, abo] = await Promise.all([
     db.select({ id: historicoFerias.colaboradorId, s: historicoFerias.dataSaida, r: historicoFerias.dataRetorno }).from(historicoFerias)
-      .where(and(lte(historicoFerias.dataSaida, dia as any), gte(historicoFerias.dataRetorno, dia as any))),
+      .where(and(lte(historicoFerias.dataSaida, dia as any), gte(historicoFerias.dataRetorno, dia as any), gt(historicoFerias.diasGozados, 0))),
     db.select({ id: atestados.colaboradorId }).from(atestados).where(and(lte(atestados.dataInicio, dia as any), gte(atestados.dataFim, dia as any))),
     db.select({ id: folgas.colaboradorId, tipo: folgas.tipo }).from(folgas).where(and(lte(folgas.dataInicio, dia), gte(folgas.dataFim, dia))),
     db.select({ id: abonos.colaboradorId }).from(abonos).where(or(eq(abonos.dataAbono, dia as any), eq(abonos.dataAbono2, dia as any))),

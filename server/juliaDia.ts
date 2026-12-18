@@ -1,7 +1,7 @@
 // Júlia: perguntas do dia a dia sem nome de pessoa —
 // "quem faz aniversário hoje/amanhã/esta semana", "quem está de férias (hoje)", "férias de dezembro",
 // "quem sai/volta de férias esta semana", "quantos colaboradores", "folgas de hoje", "quem está de atestado hoje".
-import { and, gte, lte } from "drizzle-orm";
+import { and, gt, gte, lte } from "drizzle-orm";
 import { naoComemora } from "../shared/naoComemora";
 import { atestados, folgas, historicoFerias } from "../drizzle/schema";
 import { getDb } from "./db";
@@ -90,7 +90,7 @@ export async function tentarDia(pergunta: string, cs: Colab[], agora = new Date(
     } else if (/^(quem|quais|alguem|tem alguem|quantos|quantas)\b/.test(t) || /^(ferias|de ferias)$/.test(t)) { ini = hoje; fim = hoje; rotulo = "hoje"; }
     else return null;
     const lanc = await db.select({ id: historicoFerias.colaboradorId, saida: historicoFerias.dataSaida, retorno: historicoFerias.dataRetorno, dias: historicoFerias.diasGozados })
-      .from(historicoFerias).where(and(lte(historicoFerias.dataSaida, fim as any), gte(historicoFerias.dataRetorno, ini as any)));
+      .from(historicoFerias).where(and(lte(historicoFerias.dataSaida, fim as any), gte(historicoFerias.dataRetorno, ini as any), gt(historicoFerias.diasGozados, 0)));
     const l = lanc
       .map((x) => ({ ...x, s: iso(x.saida)!, r: iso(x.retorno)!, c: porId.get(x.id) }))
       .filter((x) => x.c?.status === "ativo")

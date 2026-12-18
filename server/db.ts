@@ -2637,6 +2637,8 @@ export async function getPlanilhaVRVT(
       and(
         sql`${historicoFerias.dataSaida}::date <= ${fimMesStr}` as any,
         sql`COALESCE(${historicoFerias.dataFim}::date, (${historicoFerias.dataRetorno}::date - INTERVAL '1 day')) >= ${inicioMesStr}` as any,
+        // venda 100% (0 dias de gozo): a pessoa trabalha, não desconta VR/VT
+        sql`COALESCE(${historicoFerias.diasGozados}, 1) > 0` as any,
         empresaId ? eq(historicoFerias.empresaId, empresaId) : undefined,
         setorId ? eq(historicoFerias.setorId, setorId) : undefined,
       )

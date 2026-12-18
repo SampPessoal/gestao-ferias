@@ -1,7 +1,7 @@
 // Resumo semanal por e-mail (segunda-feira de manhã): aniversariantes, férias que começam/terminam,
 // exames vencendo, bônus a pagar e desligados com benefício. Envio pela Resend (https://resend.com).
 // Chave e e-mails do RH: no Railway (RESEND_API_KEY, RESUMO_EMAIL_PARA, RESUMO_EMAIL_DE) ou na tela Avisos automáticos.
-import { and, gte, lte } from "drizzle-orm";
+import { and, gt, gte, lte } from "drizzle-orm";
 import { naoComemora } from "../shared/naoComemora";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod/v4";
@@ -33,7 +33,7 @@ export async function montarResumo(hoje = hojeBahia()): Promise<{ assunto: strin
   const [cs, ferias, pend] = await Promise.all([
     db.select({ id: colaboradores.id, nome: colaboradores.nome, status: colaboradores.status, nasc: colaboradores.dataNascimento }).from(colaboradores),
     db.select({ id: historicoFerias.colaboradorId, saida: historicoFerias.dataSaida, retorno: historicoFerias.dataRetorno }).from(historicoFerias)
-      .where(and(lte(historicoFerias.dataSaida, dom as any), gte(historicoFerias.dataRetorno, seg as any))),
+      .where(and(lte(historicoFerias.dataSaida, dom as any), gte(historicoFerias.dataRetorno, seg as any), gt(historicoFerias.diasGozados, 0))),
     carregarPendencias(),
   ]);
   const porId = new Map(cs.map((c) => [c.id, c]));

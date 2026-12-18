@@ -68,8 +68,10 @@ export async function analisarFerias(texto: string): Promise<ItemFerias[]> {
     const diasVendidos = vendaTotal ? direito : diasVendaInformados;
     const venda10 = diasVendidos > 0;
     const dataSaida = l.inicio;
-    const dataFim = vendaTotal ? l.inicio : calcDataFim(l.inicio, diasGozados);
-    const dataRetorno = vendaTotal ? l.inicio : calcRetorno(dataFim);
+    // Venda 100%: guarda as datas normais (saída, fim e retorno) só para registro; a pessoa trabalha nesse período
+    const dataFim = vendaTotal ? (l.fim ?? calcDataFim(l.inicio, direito)) : calcDataFim(l.inicio, diasGozados);
+    const dataRetorno = calcRetorno(dataFim);
+    if (vendaTotal) msgs.push(`venda 100%: vendeu os ${direito} dias (continua trabalhando, não desconta VR/VT)`);
 
     // Já lançado? (mesma saída, ou período que se sobrepõe)
     const ja = lanc.find((x) => x.colaboradorId === c.id && (iso(x.saida) === dataSaida || ((iso(x.saida) ?? "") <= dataFim && (iso(x.retorno) ?? "") > dataSaida)));
@@ -132,7 +134,7 @@ export const juliaFeriasRouter = router({
             colaboradorId: it.colaboradorId, empresaId: it.empresaId ?? undefined, setorId: it.setorId ?? undefined,
             dataSaida: it.dataSaida as any, dataFim: it.dataFim as any, dataRetorno: it.dataRetorno as any,
             diasGozados: it.diasGozados, venda10: it.venda10, diasVendidos: it.diasVendidos, periodoRef: it.periodoRef,
-            observacao: "Lançado pela Júlia a partir de documento",
+            observacao: it.diasGozados === 0 && it.diasVendidos > 0 ? `VENDA 100% (vendeu ${it.diasVendidos} dias) — lançado pela Júlia a partir de documento` : "Lançado pela Júlia a partir de documento",
             createdByUserId: (ctx as any).systemUser?.id ?? null, createdByNome: (ctx as any).systemUser?.nome ?? null,
           } as any);
           resultado.push({ colaboradorId: it.colaboradorId, ok: true, mensagem: "lançado" });
