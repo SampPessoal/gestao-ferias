@@ -1,0 +1,164 @@
+// Resumo para o Caju: numa janela só, cada grupo (ex.: Freire Live, Freire Fábrica) com o que cada
+// pessoa recebe de VR e VT na 1ª e na 2ª quinzena, e os totais — para lançar no Caju sem abrir aba por aba.
+// Auxílio veículo é pago na folha, então o VT dessas pessoas não entra no Caju (mesma regra do Excel).
+import { useMemo, useState } from "react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { ChevronDown, ChevronRight, Copy, Search, Wallet, X } from "lucide-react";
+import { toast } from "sonner";
+import { contemTexto } from "@/lib/busca";
+import { usePrivacy } from "@/contexts/PrivacyContext";
+
+type Pessoa = {
+  id: number; nome: string; setorOrigem?: string; tipoRecebimentoCaju?: string | null;
+  totalVrQ1: number; totalVtQ1: number; totalVrQ2: number; totalVtQ2: number;
+};
+type Bloco = { setorNome: string; empresaNome: string; colaboradores: Pessoa[] };
+
+type Linha = { id: number; nome: string; origem?: string; veiculo: boolean; vr1: number; vt1: number; vr2: number; vt2: number };
+type Grupo = { nome: string; linhas: Linha[]; vr1: number; vt1: number; vr2: number; vt2: number };
+
+const r2 = (v: number) => Math.round((v || 0) * 100) / 100;
+const brl = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** Monta os grupos com as linhas já no valor do Caju (sem o VT de quem recebe auxílio veículo). */
+export function montarResumoCaju(blocos: Bloco[]): Grupo[] {
+  return blocos.map((b) => {
+    const linhas: Linha[] = b.colaboradores.map((c) => {
+      const veiculo = c.tipoRecebimentoCaju === "auxilio_veiculo";
+      return { id: c.id, nome: c.nome, origem: c.setorOrigem, veiculo, vr1: r2(c.totalVrQ1), vt1: veiculo ? 0 : r2(c.totalVtQ1), vr2: r2(c.totalVrQ2), vt2: veiculo ? 0 : r2(c.totalVtQ2) };
+    });
+    const soma = (k: "vr1" | "vt1" | "vr2" | "vt2") => r2(linhas.reduce((a, l) => a + l[k], 0));
+    return { nome: b.setorNome, linhas, vr1: soma("vr1"), vt1: soma("vt1"), vr2: soma("vr2"), vt2: soma("vt2") };
+  });
+}
+
+export function ResumoCajuVRVT({ open, onClose, blocos, mesNome, ano, tipo }: {
+  open: boolean; onClose: () => void; blocos: Bloco[]; mesNome: string; ano: number; tipo: "pedido" | "contabilidade";
+}) {
+  const { hidden } = usePrivacy();
+  const [busca, setBusca] = useState("");
+  const [fechados, setFechados] = useState<Set<string>>(new Set());
+  const grupos = useMemo(() => montarResumoCaju(blocos), [blocos]);
+  const visiveis = useMemo(() => {
+    if (!busca.trim()) return grupos;
+    return grupos.map((g) => ({ ...g, linhas: g.linhas.filter((l) => contemTexto(l.nome, busca)) })).filter((g) => g.linhas.length);
+  }, [grupos, busca]);
+
+  const geral = useMemo(() => grupos.reduce((a, g) => ({ vr1: a.vr1 + g.vr1, vt1: a.vt1 + g.vt1, vr2: a.vr2 + g.vr2, vt2: a.vt2 + g.vt2, pessoas: a.pessoas + g.linhas.length }),
+    { vr1: 0, vt1: 0, vr2: 0, vt2: 0, pessoas: 0 }), [grupos]);
+
+  const v = (n: number, forte = false) => (n ? <span className={forte ? "font-semibold text-white" : "text-slate-200"}>{hidden ? "•••" : brl(n)}</span> : <span className="text-slate-600">—</span>);
+
+  function copiar(g: Grupo) {
+    const cab = ["Colaborador", "VR 1ª quinzena", "VT 1ª quinzena", "Total 1ª quinzena", "VR 2ª quinzena", "VT 2ª quinzena", "Total 2ª quinzena"].join("\t");
+    const linhas = g.linhas.map((l) => [l.nome, brl(l.vr1), brl(l.vt1), brl(l.vr1 + l.vt1), brl(l.vr2), brl(l.vt2), brl(l.vr2 + l.vt2)].join("\t"));
+    const tot = ["TOTAL", brl(g.vr1), brl(g.vt1), brl(g.vr1 + g.vt1), brl(g.vr2), brl(g.vt2), brl(g.vr2 + g.vt2)].join("\t");
+    navigator.clipboard.writeText([g.nome, cab, ...linhas, tot].join("\n")).then(() => toast.success(`${g.nome} copiado. Pode colar no Excel.`), () => toast.error("Não consegui copiar."));
+  }
+
+  const Card = ({ titulo, vr, vt, destaque }: { titulo: string; vr: number; vt: number; destaque: string }) => (
+    <div className={`rounded-lg border px-2 sm:px-3 py-2 text-left ${destaque}`}>
+      <p className="text-[10px] font-semibold uppercase tracking-wide opacity-80">{titulo}</p>
+      <p className="text-sm sm:text-lg font-bold text-white">R$ {hidden ? "•••" : brl(vr + vt)}</p>
+      <p className="text-[10px] sm:text-[11px] text-slate-300">VR {hidden ? "•••" : brl(vr)} · VT {hidden ? "•••" : brl(vt)}</p>
+    </div>
+  );
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-[min(1100px,96vw)] w-full max-h-[92vh] overflow-y-auto sm:overflow-hidden flex flex-col bg-[#0f1623] border-slate-700 text-slate-200 p-0" onOpenAutoFocus={(e) => e.preventDefault()}>
+        <DialogHeader className="shrink-0 px-4 sm:px-5 pt-5 pb-3 border-b border-slate-700/60 text-left">
+          <DialogTitle className="flex items-center gap-2 pr-8 text-white text-base sm:text-lg">
+            <Wallet className="w-5 h-5 text-emerald-400" /> Resumo para o Caju — {mesNome} {ano}
+          </DialogTitle>
+          <p className="text-xs text-slate-400">
+            {tipo === "pedido" ? "Por grupo da Relação de Pedido (empresa + Live/Fábrica)" : "Por setor da Relação da Contabilidade"} · {geral.pessoas} pessoas.
+            Valores já com as faltas descontadas. Quem recebe auxílio veículo fica sem VT aqui (é pago na folha).
+          </p>
+          <div className="grid grid-cols-3 gap-2 pt-2">
+            <Card titulo="1ª quinzena" vr={geral.vr1} vt={geral.vt1} destaque="border-blue-800/60 bg-blue-950/40 text-blue-300" />
+            <Card titulo="2ª quinzena" vr={geral.vr2} vt={geral.vt2} destaque="border-violet-800/60 bg-violet-950/40 text-violet-300" />
+            <Card titulo="Total Caju do mês" vr={geral.vr1 + geral.vr2} vt={geral.vt1 + geral.vt2} destaque="border-emerald-800/60 bg-emerald-950/40 text-emerald-300" />
+          </div>
+          <div className="relative pt-2">
+            <Search className="absolute left-2.5 top-1/2 mt-1 -translate-y-1/2 w-3.5 h-3.5 text-slate-500" />
+            <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Procurar pessoa…" className="h-8 pl-8 text-xs bg-slate-900/80 border-slate-700 text-slate-200 placeholder:text-slate-500 dark:bg-slate-900/80 focus-visible:ring-1 focus-visible:ring-emerald-600/60" />
+            {busca && <button type="button" onClick={() => setBusca("")} className="absolute right-2 top-1/2 mt-1 -translate-y-1/2 text-slate-500 hover:text-slate-300" aria-label="Limpar busca"><X className="w-3.5 h-3.5" /></button>}
+          </div>
+        </DialogHeader>
+
+        <div className="sm:overflow-y-auto px-4 sm:px-5 py-4 space-y-4">
+          {visiveis.length === 0 && <p className="text-center text-sm text-slate-500 py-8">Ninguém encontrado.</p>}
+          {visiveis.map((g) => {
+            const fechado = fechados.has(g.nome) && !busca;
+            return (
+              <section key={g.nome} className="rounded-lg border border-slate-700/70 overflow-hidden">
+                <header className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2 bg-slate-800/70">
+                  <button type="button" className="flex items-center gap-1.5 font-semibold text-white text-sm" onClick={() => setFechados((s) => { const n = new Set(s); n.has(g.nome) ? n.delete(g.nome) : n.add(g.nome); return n; })}>
+                    {fechado ? <ChevronRight className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />} {g.nome}
+                    <span className="text-[11px] font-normal text-slate-400">· {g.linhas.length} {g.linhas.length === 1 ? "pessoa" : "pessoas"}</span>
+                  </button>
+                  <span className="text-xs text-blue-300">1ª: <strong>R$ {hidden ? "•••" : brl(g.vr1 + g.vt1)}</strong></span>
+                  <span className="text-xs text-violet-300">2ª: <strong>R$ {hidden ? "•••" : brl(g.vr2 + g.vt2)}</strong></span>
+                  <span className="text-xs text-emerald-300">Total: <strong>R$ {hidden ? "•••" : brl(g.vr1 + g.vt1 + g.vr2 + g.vt2)}</strong></span>
+                  <button type="button" onClick={() => copiar(g)} className="ml-auto inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] text-slate-300 hover:bg-slate-700" title="Copiar este grupo para colar no Excel">
+                    <Copy className="w-3.5 h-3.5" /> Copiar
+                  </button>
+                </header>
+                {!fechado && (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs border-collapse table-fixed" style={{ minWidth: 720 }}>
+                      <colgroup><col style={{ width: "34%" }} />{[0, 1, 2, 3, 4, 5].map((i) => <col key={i} style={{ width: "11%" }} />)}</colgroup>
+                      <thead>
+                        <tr className="text-[10px] uppercase">
+                          <th rowSpan={2} className="text-left px-3 py-1.5 bg-slate-900 text-slate-300 font-semibold">Colaborador</th>
+                          <th colSpan={3} className="px-2 py-1 bg-blue-950/60 text-blue-300 font-bold border-l border-slate-700">1ª quinzena</th>
+                          <th colSpan={3} className="px-2 py-1 bg-violet-950/60 text-violet-300 font-bold border-l border-slate-700">2ª quinzena</th>
+                        </tr>
+                        <tr className="text-[10px]">
+                          {["VR", "VT", "Total", "VR", "VT", "Total"].map((h, i) => (
+                            <th key={i} className={`px-2 py-1 text-right font-semibold ${i < 3 ? "bg-blue-950/30 text-blue-300" : "bg-violet-950/30 text-violet-300"} ${i % 3 === 0 ? "border-l border-slate-700" : ""}`}>{h}</th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {g.linhas.map((l) => (
+                          <tr key={l.id} className="border-t border-slate-800 hover:bg-slate-800/40">
+                            <td className="px-3 py-1.5">
+                              <span className="text-slate-100">{l.nome}</span>
+                              {(l.origem || l.veiculo) && (
+                                <span className="block text-[10px] text-slate-500">{[l.origem, l.veiculo ? "aux. veículo na folha (sem VT no Caju)" : ""].filter(Boolean).join(" · ")}</span>
+                              )}
+                            </td>
+                            <td className="px-2 py-1.5 text-right border-l border-slate-800">{v(l.vr1)}</td>
+                            <td className="px-2 py-1.5 text-right">{v(l.vt1)}</td>
+                            <td className="px-2 py-1.5 text-right bg-blue-950/20">{v(l.vr1 + l.vt1, true)}</td>
+                            <td className="px-2 py-1.5 text-right border-l border-slate-800">{v(l.vr2)}</td>
+                            <td className="px-2 py-1.5 text-right">{v(l.vt2)}</td>
+                            <td className="px-2 py-1.5 text-right bg-violet-950/20">{v(l.vr2 + l.vt2, true)}</td>
+                          </tr>
+                        ))}
+                        {!busca && (
+                          <tr className="border-t-2 border-slate-600 bg-slate-800/60 font-semibold">
+                            <td className="px-3 py-1.5 text-white">Total {g.nome}</td>
+                            <td className="px-2 py-1.5 text-right border-l border-slate-700">{v(g.vr1, true)}</td>
+                            <td className="px-2 py-1.5 text-right">{v(g.vt1, true)}</td>
+                            <td className="px-2 py-1.5 text-right bg-blue-950/40">{v(g.vr1 + g.vt1, true)}</td>
+                            <td className="px-2 py-1.5 text-right border-l border-slate-700">{v(g.vr2, true)}</td>
+                            <td className="px-2 py-1.5 text-right">{v(g.vt2, true)}</td>
+                            <td className="px-2 py-1.5 text-right bg-violet-950/40">{v(g.vr2 + g.vt2, true)}</td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            );
+          })}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
