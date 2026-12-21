@@ -2429,6 +2429,8 @@ export type PlanilhaVRVTColaborador = {
   vtFixoQ2?: number;
   geralVT: number;
   totalGeral: number;
+  /** Quanto a pessoa receberia sem faltas nem ajustes (para destacar quem teve desconto) */
+  base?: { vrQ1: number; vtQ1: number; vrQ2: number; vtQ2: number; diasQ1: number; diasQ2: number; faltasQ1: number; faltasQ2: number };
   /** Dias a mais de VT na 2ª quinzena (ex.: Fábrica Smed AL). */
   vtDiasExtrasQ2?: number;
   /** Feriados da cidade do interior desta pessoa no mês (descontados só dela). */
@@ -2828,6 +2830,20 @@ export async function getPlanilhaVRVT(
     // Se há override manual (customVtQ2), ele representa o valor final — não somar vtExtrasQ2
     const diasVtEfetivosQ2 = customVtQ2 !== undefined ? customVtQ2 : (diasEfetivosQ2 + vtExtrasQ2);
     const diasVtEfetivosQ1 = customVtQ1 !== undefined ? customVtQ1 : diasEfetivosQ1;
+    // Mesma conta para "quanto recebe" e para a base cheia (sem faltas nem ajustes de dias)
+    const calcularValores = (dQ1: number, dQ2: number, dVt1: number, dVt2: number) => {
+      const p1 = diasQ1 > 0 ? dQ1 / diasQ1 : 1;
+      const p2 = diasQ2 > 0 ? dQ2 / diasQ2 : 1;
+      const r = (v: number) => parseFloat(v.toFixed(2));
+      if (temFixoIndividual) return { vrQ1: r(fixoQ1 * p1), vrQ2: r(fixoQ2 * p2), vtQ1: 0, vtQ2: 0 };
+      if (valorFixo > 0) return { vrQ1: r(valorFixo * p1), vrQ2: r(valorFixo * p2), vtQ1: 0, vtQ2: 0 };
+      return {
+        vrQ1: vr > 0 ? r(vr * dQ1) : 0, vrQ2: vr > 0 ? r(vr * dQ2) : 0,
+        vtQ1: temVtFixo ? vtFixoQ1 : vt > 0 ? r(vt * dVt1) : 0,
+        vtQ2: temVtFixo ? vtFixoQ2 : vt > 0 ? r(vt * dVt2) : 0,
+      };
+    };
+    const baseCheia = calcularValores(diasEscalaQ1, diasEscalaQ2, diasEscalaQ1, diasEscalaQ2 + vtExtrasQ2);
     let vrQ1: number, vrQ2: number, vtQ1: number, vtQ2: number;
     if (temFixoIndividual) {
       // Valores fixos independentes por quinzena (ex: Beatriz Rabelo — só Q1)
@@ -2925,6 +2941,7 @@ export async function getPlanilhaVRVT(
       geralVT,
       totalGeral,
       vtDiasExtrasQ2: vtExtrasQ2 || undefined,
+      base: { ...baseCheia, diasQ1: diasEscalaQ1, diasQ2: diasEscalaQ2, faltasQ1: ausenciaQ1, faltasQ2: ausenciaQ2 },
       feriadosLocais: locaisDaPessoa.length ? locaisDaPessoa.map((mr) => ({ data: mr.key, nome: mr.nome, cidade: mr.cidadeNome })) : undefined,
     });
 
