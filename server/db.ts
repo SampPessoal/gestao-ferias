@@ -3147,7 +3147,10 @@ export async function lancarAusenciasEmLote(input: {
     .where(and(eq(ausenciasVRVT.ano, input.ano), eq(ausenciasVRVT.mes, input.mes), inArray(ausenciasVRVT.colaboradorId, ids)));
   const porColab = new Map(existentes.map((e) => [e.colaboradorId, e]));
   const motivo = (input.motivo ?? "").trim();
-  let alterados = 0;
+  // Monta tudo antes e grava de uma vez (antes era uma pessoa por vez e 190 pessoas demoravam)
+  const novos: { colaboradorId: number; ano: number; mes: number; diasAusencia: number; observacao: string | null }[] = [];
+  const apagar: number[] = [];
+  const atualizar: { id: number; dias: number; obs: string | null }[] = [];
   for (const id of ids) {
     const atual = porColab.get(id);
     const antes = atual?.diasAusencia ?? 0;
@@ -3159,16 +3162,23 @@ export async function lancarAusenciasEmLote(input: {
       obs = (obs ? `${obs} | ${marca}` : marca).slice(-500);
     }
     if (atual) {
-      if (depois === 0 && input.modo === "retirar") {
-        await db.delete(ausenciasVRVT).where(eq(ausenciasVRVT.id, atual.id));
-      } else {
-        await db.update(ausenciasVRVT).set({ diasAusencia: depois, observacao: obs || null, updatedAt: new Date() }).where(eq(ausenciasVRVT.id, atual.id));
-      }
+      if (depois === 0 && input.modo === "retirar") apagar.push(atual.id);
+      else atualizar.push({ id: atual.id, dias: depois, obs: obs || null });
     } else {
-      await db.insert(ausenciasVRVT).values({ colaboradorId: id, ano: input.ano, mes: input.mes, diasAusencia: depois, observacao: obs || null });
+      novos.push({ colaboradorId: id, ano: input.ano, mes: input.mes, diasAusencia: depois, observacao: obs || null });
     }
-    alterados++;
   }
+  {
+    const tx = db;
+    if (novos.length) await tx.insert(ausenciasVRVT).values(novos);
+    if (apagar.length) await tx.delete(ausenciasVRVT).where(inArray(ausenciasVRVT.id, apagar));
+    const agora = new Date();
+    for (let i = 0; i < atualizar.length; i += 25) {
+      await Promise.all(atualizar.slice(i, i + 25).map((u) =>
+        tx.update(ausenciasVRVT).set({ diasAusencia: u.dias, observacao: u.obs, updatedAt: agora }).where(eq(ausenciasVRVT.id, u.id))));
+    }
+  }
+  const alterados = novos.length + apagar.length + atualizar.length;
   return { alterados };
 }
 
