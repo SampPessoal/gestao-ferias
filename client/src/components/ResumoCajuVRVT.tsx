@@ -12,10 +12,14 @@ import { usePrivacy } from "@/contexts/PrivacyContext";
 type Pessoa = {
   id: number; nome: string; setorOrigem?: string; tipoRecebimentoCaju?: string | null;
   totalVrQ1: number; totalVtQ1: number; totalVrQ2: number; totalVtQ2: number;
+  base?: { vrQ1: number; vtQ1: number; vrQ2: number; vtQ2: number; faltasQ1?: number; faltasQ2?: number };
 };
 type Bloco = { setorNome: string; empresaNome: string; colaboradores: Pessoa[] };
 
-type Linha = { id: number; nome: string; origem?: string; veiculo: boolean; vr1: number; vt1: number; vr2: number; vt2: number };
+type Base = { vr1: number; vt1: number; vr2: number; vt2: number };
+type Linha = { id: number; nome: string; origem?: string; veiculo: boolean; vr1: number; vt1: number; vr2: number; vt2: number;
+  /** Quanto seria sem desconto (mesma regra do Caju) */
+  cheio: Base; faltas1: number; faltas2: number; desc1: number; desc2: number };
 type Grupo = { nome: string; empresa: string; linhas: Linha[]; vr1: number; vt1: number; vr2: number; vt2: number };
 
 const r2 = (v: number) => Math.round((v || 0) * 100) / 100;
@@ -26,7 +30,13 @@ export function montarResumoCaju(blocos: Bloco[]): Grupo[] {
   return blocos.map((b) => {
     const linhas: Linha[] = b.colaboradores.map((c) => {
       const veiculo = c.tipoRecebimentoCaju === "auxilio_veiculo";
-      return { id: c.id, nome: c.nome, origem: c.setorOrigem, veiculo, vr1: r2(c.totalVrQ1), vt1: veiculo ? 0 : r2(c.totalVtQ1), vr2: r2(c.totalVrQ2), vt2: veiculo ? 0 : r2(c.totalVtQ2) };
+      const vr1 = r2(c.totalVrQ1), vt1 = veiculo ? 0 : r2(c.totalVtQ1), vr2 = r2(c.totalVrQ2), vt2 = veiculo ? 0 : r2(c.totalVtQ2);
+      const b = c.base;
+      const cheio = b ? { vr1: r2(b.vrQ1), vt1: veiculo ? 0 : r2(b.vtQ1), vr2: r2(b.vrQ2), vt2: veiculo ? 0 : r2(b.vtQ2) } : { vr1, vt1, vr2, vt2 };
+      const falta = (real: number, base: number) => (base - real > 0.009 ? r2(base - real) : 0);
+      return { id: c.id, nome: c.nome, origem: c.setorOrigem, veiculo, vr1, vt1, vr2, vt2, cheio,
+        faltas1: b?.faltasQ1 ?? 0, faltas2: b?.faltasQ2 ?? 0,
+        desc1: r2(falta(vr1, cheio.vr1) + falta(vt1, cheio.vt1)), desc2: r2(falta(vr2, cheio.vr2) + falta(vt2, cheio.vt2)) };
     });
     const soma = (k: "vr1" | "vt1" | "vr2" | "vt2") => r2(linhas.reduce((a, l) => a + l[k], 0));
     return { nome: b.setorNome, empresa: b.empresaNome, linhas, vr1: soma("vr1"), vt1: soma("vt1"), vr2: soma("vr2"), vt2: soma("vt2") };
@@ -40,18 +50,33 @@ export function ResumoCajuVRVT({ open, onClose, blocos, mesNome, ano, tipo }: {
   const [busca, setBusca] = useState("");
   const [fechados, setFechados] = useState<Set<string>>(new Set());
   const [empresa, setEmpresa] = useState<string>("");
+  const [soDesconto, setSoDesconto] = useState(false);
   const todos = useMemo(() => montarResumoCaju(blocos), [blocos]);
   const empresas = useMemo(() => Array.from(new Set(todos.map((g) => g.empresa))).sort((a, b) => a.localeCompare(b, "pt-BR")), [todos]);
   const grupos = useMemo(() => (empresa ? todos.filter((g) => g.empresa === empresa) : todos), [todos, empresa]);
   const nomeEmpresa = (e: string) => e.toLowerCase().replace(/(^|\s)\S/g, (l) => l.toUpperCase());
+  const comDesconto = (l: Linha) => l.desc1 > 0 || l.desc2 > 0;
+  const qtdDesconto = useMemo(() => grupos.reduce((a, g) => a + g.linhas.filter(comDesconto).length, 0), [grupos]);
+  const filtrando = !!busca.trim() || soDesconto;
   const visiveis = useMemo(() => {
-    if (!busca.trim()) return grupos;
-    return grupos.map((g) => ({ ...g, linhas: g.linhas.filter((l) => contemTexto(l.nome, busca)) })).filter((g) => g.linhas.length);
-  }, [grupos, busca]);
+    if (!filtrando) return grupos;
+    return grupos.map((g) => ({ ...g, linhas: g.linhas.filter((l) => (!busca.trim() || contemTexto(l.nome, busca)) && (!soDesconto || comDesconto(l))) })).filter((g) => g.linhas.length);
+  }, [grupos, busca, soDesconto, filtrando]);
 
   const geral = useMemo(() => grupos.reduce((a, g) => ({ vr1: a.vr1 + g.vr1, vt1: a.vt1 + g.vt1, vr2: a.vr2 + g.vr2, vt2: a.vt2 + g.vt2, pessoas: a.pessoas + g.linhas.length }),
     { vr1: 0, vt1: 0, vr2: 0, vt2: 0, pessoas: 0 }), [grupos]);
 
+  /** Valor da pessoa: vermelho quando ficou abaixo do valor cheio */
+  const vc = (n: number, cheio: number, forte = false) => {
+    const menos = cheio - n > 0.009;
+    if (!menos) return v(n, forte);
+    return (
+      <span className="inline-flex flex-col items-end leading-tight" title={`Sem desconto seria R$ ${brl(cheio)} · descontar R$ ${brl(cheio - n)}`}>
+        <span className="font-semibold text-red-400">{n ? (hidden ? "•••" : brl(n)) : "0,00"}</span>
+        <span className="text-[9px] text-red-400/70">de {hidden ? "•••" : brl(cheio)}</span>
+      </span>
+    );
+  };
   const v = (n: number, forte = false) => (n ? <span className={forte ? "font-semibold text-white" : "text-slate-200"}>{hidden ? "•••" : brl(n)}</span> : <span className="text-slate-600">—</span>);
 
   function copiar(g: Grupo) {
@@ -78,7 +103,7 @@ export function ResumoCajuVRVT({ open, onClose, blocos, mesNome, ano, tipo }: {
           </DialogTitle>
           <p className="text-xs text-slate-400">
             {tipo === "pedido" ? "Por grupo da Relação de Pedido (empresa + Live/Fábrica)" : "Por setor da Relação da Contabilidade"} · {geral.pessoas} pessoas.
-            Valores já com as faltas descontadas. Quem recebe auxílio veículo fica sem VT aqui (é pago na folha).
+            Valores já com as faltas descontadas; <span className="text-red-400 font-semibold">em vermelho</span> quem recebe menos que o valor cheio (tem desconto). Quem recebe auxílio veículo fica sem VT aqui (é pago na folha).
           </p>
           {empresas.length > 1 && (
             <div role="tablist" aria-label="Empresa" className="flex flex-wrap gap-1.5 pt-2">
@@ -95,17 +120,26 @@ export function ResumoCajuVRVT({ open, onClose, blocos, mesNome, ano, tipo }: {
             <Card titulo="2ª quinzena" vr={geral.vr2} vt={geral.vt2} destaque="border-violet-800/60 bg-violet-950/40 text-violet-300" />
             <Card titulo={empresa ? `Total Caju ${nomeEmpresa(empresa)}` : "Total Caju do mês"} vr={geral.vr1 + geral.vr2} vt={geral.vt1 + geral.vt2} destaque="border-emerald-800/60 bg-emerald-950/40 text-emerald-300" />
           </div>
-          <div className="relative pt-2">
-            <Search className="absolute left-2.5 top-1/2 mt-1 -translate-y-1/2 w-3.5 h-3.5 text-slate-500" />
+          <div className="flex flex-col sm:flex-row gap-2 pt-2">
+          {qtdDesconto > 0 && (
+            <button type="button" onClick={() => setSoDesconto((x) => !x)} aria-pressed={soDesconto}
+              className={`shrink-0 inline-flex items-center justify-center gap-1.5 rounded-md border px-3 h-8 text-xs font-semibold transition-colors ${soDesconto ? "bg-red-600 border-red-500 text-white" : "border-red-800/70 bg-red-950/40 text-red-300 hover:bg-red-950/70"}`}>
+              <span className="h-2 w-2 rounded-full bg-red-400" /> {soDesconto ? "Mostrando só quem descontar" : `Ver só quem descontar (${qtdDesconto})`}
+            </button>
+          )}
+          <div className="relative flex-1">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500" />
             <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Procurar pessoa…" className="h-8 pl-8 text-xs bg-slate-900/80 border-slate-700 text-slate-200 placeholder:text-slate-500 dark:bg-slate-900/80 focus-visible:ring-1 focus-visible:ring-emerald-600/60" />
-            {busca && <button type="button" onClick={() => setBusca("")} className="absolute right-2 top-1/2 mt-1 -translate-y-1/2 text-slate-500 hover:text-slate-300" aria-label="Limpar busca"><X className="w-3.5 h-3.5" /></button>}
+            {busca && <button type="button" onClick={() => setBusca("")} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300" aria-label="Limpar busca"><X className="w-3.5 h-3.5" /></button>}
+          </div>
           </div>
         </DialogHeader>
 
         <div className="sm:overflow-y-auto px-4 sm:px-5 py-4 space-y-4">
           {visiveis.length === 0 && <p className="text-center text-sm text-slate-500 py-8">Ninguém encontrado.</p>}
           {visiveis.map((g) => {
-            const fechado = fechados.has(g.nome) && !busca;
+            const fechado = fechados.has(g.nome) && !filtrando;
+            const nDesc = g.linhas.filter(comDesconto).length;
             return (
               <section key={g.nome} className="rounded-lg border border-slate-700/70 overflow-hidden">
                 <header className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2 bg-slate-800/70">
@@ -113,6 +147,7 @@ export function ResumoCajuVRVT({ open, onClose, blocos, mesNome, ano, tipo }: {
                     {fechado ? <ChevronRight className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />} {g.nome}
                     <span className="text-[11px] font-normal text-slate-400">· {g.linhas.length} {g.linhas.length === 1 ? "pessoa" : "pessoas"}</span>
                   </button>
+                  {nDesc > 0 && <span className="rounded-full bg-red-600/20 border border-red-700/60 px-2 py-px text-[10px] font-semibold text-red-300">{nDesc} para descontar</span>}
                   <span className="text-xs text-blue-300">1ª: <strong>R$ {hidden ? "•••" : brl(g.vr1 + g.vt1)}</strong></span>
                   <span className="text-xs text-violet-300">2ª: <strong>R$ {hidden ? "•••" : brl(g.vr2 + g.vt2)}</strong></span>
                   <span className="text-xs text-emerald-300">Total: <strong>R$ {hidden ? "•••" : brl(g.vr1 + g.vt1 + g.vr2 + g.vt2)}</strong></span>
@@ -137,23 +172,36 @@ export function ResumoCajuVRVT({ open, onClose, blocos, mesNome, ano, tipo }: {
                         </tr>
                       </thead>
                       <tbody>
-                        {g.linhas.map((l) => (
-                          <tr key={l.id} className="border-t border-slate-800 hover:bg-slate-800/40">
-                            <td className="px-3 py-1.5">
-                              <span className="text-slate-100">{l.nome}</span>
-                              {(l.origem || l.veiculo) && (
-                                <span className="block text-[10px] text-slate-500">{[l.origem, l.veiculo ? "aux. veículo na folha (sem VT no Caju)" : ""].filter(Boolean).join(" · ")}</span>
+                        {g.linhas.map((l) => {
+                          const desc = comDesconto(l);
+                          const quando = [l.desc1 > 0 ? `1ª −${hidden ? "•••" : brl(l.desc1)}` : "", l.desc2 > 0 ? `2ª −${hidden ? "•••" : brl(l.desc2)}` : ""].filter(Boolean).join(" · ");
+                          const faltas = l.faltas1 + l.faltas2;
+                          return (
+                          <tr key={l.id} className={`border-t border-slate-800 ${desc ? "bg-red-950/30 hover:bg-red-950/45" : "hover:bg-slate-800/40"}`}>
+                            <td className={`px-3 py-1.5 ${desc ? "border-l-[3px] border-l-red-500" : ""}`}>
+                              <span className={desc ? "font-semibold text-red-300" : "text-slate-100"}>{l.nome}</span>
+                              {desc && (
+                                <span className="ml-1.5 inline-block rounded bg-red-600/90 px-1.5 py-px text-[9px] font-bold uppercase tracking-wide text-white align-middle">
+                                  Descontar
+                                </span>
+                              )}
+                              {(desc || l.origem || l.veiculo) && (
+                                <span className="block text-[10px] text-slate-500">
+                                  {desc && <span className="text-red-400">{quando}{faltas > 0 ? ` (${faltas} ${faltas === 1 ? "falta" : "faltas"})` : ""}{l.origem || l.veiculo ? " · " : ""}</span>}
+                                  {[l.origem, l.veiculo ? "aux. veículo na folha (sem VT no Caju)" : ""].filter(Boolean).join(" · ")}
+                                </span>
                               )}
                             </td>
-                            <td className="px-2 py-1.5 text-right border-l border-slate-800">{v(l.vr1)}</td>
-                            <td className="px-2 py-1.5 text-right">{v(l.vt1)}</td>
-                            <td className="px-2 py-1.5 text-right bg-blue-950/20">{v(l.vr1 + l.vt1, true)}</td>
-                            <td className="px-2 py-1.5 text-right border-l border-slate-800">{v(l.vr2)}</td>
-                            <td className="px-2 py-1.5 text-right">{v(l.vt2)}</td>
-                            <td className="px-2 py-1.5 text-right bg-violet-950/20">{v(l.vr2 + l.vt2, true)}</td>
+                            <td className="px-2 py-1.5 text-right border-l border-slate-800">{vc(l.vr1, l.cheio.vr1)}</td>
+                            <td className="px-2 py-1.5 text-right">{vc(l.vt1, l.cheio.vt1)}</td>
+                            <td className="px-2 py-1.5 text-right bg-blue-950/20">{vc(l.vr1 + l.vt1, l.cheio.vr1 + l.cheio.vt1, true)}</td>
+                            <td className="px-2 py-1.5 text-right border-l border-slate-800">{vc(l.vr2, l.cheio.vr2)}</td>
+                            <td className="px-2 py-1.5 text-right">{vc(l.vt2, l.cheio.vt2)}</td>
+                            <td className="px-2 py-1.5 text-right bg-violet-950/20">{vc(l.vr2 + l.vt2, l.cheio.vr2 + l.cheio.vt2, true)}</td>
                           </tr>
-                        ))}
-                        {!busca && (
+                          );
+                        })}
+                        {!filtrando && (
                           <tr className="border-t-2 border-slate-600 bg-slate-800/60 font-semibold">
                             <td className="px-3 py-1.5 text-white">Total {g.nome}</td>
                             <td className="px-2 py-1.5 text-right border-l border-slate-700">{v(g.vr1, true)}</td>
