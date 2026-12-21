@@ -2900,8 +2900,10 @@ export async function getPlanilhaVRVT(
         vtQ2 = vt > 0 ? parseFloat((vt * diasVtEfetivosQ2).toFixed(2)) : 0; // usa dias extras de VT
       }
     }
-    const totalQ1 = parseFloat((vrQ1 + vtQ1).toFixed(2));
-    const totalQ2 = parseFloat((vrQ2 + vtQ2).toFixed(2));
+    // Auxílio veículo (VT fixo pago na folha) aparece na linha, mas NÃO soma nos totais da pessoa — igual aos totais do setor
+    const veiculoForaDoTotal = temVtFixo && c.tipoRecebimentoCaju === "auxilio_veiculo";
+    const totalQ1 = parseFloat((vrQ1 + (veiculoForaDoTotal ? 0 : vtQ1)).toFixed(2));
+    const totalQ2 = parseFloat((vrQ2 + (veiculoForaDoTotal ? 0 : vtQ2)).toFixed(2));
     const geralVR = parseFloat((vrQ1 + vrQ2).toFixed(2));
     // Desconto VR conforme tipo do colaborador
     const tipoDesc = c.tipoDescontoVR ?? 'pct10';
@@ -2915,7 +2917,7 @@ export async function getPlanilhaVRVT(
       descontoVR = parseFloat((geralVR * 0.1).toFixed(2));
     }
     const geralVT = parseFloat((vtQ1 + vtQ2).toFixed(2));
-    const totalGeral = parseFloat((geralVR + geralVT).toFixed(2));
+    const totalGeral = parseFloat((geralVR + (veiculoForaDoTotal ? 0 : geralVT)).toFixed(2));
 
     const setorKey = `${c.empresaId ?? 0}_${c.setorId ?? 0}`;
     if (!setorMap.has(setorKey)) {
