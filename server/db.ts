@@ -2430,7 +2430,7 @@ export type PlanilhaVRVTColaborador = {
   geralVT: number;
   totalGeral: number;
   /** Quanto a pessoa receberia sem faltas nem ajustes (para destacar quem teve desconto) */
-  base?: { vrQ1: number; vtQ1: number; vrQ2: number; vtQ2: number; diasQ1: number; diasQ2: number; faltasQ1: number; faltasQ2: number };
+  base?: { vrQ1: number; vtQ1: number; vrQ2: number; vtQ2: number; diasQ1: number; diasQ2: number; faltasQ1: number; faltasQ2: number; motivos: string[] };
   /** Dias a mais de VT na 2ª quinzena (ex.: Fábrica Smed AL). */
   vtDiasExtrasQ2?: number;
   /** Feriados da cidade do interior desta pessoa no mês (descontados só dela). */
@@ -2615,9 +2615,14 @@ export async function getPlanilhaVRVT(
   const ausencias = await getAusenciasDoMes(ano, mes);
   const ausenciaMap = new Map<number, number>(); // colaboradorId -> diasAusencia total
   const ausenciaManualMap = new Map<number, number>(); // colaboradorId -> dias inseridos manualmente
+  // Motivo de cada desconto, para mostrar ao passar o mouse no Resumo do Caju
+  const motivosMap = new Map<number, string[]>();
+  const addMotivo = (id: number, t: string) => { const l = motivosMap.get(id) ?? []; l.push(t); motivosMap.set(id, l); };
+  const dm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
   for (const a of ausencias) {
     ausenciaMap.set(a.colaboradorId, a.diasAusencia);
     ausenciaManualMap.set(a.colaboradorId, a.diasAusencia);
+    if (a.diasAusencia > 0) addMotivo(a.colaboradorId, `Falta/desconto lançado na planilha: ${a.diasAusencia} dia(s)${a.observacao ? ` — ${a.observacao}` : ""}`);
   }
 
   const ultimoDiaMes = new Date(ano, mes, 0).getDate();
@@ -2671,6 +2676,9 @@ export async function getPlanilhaVRVT(
       ferias.colaboradorId,
       (ausenciaFeriasMap.get(ferias.colaboradorId) ?? 0) + diasUteisFeriasNoMes
     );
+    const voltaNoMes = dataFimStr <= fimMesStr;
+    const saiuAntes = dataSaidaStr < inicioMesStr;
+    addMotivo(ferias.colaboradorId, `${saiuAntes && voltaNoMes ? "Retorno de férias" : "Férias"} de ${dm(dataSaidaStr)} a ${dm(dataFimStr)}: ${diasUteisFeriasNoMes} dia(s) útil(eis) neste mês`);
   }
 
   // Buscar atestados de afastamento integral do mês ANTERIOR e somar às ausências
@@ -2724,6 +2732,8 @@ export async function getPlanilhaVRVT(
       atest.colaboradorId,
       (ausenciaAtestadoMap.get(atest.colaboradorId) ?? 0) + diasUteis
     );
+    const ini = toDateStrSafe(atest.dataInicio), fim = toDateStrSafe(atest.dataFim);
+    addMotivo(atest.colaboradorId, `Atestado${ini ? ` de ${dm(ini)}${fim && fim !== ini ? ` a ${dm(fim)}` : ""}` : ""} (mês anterior): ${diasUteis} dia(s)`);
   }
   // Buscar dias customizados do mês
   const diasCustom = await getDiasCustomDoMes(ano, mes);
@@ -2843,7 +2853,23 @@ export async function getPlanilhaVRVT(
         vtQ2: temVtFixo ? vtFixoQ2 : vt > 0 ? r(vt * dVt2) : 0,
       };
     };
-    const baseCheia = calcularValores(diasEscalaQ1, diasEscalaQ2, diasEscalaQ1, diasEscalaQ2 + vtExtrasQ2);
+    // Base = padrão do mês (dias úteis gerais), para mostrar TODO desconto: feriado local, admissão, férias, faltas…
+    const baseCheia = calcularValores(diasQ1, diasQ2, diasQ1, diasQ2 + vtExtrasQ2);
+    const motivos = [...(motivosMap.get(c.id) ?? [])];
+    if (!mesmoQueBase && !c.escalaDias) {
+      const proprio = calcularDiasUteisQuinzenas(ano, mes, feriadosDaPessoa);
+      const menos = proprio.total - (diasQ1 + diasQ2);
+      for (const mr of locaisDaPessoa) motivos.push(`Feriado ${mr.cidadeNome ? `em ${mr.cidadeNome}` : "do setor"}: ${dm(mr.key)} — ${mr.nome}`);
+      if (menos < 0 && !locaisDaPessoa.length) motivos.push(`Feriado próprio: ${-menos} dia(s) útil(eis) a menos que o padrão`);
+    }
+    if (c.escalaDias) motivos.push(`Escala própria: ${diasEscalaQ1 + diasEscalaQ2} dia(s) no mês`);
+    if (c.admissao) {
+      const ad = parseDateCol(c.admissao);
+      if (ad.getUTCFullYear() === ano && ad.getUTCMonth() + 1 === mes && ad.getUTCDate() > 1)
+        motivos.push(`Admitido em ${String(ad.getUTCDate()).padStart(2, "0")}/${String(mes).padStart(2, "0")}: conta só a partir da admissão`);
+    }
+    for (const [k, rot] of [[customVrQ1, "VR 1ª"], [customVrQ2, "VR 2ª"], [customVtQ1, "VT 1ª"], [customVtQ2, "VT 2ª"]] as const)
+      if (k !== undefined) motivos.push(`Dias editados à mão na planilha: ${rot} quinzena = ${k} dia(s)`);
     let vrQ1: number, vrQ2: number, vtQ1: number, vtQ2: number;
     if (temFixoIndividual) {
       // Valores fixos independentes por quinzena (ex: Beatriz Rabelo — só Q1)
@@ -2941,7 +2967,7 @@ export async function getPlanilhaVRVT(
       geralVT,
       totalGeral,
       vtDiasExtrasQ2: vtExtrasQ2 || undefined,
-      base: { ...baseCheia, diasQ1: diasEscalaQ1, diasQ2: diasEscalaQ2, faltasQ1: ausenciaQ1, faltasQ2: ausenciaQ2 },
+      base: { ...baseCheia, diasQ1, diasQ2, faltasQ1: ausenciaQ1, faltasQ2: ausenciaQ2, motivos },
       feriadosLocais: locaisDaPessoa.length ? locaisDaPessoa.map((mr) => ({ data: mr.key, nome: mr.nome, cidade: mr.cidadeNome })) : undefined,
     });
 
