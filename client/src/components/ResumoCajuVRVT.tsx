@@ -16,7 +16,7 @@ type Pessoa = {
 type Bloco = { setorNome: string; empresaNome: string; colaboradores: Pessoa[] };
 
 type Linha = { id: number; nome: string; origem?: string; veiculo: boolean; vr1: number; vt1: number; vr2: number; vt2: number };
-type Grupo = { nome: string; linhas: Linha[]; vr1: number; vt1: number; vr2: number; vt2: number };
+type Grupo = { nome: string; empresa: string; linhas: Linha[]; vr1: number; vt1: number; vr2: number; vt2: number };
 
 const r2 = (v: number) => Math.round((v || 0) * 100) / 100;
 const brl = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -29,7 +29,7 @@ export function montarResumoCaju(blocos: Bloco[]): Grupo[] {
       return { id: c.id, nome: c.nome, origem: c.setorOrigem, veiculo, vr1: r2(c.totalVrQ1), vt1: veiculo ? 0 : r2(c.totalVtQ1), vr2: r2(c.totalVrQ2), vt2: veiculo ? 0 : r2(c.totalVtQ2) };
     });
     const soma = (k: "vr1" | "vt1" | "vr2" | "vt2") => r2(linhas.reduce((a, l) => a + l[k], 0));
-    return { nome: b.setorNome, linhas, vr1: soma("vr1"), vt1: soma("vt1"), vr2: soma("vr2"), vt2: soma("vt2") };
+    return { nome: b.setorNome, empresa: b.empresaNome, linhas, vr1: soma("vr1"), vt1: soma("vt1"), vr2: soma("vr2"), vt2: soma("vt2") };
   });
 }
 
@@ -39,7 +39,11 @@ export function ResumoCajuVRVT({ open, onClose, blocos, mesNome, ano, tipo }: {
   const { hidden } = usePrivacy();
   const [busca, setBusca] = useState("");
   const [fechados, setFechados] = useState<Set<string>>(new Set());
-  const grupos = useMemo(() => montarResumoCaju(blocos), [blocos]);
+  const [empresa, setEmpresa] = useState<string>("");
+  const todos = useMemo(() => montarResumoCaju(blocos), [blocos]);
+  const empresas = useMemo(() => Array.from(new Set(todos.map((g) => g.empresa))).sort((a, b) => a.localeCompare(b, "pt-BR")), [todos]);
+  const grupos = useMemo(() => (empresa ? todos.filter((g) => g.empresa === empresa) : todos), [todos, empresa]);
+  const nomeEmpresa = (e: string) => e.toLowerCase().replace(/(^|\s)\S/g, (l) => l.toUpperCase());
   const visiveis = useMemo(() => {
     if (!busca.trim()) return grupos;
     return grupos.map((g) => ({ ...g, linhas: g.linhas.filter((l) => contemTexto(l.nome, busca)) })).filter((g) => g.linhas.length);
@@ -76,10 +80,20 @@ export function ResumoCajuVRVT({ open, onClose, blocos, mesNome, ano, tipo }: {
             {tipo === "pedido" ? "Por grupo da Relação de Pedido (empresa + Live/Fábrica)" : "Por setor da Relação da Contabilidade"} · {geral.pessoas} pessoas.
             Valores já com as faltas descontadas. Quem recebe auxílio veículo fica sem VT aqui (é pago na folha).
           </p>
+          {empresas.length > 1 && (
+            <div role="tablist" aria-label="Empresa" className="flex flex-wrap gap-1.5 pt-2">
+              {["", ...empresas].map((e) => (
+                <button key={e || "todas"} type="button" role="tab" aria-selected={empresa === e} onClick={() => setEmpresa(e)}
+                  className={`rounded-full px-3 py-1 text-xs font-semibold border transition-colors ${empresa === e ? "bg-emerald-600 border-emerald-500 text-white" : "border-slate-600 text-slate-300 hover:bg-slate-700/60"}`}>
+                  {e ? nomeEmpresa(e) : "Todas as empresas"}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="grid grid-cols-3 gap-2 pt-2">
             <Card titulo="1ª quinzena" vr={geral.vr1} vt={geral.vt1} destaque="border-blue-800/60 bg-blue-950/40 text-blue-300" />
             <Card titulo="2ª quinzena" vr={geral.vr2} vt={geral.vt2} destaque="border-violet-800/60 bg-violet-950/40 text-violet-300" />
-            <Card titulo="Total Caju do mês" vr={geral.vr1 + geral.vr2} vt={geral.vt1 + geral.vt2} destaque="border-emerald-800/60 bg-emerald-950/40 text-emerald-300" />
+            <Card titulo={empresa ? `Total Caju ${nomeEmpresa(empresa)}` : "Total Caju do mês"} vr={geral.vr1 + geral.vr2} vt={geral.vt1 + geral.vt2} destaque="border-emerald-800/60 bg-emerald-950/40 text-emerald-300" />
           </div>
           <div className="relative pt-2">
             <Search className="absolute left-2.5 top-1/2 mt-1 -translate-y-1/2 w-3.5 h-3.5 text-slate-500" />
