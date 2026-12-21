@@ -8,20 +8,36 @@ import { ChevronDown, ChevronRight, Copy, Search, Wallet, X } from "lucide-react
 import { toast } from "sonner";
 import { contemTexto } from "@/lib/busca";
 import { usePrivacy } from "@/contexts/PrivacyContext";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 type Pessoa = {
   id: number; nome: string; setorOrigem?: string; tipoRecebimentoCaju?: string | null;
   totalVrQ1: number; totalVtQ1: number; totalVrQ2: number; totalVtQ2: number;
-  base?: { vrQ1: number; vtQ1: number; vrQ2: number; vtQ2: number; faltasQ1?: number; faltasQ2?: number };
+  base?: { vrQ1: number; vtQ1: number; vrQ2: number; vtQ2: number; faltasQ1?: number; faltasQ2?: number; motivos?: string[] };
 };
 type Bloco = { setorNome: string; empresaNome: string; colaboradores: Pessoa[] };
 
 type Base = { vr1: number; vt1: number; vr2: number; vt2: number };
 type Linha = { id: number; nome: string; origem?: string; veiculo: boolean; vr1: number; vt1: number; vr2: number; vt2: number;
   /** Quanto seria sem desconto (mesma regra do Caju) */
-  cheio: Base; faltas1: number; faltas2: number; desc1: number; desc2: number };
+  cheio: Base; faltas1: number; faltas2: number; desc1: number; desc2: number; motivos: string[] };
 type Grupo = { nome: string; empresa: string; linhas: Linha[]; vr1: number; vt1: number; vr2: number; vt2: number };
 
+/** Etiqueta curta do(s) motivo(s): "férias", "feriado 02/01", "atestado"… */
+function resumoMotivo(m: string[]): string {
+  const t = m.map((x) => {
+    if (/^Retorno de férias/.test(x)) return "retorno de férias";
+    if (/^Férias/.test(x)) return "férias";
+    if (/^Feriado/.test(x)) return "feriado " + (x.match(/\d{2}\/\d{2}/)?.[0] ?? "");
+    if (/^Atestado/.test(x)) return "atestado";
+    if (/^Falta/.test(x)) return "falta";
+    if (/^Admitido/.test(x)) return "admissão";
+    if (/^Escala/.test(x)) return "escala";
+    if (/^Dias editados/.test(x)) return "dias editados";
+    return "";
+  }).filter(Boolean);
+  return Array.from(new Set(t.map((x) => x.trim()))).join(", ");
+}
 const r2 = (v: number) => Math.round((v || 0) * 100) / 100;
 const brl = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -35,7 +51,7 @@ export function montarResumoCaju(blocos: Bloco[]): Grupo[] {
       const cheio = b ? { vr1: r2(b.vrQ1), vt1: veiculo ? 0 : r2(b.vtQ1), vr2: r2(b.vrQ2), vt2: veiculo ? 0 : r2(b.vtQ2) } : { vr1, vt1, vr2, vt2 };
       const falta = (real: number, base: number) => (base - real > 0.009 ? r2(base - real) : 0);
       return { id: c.id, nome: c.nome, origem: c.setorOrigem, veiculo, vr1, vt1, vr2, vt2, cheio,
-        faltas1: b?.faltasQ1 ?? 0, faltas2: b?.faltasQ2 ?? 0,
+        faltas1: b?.faltasQ1 ?? 0, faltas2: b?.faltasQ2 ?? 0, motivos: b?.motivos ?? [],
         desc1: r2(falta(vr1, cheio.vr1) + falta(vt1, cheio.vt1)), desc2: r2(falta(vr2, cheio.vr2) + falta(vt2, cheio.vt2)) };
     });
     const soma = (k: "vr1" | "vt1" | "vr2" | "vt2") => r2(linhas.reduce((a, l) => a + l[k], 0));
@@ -135,6 +151,7 @@ export function ResumoCajuVRVT({ open, onClose, blocos, mesNome, ano, tipo }: {
           </div>
         </DialogHeader>
 
+        <TooltipProvider>
         <div className="sm:overflow-y-auto px-4 sm:px-5 py-4 space-y-4">
           {visiveis.length === 0 && <p className="text-center text-sm text-slate-500 py-8">Ninguém encontrado.</p>}
           {visiveis.map((g) => {
@@ -179,15 +196,29 @@ export function ResumoCajuVRVT({ open, onClose, blocos, mesNome, ano, tipo }: {
                           return (
                           <tr key={l.id} className={`border-t border-slate-800 ${desc ? "bg-red-950/30 hover:bg-red-950/45" : "hover:bg-slate-800/40"}`}>
                             <td className={`px-3 py-1.5 ${desc ? "border-l-[3px] border-l-red-500" : ""}`}>
-                              <span className={desc ? "font-semibold text-red-300" : "text-slate-100"}>{l.nome}</span>
-                              {desc && (
-                                <span className="ml-1.5 inline-block rounded bg-red-600/90 px-1.5 py-px text-[9px] font-bold uppercase tracking-wide text-white align-middle">
-                                  Descontar
-                                </span>
-                              )}
+                              {desc ? (
+                                <Tooltip delayDuration={100}>
+                                  <TooltipTrigger asChild>
+                                    <span className="cursor-help">
+                                      <span className="font-semibold text-red-300 underline decoration-dotted decoration-red-400/60 underline-offset-2">{l.nome}</span>
+                                      <span className="ml-1.5 inline-block rounded bg-red-600/90 px-1.5 py-px text-[9px] font-bold uppercase tracking-wide text-white align-middle">Descontar ⓘ</span>
+                                    </span>
+                                  </TooltipTrigger>
+                                  <TooltipContent side="right" align="start" className="max-w-sm bg-slate-900 border border-red-800/70 text-slate-100 p-3">
+                                    <p className="text-xs font-bold text-red-300 mb-1">Por que descontar</p>
+                                    <ul className="space-y-1 text-[11px] leading-snug list-disc pl-4">
+                                      {(l.motivos.length ? l.motivos : ["Valor abaixo do padrão do mês — confira o cadastro de VR/VT da pessoa."]).map((m, i) => <li key={i}>{m}</li>)}
+                                    </ul>
+                                    <p className="mt-2 text-[11px] text-slate-300 border-t border-slate-700 pt-1.5">
+                                      {l.desc1 > 0 && <>1ª quinzena: <strong className="text-red-300">−R$ {hidden ? "•••" : brl(l.desc1)}</strong> (de {hidden ? "•••" : brl(l.cheio.vr1 + l.cheio.vt1)}). </>}
+                                      {l.desc2 > 0 && <>2ª quinzena: <strong className="text-red-300">−R$ {hidden ? "•••" : brl(l.desc2)}</strong> (de {hidden ? "•••" : brl(l.cheio.vr2 + l.cheio.vt2)}).</>}
+                                    </p>
+                                  </TooltipContent>
+                                </Tooltip>
+                              ) : <span className="text-slate-100">{l.nome}</span>}
                               {(desc || l.origem || l.veiculo) && (
                                 <span className="block text-[10px] text-slate-500">
-                                  {desc && <span className="text-red-400">{quando}{faltas > 0 ? ` (${faltas} ${faltas === 1 ? "falta" : "faltas"})` : ""}{l.origem || l.veiculo ? " · " : ""}</span>}
+                                  {desc && <span className="text-red-400">{quando}{l.motivos.length ? ` — ${resumoMotivo(l.motivos)}` : faltas > 0 ? ` (${faltas} ${faltas === 1 ? "falta" : "faltas"})` : ""}{l.origem || l.veiculo ? " · " : ""}</span>}
                                   {[l.origem, l.veiculo ? "aux. veículo na folha (sem VT no Caju)" : ""].filter(Boolean).join(" · ")}
                                 </span>
                               )}
@@ -220,6 +251,7 @@ export function ResumoCajuVRVT({ open, onClose, blocos, mesNome, ano, tipo }: {
             );
           })}
         </div>
+        </TooltipProvider>
       </DialogContent>
     </Dialog>
   );
