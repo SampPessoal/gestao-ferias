@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Spinner } from "@/components/ui/spinner";
 import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { FileSpreadsheet, Download, ChevronDown, ChevronUp, Building2, Users, UserMinus, TrendingUp, Bus, Utensils, AlertCircle, UserPlus, UserX, Search, X, Pencil, CalendarPlus, ChevronRight, ChevronLeft, Calendar, CalendarX2, Layers, Sparkles, RefreshCw, Trash2, CalendarMinus } from "lucide-react";
+import { FileSpreadsheet, Download, ChevronDown, ChevronUp, Building2, Users, UserMinus, TrendingUp, Bus, Utensils, AlertCircle, UserPlus, UserX, Search, X, Pencil, CalendarPlus, ChevronRight, ChevronLeft, Calendar, CalendarX2, Layers, Sparkles, RefreshCw, Trash2, CalendarMinus, Wallet } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -19,6 +19,7 @@ import { mascaraInteiro } from "@/lib/mascaras";
 import { contemTexto } from "@/lib/busca";
 import { RelacaoFinanceiraVRVT } from "@/components/RelacaoFinanceiraVRVT";
 import { DescontosLoteVRVT } from "@/components/DescontosLoteVRVT";
+import { ResumoCajuVRVT } from "@/components/ResumoCajuVRVT";
 const MESES = [
   "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
   "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro",
@@ -1068,6 +1069,7 @@ export default function PlanilhaVRVT() {
   // Abas: Relação de Pedido (empresa + Live/Fábrica), Relação da Contabilidade (por setor), Relação Financeira
   const [aba, setAba] = useState<"pedido" | "contabilidade" | "financeira">("pedido");
   const [descontosAberto, setDescontosAberto] = useState(false);
+  const [resumoCajuAberto, setResumoCajuAberto] = useState(false);
   // Setores com colaboradores filtrados pela busca (usado na renderização e no Excel)
   const setoresVisiveis = useMemo(() => {
     if (!buscaColaborador.trim()) return setoresFiltrados;
@@ -1119,6 +1121,7 @@ export default function PlanilhaVRVT() {
     // Barra de controles vai via Portal para o slot sticky do DashboardLayout
     <>
     <ModalGerenciarColaboradores open={modalAberto} onClose={() => setModalAberto(false)} mes={mes} ano={ano} />
+    <ResumoCajuVRVT open={resumoCajuAberto} onClose={() => setResumoCajuAberto(false)} blocos={blocos as any} mesNome={MESES[mes - 1]} ano={ano} tipo={aba === "contabilidade" ? "contabilidade" : "pedido"} />
     <DescontosLoteVRVT open={descontosAberto} onClose={() => setDescontosAberto(false)} ano={ano} mes={mes} setores={setoresFiltrados} />
     {/* Portal: injeta a barra de controles no bloco sticky da topbar */}
     {stickySlot && createPortal(
@@ -1526,13 +1529,21 @@ export default function PlanilhaVRVT() {
         ) : (
           <>
             {/* ── Abas ──────────────────────────────────────────────────── */}
-            <div role="tablist" aria-label="Relações da planilha" className="flex flex-wrap gap-1 mb-3 p-1 rounded-lg bg-slate-800/60 border border-slate-700/50 w-fit">
+            <div className="flex flex-wrap items-center gap-2 mb-3">
+            <div role="tablist" aria-label="Relações da planilha" className="flex flex-wrap gap-1 p-1 rounded-lg bg-slate-800/60 border border-slate-700/50 w-fit">
               {([["pedido", "Relação de Pedido"], ["contabilidade", "Relação da Contabilidade"], ["financeira", "Relação Financeira"]] as const).map(([k, rotulo]) => (
                 <button key={k} type="button" role="tab" aria-selected={aba === k} onClick={() => setAba(k)}
                   className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${aba === k ? "bg-primary text-white shadow" : "text-slate-400 hover:text-slate-200 hover:bg-slate-700/60"}`}>
                   {rotulo}
                 </button>
               ))}
+            </div>
+            {aba !== "financeira" && blocos.length > 0 && (
+              <Button onClick={() => setResumoCajuAberto(true)} size="sm"
+                className="h-9 text-xs gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white shadow">
+                <Wallet className="w-4 h-4" /> Resumo para o Caju
+              </Button>
+            )}
             </div>
 
             {aba === "financeira" ? (
