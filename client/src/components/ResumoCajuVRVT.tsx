@@ -88,12 +88,12 @@ export function ResumoCajuVRVT({ open, onClose, blocos, mesNome, ano, tipo }: {
     if (!menos) return v(n, forte);
     return (
       <span className="inline-flex flex-col items-end leading-tight" title={`Sem desconto seria R$ ${brl(cheio)} · descontar R$ ${brl(cheio - n)}`}>
-        <span className="font-semibold text-red-400">{n ? (hidden ? "•••" : brl(n)) : "0,00"}</span>
-        <span className="text-[9px] text-red-400/70">de {hidden ? "•••" : brl(cheio)}</span>
+        <span className="font-semibold text-red-600">{n ? (hidden ? "•••" : brl(n)) : "0,00"}</span>
+        <span className="text-[9px] text-red-600/70">de {hidden ? "•••" : brl(cheio)}</span>
       </span>
     );
   };
-  const v = (n: number, forte = false) => (n ? <span className={forte ? "font-semibold text-white" : "text-slate-200"}>{hidden ? "•••" : brl(n)}</span> : <span className="text-slate-600">—</span>);
+  const v = (n: number, forte = false) => (n ? <span className={forte ? "font-semibold text-slate-900" : "text-slate-700"}>{hidden ? "•••" : brl(n)}</span> : <span className="text-slate-400">—</span>);
 
   function copiar(g: Grupo) {
     const cab = ["Colaborador", "VR 1ª quinzena", "VT 1ª quinzena", "Total 1ª quinzena", "VR 2ª quinzena", "VT 2ª quinzena", "Total 2ª quinzena"].join("\t");
@@ -105,48 +105,48 @@ export function ResumoCajuVRVT({ open, onClose, blocos, mesNome, ano, tipo }: {
   const Card = ({ titulo, vr, vt, destaque }: { titulo: string; vr: number; vt: number; destaque: string }) => (
     <div className={`rounded-lg border px-2 sm:px-3 py-2 text-left ${destaque}`}>
       <p className="text-[10px] font-semibold uppercase tracking-wide opacity-80">{titulo}</p>
-      <p className="text-sm sm:text-lg font-bold text-white">R$ {hidden ? "•••" : brl(vr + vt)}</p>
-      <p className="text-[10px] sm:text-[11px] text-slate-300">VR {hidden ? "•••" : brl(vr)} · VT {hidden ? "•••" : brl(vt)}</p>
+      <p className="text-sm sm:text-lg font-bold text-slate-900">R$ {hidden ? "•••" : brl(vr + vt)}</p>
+      <p className="text-[10px] sm:text-[11px] text-slate-700">VR {hidden ? "•••" : brl(vr)} · VT {hidden ? "•••" : brl(vt)}</p>
     </div>
   );
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-[min(1100px,96vw)] w-full max-h-[92vh] overflow-y-auto sm:overflow-hidden flex flex-col bg-[#0f1623] border-slate-700 text-slate-200 p-0" onOpenAutoFocus={(e) => e.preventDefault()}>
-        <DialogHeader className="shrink-0 px-4 sm:px-5 pt-5 pb-3 border-b border-slate-700/60 text-left">
-          <DialogTitle className="flex items-center gap-2 pr-8 text-white text-base sm:text-lg">
-            <Wallet className="w-5 h-5 text-emerald-400" /> Resumo para o Caju — {mesNome} {ano}
+      <DialogContent className="max-w-[min(1100px,96vw)] w-full max-h-[92vh] overflow-y-auto sm:overflow-hidden flex flex-col bg-white border-slate-200 text-slate-800 p-0" onOpenAutoFocus={(e) => e.preventDefault()}>
+        <DialogHeader className="shrink-0 px-4 sm:px-5 pt-5 pb-3 border-b border-slate-200 text-left">
+          <DialogTitle className="flex items-center gap-2 pr-8 text-slate-900 text-base sm:text-lg">
+            <Wallet className="w-5 h-5 text-emerald-600" /> Resumo para o Caju — {mesNome} {ano}
           </DialogTitle>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-slate-500">
             {tipo === "pedido" ? "Por grupo da Relação de Pedido (empresa + Live/Fábrica)" : "Por setor da Relação da Contabilidade"} · {geral.pessoas} pessoas.
-            Valores já com as faltas descontadas; <span className="text-red-400 font-semibold">em vermelho</span> quem recebe menos que o valor cheio (tem desconto). Quem recebe auxílio veículo fica sem VT aqui (é pago na folha).
+            Valores já com as faltas descontadas; <span className="text-red-600 font-semibold">em vermelho</span> quem recebe menos que o valor cheio (tem desconto). Quem recebe auxílio veículo fica sem VT aqui (é pago na folha).
           </p>
           {empresas.length > 1 && (
             <div role="tablist" aria-label="Empresa" className="flex flex-wrap gap-1.5 pt-2">
               {["", ...empresas].map((e) => (
                 <button key={e || "todas"} type="button" role="tab" aria-selected={empresa === e} onClick={() => setEmpresa(e)}
-                  className={`rounded-full px-3 py-1 text-xs font-semibold border transition-colors ${empresa === e ? "bg-emerald-600 border-emerald-500 text-white" : "border-slate-600 text-slate-300 hover:bg-slate-700/60"}`}>
+                  className={`rounded-full px-3 py-1 text-xs font-semibold border transition-colors ${empresa === e ? "bg-emerald-600 border-emerald-500 text-white" : "border-slate-300 text-slate-700 hover:bg-slate-100"}`}>
                   {e ? nomeEmpresa(e) : "Todas as empresas"}
                 </button>
               ))}
             </div>
           )}
           <div className="grid grid-cols-3 gap-2 pt-2">
-            <Card titulo="1ª quinzena" vr={geral.vr1} vt={geral.vt1} destaque="border-blue-800/60 bg-blue-950/40 text-blue-300" />
-            <Card titulo="2ª quinzena" vr={geral.vr2} vt={geral.vt2} destaque="border-violet-800/60 bg-violet-950/40 text-violet-300" />
-            <Card titulo={empresa ? `Total Caju ${nomeEmpresa(empresa)}` : "Total Caju do mês"} vr={geral.vr1 + geral.vr2} vt={geral.vt1 + geral.vt2} destaque="border-emerald-800/60 bg-emerald-950/40 text-emerald-300" />
+            <Card titulo="1ª quinzena" vr={geral.vr1} vt={geral.vt1} destaque="border-blue-200 bg-blue-50 text-blue-700" />
+            <Card titulo="2ª quinzena" vr={geral.vr2} vt={geral.vt2} destaque="border-violet-200 bg-violet-50 text-violet-700" />
+            <Card titulo={empresa ? `Total Caju ${nomeEmpresa(empresa)}` : "Total Caju do mês"} vr={geral.vr1 + geral.vr2} vt={geral.vt1 + geral.vt2} destaque="border-emerald-200 bg-emerald-50 text-emerald-700" />
           </div>
           <div className="flex flex-col sm:flex-row gap-2 pt-2">
           {qtdDesconto > 0 && (
             <button type="button" onClick={() => setSoDesconto((x) => !x)} aria-pressed={soDesconto}
-              className={`shrink-0 inline-flex items-center justify-center gap-1.5 rounded-md border px-3 h-8 text-xs font-semibold transition-colors ${soDesconto ? "bg-red-600 border-red-500 text-white" : "border-red-800/70 bg-red-950/40 text-red-300 hover:bg-red-950/70"}`}>
+              className={`shrink-0 inline-flex items-center justify-center gap-1.5 rounded-md border px-3 h-8 text-xs font-semibold transition-colors ${soDesconto ? "bg-red-600 border-red-500 text-white" : "border-red-200 bg-red-50 text-red-700 hover:bg-red-100"}`}>
               <span className="h-2 w-2 rounded-full bg-red-400" /> {soDesconto ? "Mostrando só quem descontar" : `Ver só quem descontar (${qtdDesconto})`}
             </button>
           )}
           <div className="relative flex-1">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500" />
-            <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Procurar pessoa…" className="h-8 pl-8 text-xs bg-slate-900/80 border-slate-700 text-slate-200 placeholder:text-slate-500 dark:bg-slate-900/80 focus-visible:ring-1 focus-visible:ring-emerald-600/60" />
-            {busca && <button type="button" onClick={() => setBusca("")} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300" aria-label="Limpar busca"><X className="w-3.5 h-3.5" /></button>}
+            <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Procurar pessoa…" className="h-8 pl-8 text-xs bg-white border-slate-200 text-slate-800 placeholder:text-slate-500 dark:bg-white focus-visible:ring-1 focus-visible:ring-emerald-600/60" />
+            {busca && <button type="button" onClick={() => setBusca("")} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-700" aria-label="Limpar busca"><X className="w-3.5 h-3.5" /></button>}
           </div>
           </div>
         </DialogHeader>
@@ -158,17 +158,17 @@ export function ResumoCajuVRVT({ open, onClose, blocos, mesNome, ano, tipo }: {
             const fechado = fechados.has(g.nome) && !filtrando;
             const nDesc = g.linhas.filter(comDesconto).length;
             return (
-              <section key={g.nome} className="rounded-lg border border-slate-700/70 overflow-hidden">
-                <header className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2 bg-slate-800/70">
-                  <button type="button" className="flex items-center gap-1.5 font-semibold text-white text-sm" onClick={() => setFechados((s) => { const n = new Set(s); n.has(g.nome) ? n.delete(g.nome) : n.add(g.nome); return n; })}>
+              <section key={g.nome} className="rounded-lg border border-slate-200 overflow-hidden">
+                <header className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2 bg-slate-100">
+                  <button type="button" className="flex items-center gap-1.5 font-semibold text-slate-900 text-sm" onClick={() => setFechados((s) => { const n = new Set(s); n.has(g.nome) ? n.delete(g.nome) : n.add(g.nome); return n; })}>
                     {fechado ? <ChevronRight className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />} {g.nome}
-                    <span className="text-[11px] font-normal text-slate-400">· {g.linhas.length} {g.linhas.length === 1 ? "pessoa" : "pessoas"}</span>
+                    <span className="text-[11px] font-normal text-slate-500">· {g.linhas.length} {g.linhas.length === 1 ? "pessoa" : "pessoas"}</span>
                   </button>
-                  {nDesc > 0 && <span className="rounded-full bg-red-600/20 border border-red-700/60 px-2 py-px text-[10px] font-semibold text-red-300">{nDesc} para descontar</span>}
-                  <span className="text-xs text-blue-300">1ª: <strong>R$ {hidden ? "•••" : brl(g.vr1 + g.vt1)}</strong></span>
-                  <span className="text-xs text-violet-300">2ª: <strong>R$ {hidden ? "•••" : brl(g.vr2 + g.vt2)}</strong></span>
-                  <span className="text-xs text-emerald-300">Total: <strong>R$ {hidden ? "•••" : brl(g.vr1 + g.vt1 + g.vr2 + g.vt2)}</strong></span>
-                  <button type="button" onClick={() => copiar(g)} className="ml-auto inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] text-slate-300 hover:bg-slate-700" title="Copiar este grupo para colar no Excel">
+                  {nDesc > 0 && <span className="rounded-full bg-red-600/20 border border-red-200 px-2 py-px text-[10px] font-semibold text-red-700">{nDesc} para descontar</span>}
+                  <span className="text-xs text-blue-700">1ª: <strong>R$ {hidden ? "•••" : brl(g.vr1 + g.vt1)}</strong></span>
+                  <span className="text-xs text-violet-700">2ª: <strong>R$ {hidden ? "•••" : brl(g.vr2 + g.vt2)}</strong></span>
+                  <span className="text-xs text-emerald-700">Total: <strong>R$ {hidden ? "•••" : brl(g.vr1 + g.vt1 + g.vr2 + g.vt2)}</strong></span>
+                  <button type="button" onClick={() => copiar(g)} className="ml-auto inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] text-slate-700 hover:bg-slate-100" title="Copiar este grupo para colar no Excel">
                     <Copy className="w-3.5 h-3.5" /> Copiar
                   </button>
                 </header>
@@ -178,13 +178,13 @@ export function ResumoCajuVRVT({ open, onClose, blocos, mesNome, ano, tipo }: {
                       <colgroup><col style={{ width: "34%" }} />{[0, 1, 2, 3, 4, 5].map((i) => <col key={i} style={{ width: "11%" }} />)}</colgroup>
                       <thead>
                         <tr className="text-[10px] uppercase">
-                          <th rowSpan={2} className="text-left px-3 py-1.5 bg-slate-900 text-slate-300 font-semibold">Colaborador</th>
-                          <th colSpan={3} className="px-2 py-1 bg-blue-950/60 text-blue-300 font-bold border-l border-slate-700">1ª quinzena</th>
-                          <th colSpan={3} className="px-2 py-1 bg-violet-950/60 text-violet-300 font-bold border-l border-slate-700">2ª quinzena</th>
+                          <th rowSpan={2} className="text-left px-3 py-1.5 bg-white text-slate-700 font-semibold">Colaborador</th>
+                          <th colSpan={3} className="px-2 py-1 bg-blue-100 text-blue-700 font-bold border-l border-slate-200">1ª quinzena</th>
+                          <th colSpan={3} className="px-2 py-1 bg-violet-100 text-violet-700 font-bold border-l border-slate-200">2ª quinzena</th>
                         </tr>
                         <tr className="text-[10px]">
                           {["VR", "VT", "Total", "VR", "VT", "Total"].map((h, i) => (
-                            <th key={i} className={`px-2 py-1 text-right font-semibold ${i < 3 ? "bg-blue-950/30 text-blue-300" : "bg-violet-950/30 text-violet-300"} ${i % 3 === 0 ? "border-l border-slate-700" : ""}`}>{h}</th>
+                            <th key={i} className={`px-2 py-1 text-right font-semibold ${i < 3 ? "bg-blue-50 text-blue-700" : "bg-violet-50 text-violet-700"} ${i % 3 === 0 ? "border-l border-slate-200" : ""}`}>{h}</th>
                           ))}
                         </tr>
                       </thead>
@@ -194,53 +194,53 @@ export function ResumoCajuVRVT({ open, onClose, blocos, mesNome, ano, tipo }: {
                           const quando = [l.desc1 > 0 ? `1ª −${hidden ? "•••" : brl(l.desc1)}` : "", l.desc2 > 0 ? `2ª −${hidden ? "•••" : brl(l.desc2)}` : ""].filter(Boolean).join(" · ");
                           const faltas = l.faltas1 + l.faltas2;
                           return (
-                          <tr key={l.id} className={`border-t border-slate-800 ${desc ? "bg-red-950/30 hover:bg-red-950/45" : "hover:bg-slate-800/40"}`}>
+                          <tr key={l.id} className={`border-t border-slate-100 ${desc ? "bg-red-50 hover:bg-red-100/45" : "hover:bg-slate-50"}`}>
                             <td className={`px-3 py-1.5 ${desc ? "border-l-[3px] border-l-red-500" : ""}`}>
                               {desc ? (
                                 <Tooltip delayDuration={100}>
                                   <TooltipTrigger asChild>
                                     <span className="cursor-help">
-                                      <span className="font-semibold text-red-300 underline decoration-dotted decoration-red-400/60 underline-offset-2">{l.nome}</span>
+                                      <span className="font-semibold text-red-700 underline decoration-dotted decoration-red-400/60 underline-offset-2">{l.nome}</span>
                                       <span className="ml-1.5 inline-block rounded bg-red-600/90 px-1.5 py-px text-[9px] font-bold uppercase tracking-wide text-white align-middle">Descontar ⓘ</span>
                                     </span>
                                   </TooltipTrigger>
-                                  <TooltipContent side="right" align="start" className="max-w-sm bg-slate-900 border border-red-800/70 text-slate-100 p-3">
-                                    <p className="text-xs font-bold text-red-300 mb-1">Por que descontar</p>
+                                  <TooltipContent side="right" align="start" className="max-w-sm bg-white border border-red-200 text-slate-800 p-3">
+                                    <p className="text-xs font-bold text-red-700 mb-1">Por que descontar</p>
                                     <ul className="space-y-1 text-[11px] leading-snug list-disc pl-4">
                                       {(l.motivos.length ? l.motivos : ["Valor abaixo do padrão do mês — confira o cadastro de VR/VT da pessoa."]).map((m, i) => <li key={i}>{m}</li>)}
                                     </ul>
-                                    <p className="mt-2 text-[11px] text-slate-300 border-t border-slate-700 pt-1.5">
-                                      {l.desc1 > 0 && <>1ª quinzena: <strong className="text-red-300">−R$ {hidden ? "•••" : brl(l.desc1)}</strong> (de {hidden ? "•••" : brl(l.cheio.vr1 + l.cheio.vt1)}). </>}
-                                      {l.desc2 > 0 && <>2ª quinzena: <strong className="text-red-300">−R$ {hidden ? "•••" : brl(l.desc2)}</strong> (de {hidden ? "•••" : brl(l.cheio.vr2 + l.cheio.vt2)}).</>}
+                                    <p className="mt-2 text-[11px] text-slate-700 border-t border-slate-200 pt-1.5">
+                                      {l.desc1 > 0 && <>1ª quinzena: <strong className="text-red-700">−R$ {hidden ? "•••" : brl(l.desc1)}</strong> (de {hidden ? "•••" : brl(l.cheio.vr1 + l.cheio.vt1)}). </>}
+                                      {l.desc2 > 0 && <>2ª quinzena: <strong className="text-red-700">−R$ {hidden ? "•••" : brl(l.desc2)}</strong> (de {hidden ? "•••" : brl(l.cheio.vr2 + l.cheio.vt2)}).</>}
                                     </p>
                                   </TooltipContent>
                                 </Tooltip>
-                              ) : <span className="text-slate-100">{l.nome}</span>}
+                              ) : <span className="text-slate-800">{l.nome}</span>}
                               {(desc || l.origem || l.veiculo) && (
                                 <span className="block text-[10px] text-slate-500">
-                                  {desc && <span className="text-red-400">{quando}{l.motivos.length ? ` — ${resumoMotivo(l.motivos)}` : faltas > 0 ? ` (${faltas} ${faltas === 1 ? "falta" : "faltas"})` : ""}{l.origem || l.veiculo ? " · " : ""}</span>}
+                                  {desc && <span className="text-red-600">{quando}{l.motivos.length ? ` — ${resumoMotivo(l.motivos)}` : faltas > 0 ? ` (${faltas} ${faltas === 1 ? "falta" : "faltas"})` : ""}{l.origem || l.veiculo ? " · " : ""}</span>}
                                   {[l.origem, l.veiculo ? "aux. veículo na folha (sem VT no Caju)" : ""].filter(Boolean).join(" · ")}
                                 </span>
                               )}
                             </td>
-                            <td className="px-2 py-1.5 text-right border-l border-slate-800">{vc(l.vr1, l.cheio.vr1)}</td>
+                            <td className="px-2 py-1.5 text-right border-l border-slate-100">{vc(l.vr1, l.cheio.vr1)}</td>
                             <td className="px-2 py-1.5 text-right">{vc(l.vt1, l.cheio.vt1)}</td>
-                            <td className="px-2 py-1.5 text-right bg-blue-950/20">{vc(l.vr1 + l.vt1, l.cheio.vr1 + l.cheio.vt1, true)}</td>
-                            <td className="px-2 py-1.5 text-right border-l border-slate-800">{vc(l.vr2, l.cheio.vr2)}</td>
+                            <td className="px-2 py-1.5 text-right bg-blue-50/60">{vc(l.vr1 + l.vt1, l.cheio.vr1 + l.cheio.vt1, true)}</td>
+                            <td className="px-2 py-1.5 text-right border-l border-slate-100">{vc(l.vr2, l.cheio.vr2)}</td>
                             <td className="px-2 py-1.5 text-right">{vc(l.vt2, l.cheio.vt2)}</td>
-                            <td className="px-2 py-1.5 text-right bg-violet-950/20">{vc(l.vr2 + l.vt2, l.cheio.vr2 + l.cheio.vt2, true)}</td>
+                            <td className="px-2 py-1.5 text-right bg-violet-50/60">{vc(l.vr2 + l.vt2, l.cheio.vr2 + l.cheio.vt2, true)}</td>
                           </tr>
                           );
                         })}
                         {!filtrando && (
-                          <tr className="border-t-2 border-slate-600 bg-slate-800/60 font-semibold">
-                            <td className="px-3 py-1.5 text-white">Total {g.nome}</td>
-                            <td className="px-2 py-1.5 text-right border-l border-slate-700">{v(g.vr1, true)}</td>
+                          <tr className="border-t-2 border-slate-300 bg-slate-100 font-semibold">
+                            <td className="px-3 py-1.5 text-slate-900">Total {g.nome}</td>
+                            <td className="px-2 py-1.5 text-right border-l border-slate-200">{v(g.vr1, true)}</td>
                             <td className="px-2 py-1.5 text-right">{v(g.vt1, true)}</td>
-                            <td className="px-2 py-1.5 text-right bg-blue-950/40">{v(g.vr1 + g.vt1, true)}</td>
-                            <td className="px-2 py-1.5 text-right border-l border-slate-700">{v(g.vr2, true)}</td>
+                            <td className="px-2 py-1.5 text-right bg-blue-50">{v(g.vr1 + g.vt1, true)}</td>
+                            <td className="px-2 py-1.5 text-right border-l border-slate-200">{v(g.vr2, true)}</td>
                             <td className="px-2 py-1.5 text-right">{v(g.vt2, true)}</td>
-                            <td className="px-2 py-1.5 text-right bg-violet-950/40">{v(g.vr2 + g.vt2, true)}</td>
+                            <td className="px-2 py-1.5 text-right bg-violet-50">{v(g.vr2 + g.vt2, true)}</td>
                           </tr>
                         )}
                       </tbody>

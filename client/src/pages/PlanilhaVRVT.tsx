@@ -137,7 +137,7 @@ function AusenciaCell({ colaboradorId, ano, mes, valorInicial, detalhe }: {
           onKeyDown={e => { if (e.key === "Enter") salvar(); if (e.key === "Escape") { setEditando(false); setValor(String(valorInicial)); } }}
           className="w-12 h-5 text-xs text-center px-1" autoFocus />
         <button onClick={salvar} disabled={upsert.isPending} className="text-[10px] text-blue-600 font-bold">✓</button>
-        <button onClick={() => { setEditando(false); setValor(String(valorInicial)); }} className="text-[10px] text-slate-400">✕</button>
+        <button onClick={() => { setEditando(false); setValor(String(valorInicial)); }} className="text-[10px] text-slate-500">✕</button>
       </div>
     );
   }
@@ -151,16 +151,16 @@ function AusenciaCell({ colaboradorId, ano, mes, valorInicial, detalhe }: {
             className={`w-full text-center rounded px-1 py-0.5 text-xs font-medium transition-all hover:scale-105 ${
               valorInicial > 0
                 ? "text-blue-700 bg-blue-100 border border-blue-300"
-                : "text-slate-400 hover:bg-slate-100"
+                : "text-slate-500 hover:bg-slate-100"
             }`}>
             {valorInicial > 0 ? valorInicial : "—"}
           </button>
         </TooltipTrigger>
         <TooltipContent side="top" className="p-0 overflow-hidden border-0 shadow-xl">
-          <div className="bg-slate-900 border border-slate-700 rounded-lg min-w-[180px]">
+          <div className="bg-white border border-slate-200 rounded-lg min-w-[180px]">
             {/* Header */}
-            <div className="px-3 py-2 border-b border-slate-700/60 bg-slate-800/80">
-              <p className="text-[11px] font-semibold text-slate-200 uppercase tracking-wider">
+            <div className="px-3 py-2 border-b border-slate-200 bg-slate-100">
+              <p className="text-[11px] font-semibold text-slate-800 uppercase tracking-wider">
                 Ausências — {valorInicial} dia{valorInicial !== 1 ? "s" : ""}
               </p>
             </div>
@@ -169,29 +169,29 @@ function AusenciaCell({ colaboradorId, ano, mes, valorInicial, detalhe }: {
               <div className="px-3 py-2 space-y-1.5">
                 {(detalhe!.ferias > 0) && (
                   <div className="flex items-center justify-between gap-4">
-                    <span className="flex items-center gap-1.5 text-[11px] text-blue-300">
+                    <span className="flex items-center gap-1.5 text-[11px] text-blue-700">
                       <span className="w-1.5 h-1.5 rounded-full bg-blue-400 shrink-0" />
                       Férias
                     </span>
-                    <span className="text-[11px] font-bold text-blue-200">{detalhe!.ferias}d</span>
+                    <span className="text-[11px] font-bold text-blue-800">{detalhe!.ferias}d</span>
                   </div>
                 )}
                 {(detalhe!.atestado > 0) && (
                   <div className="flex items-center justify-between gap-4">
-                    <span className="flex items-center gap-1.5 text-[11px] text-red-300">
+                    <span className="flex items-center gap-1.5 text-[11px] text-red-700">
                       <span className="w-1.5 h-1.5 rounded-full bg-red-400 shrink-0" />
                       Atestado
                     </span>
-                    <span className="text-[11px] font-bold text-red-200">{detalhe!.atestado}d</span>
+                    <span className="text-[11px] font-bold text-red-800">{detalhe!.atestado}d</span>
                   </div>
                 )}
                 {(detalhe!.manual > 0) && (
                   <div className="flex items-center justify-between gap-4">
-                    <span className="flex items-center gap-1.5 text-[11px] text-blue-300">
+                    <span className="flex items-center gap-1.5 text-[11px] text-blue-700">
                       <span className="w-1.5 h-1.5 rounded-full bg-blue-400 shrink-0" />
                       Falta manual
                     </span>
-                    <span className="text-[11px] font-bold text-blue-200">{detalhe!.manual}d</span>
+                    <span className="text-[11px] font-bold text-blue-800">{detalhe!.manual}d</span>
                   </div>
                 )}
               </div>
@@ -201,7 +201,7 @@ function AusenciaCell({ colaboradorId, ano, mes, valorInicial, detalhe }: {
               </div>
             )}
             {/* Footer */}
-            <div className="px-3 py-1.5 border-t border-slate-700/60 bg-slate-800/40">
+            <div className="px-3 py-1.5 border-t border-slate-200 bg-slate-50">
               <p className="text-[10px] text-slate-500">Clique para editar manualmente</p>
             </div>
           </div>
@@ -245,7 +245,7 @@ function DiaEditavelCell({
             if (e.key === "Enter") salvar();
             if (e.key === "Escape") { setEditando(false); setValor(String(valorInicial)); }
           }}
-          className="w-12 h-6 text-xs text-center px-1 bg-slate-900 border-slate-500" autoFocus
+          className="w-12 h-6 text-xs text-center px-1 bg-white border-slate-500" autoFocus
         />
         <div className="flex items-center gap-1">
           <button
@@ -257,7 +257,7 @@ function DiaEditavelCell({
           </button>
           <button
             onClick={() => { setEditando(false); setValor(String(valorInicial)); }}
-            className="text-[9px] text-slate-400 hover:text-slate-200 px-1 py-0.5 rounded transition-colors"
+            className="text-[9px] text-slate-500 hover:text-slate-800 px-1 py-0.5 rounded transition-colors"
           >
             ✕
           </button>
@@ -271,9 +271,9 @@ function DiaEditavelCell({
         <TooltipTrigger asChild>
           <button
             onClick={() => setEditando(true)}
-            className={`w-full text-center rounded px-1 py-0.5 font-medium transition-all hover:scale-110 hover:ring-1 hover:ring-white/20 ${cor} cursor-pointer`}
+            className={`w-full text-center rounded px-1 py-0.5 font-medium transition-all hover:scale-110 hover:ring-1 hover:ring-slate-300 ${cor} cursor-pointer`}
           >
-            {valorInicial > 0 ? valorInicial : <span className="text-slate-600">—</span>}
+            {valorInicial > 0 ? valorInicial : <span className="text-slate-400">—</span>}
           </button>
         </TooltipTrigger>
         <TooltipContent side="top" className="text-xs">
@@ -289,16 +289,16 @@ function SetorHeader({ setor, aberto, onToggle }: { setor: SetorData; aberto: bo
   const totalAusencias = setor.colaboradores.reduce((a, c) => a + (c.diasAusencia || 0), 0);
   return (
     <button type="button" onClick={onToggle} className="w-full text-left">
-      <div className="flex items-center justify-between px-4 py-2.5 bg-slate-800 hover:bg-slate-750 transition-colors cursor-pointer select-none">
+      <div className="flex items-center justify-between px-4 py-2.5 bg-slate-50 hover:bg-slate-100 border-b border-slate-200 transition-colors cursor-pointer select-none">
         <div className="flex items-center gap-2.5 min-w-0">
-          <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-          <span className="text-sm font-bold text-white truncate">{setor.setorNome}</span>
-          <span className="text-xs text-slate-400 shrink-0">{setor.empresaNome}</span>
-          <span className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-slate-700 text-slate-300 shrink-0">
+          <Building2 className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+          <span className="text-sm font-bold text-slate-900 truncate">{setor.setorNome}</span>
+          <span className="text-xs text-slate-500 shrink-0">{setor.empresaNome}</span>
+          <span className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-700 shrink-0">
             <Users className="w-2.5 h-2.5" />{setor.colaboradores.length}
           </span>
           {totalAusencias > 0 && (
-            <span className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-blue-900/60 text-blue-300 border border-blue-700/50 shrink-0">
+            <span className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-blue-900/60 text-blue-700 border border-blue-200 shrink-0">
               <UserMinus className="w-2.5 h-2.5" />{totalAusencias}d
             </span>
           )}
@@ -308,25 +308,25 @@ function SetorHeader({ setor, aberto, onToggle }: { setor: SetorData; aberto: bo
             {(setor.totalAuxilioVeiculo ?? 0) > 0 && (
               <>
                 <div className="text-right">
-                  <p className="text-[9px] font-semibold text-blue-400 uppercase tracking-wider">Aux. Veículo</p>
-                  <p className="text-sm font-bold text-blue-300"><PrivacyValue value={fmtR(setor.totalAuxilioVeiculo ?? 0)} iconSize={12} /></p>
+                  <p className="text-[9px] font-semibold text-blue-600 uppercase tracking-wider">Aux. Veículo</p>
+                  <p className="text-sm font-bold text-blue-700"><PrivacyValue value={fmtR(setor.totalAuxilioVeiculo ?? 0)} iconSize={12} /></p>
                 </div>
-                <div className="w-px h-7 bg-slate-600" />
+                <div className="w-px h-7 bg-slate-300" />
               </>
             )}
             <div className="text-right">
-              <p className="text-[9px] font-semibold text-blue-400 uppercase tracking-wider">1ª Quinzena</p>
-              <p className="text-sm font-bold text-blue-300"><PrivacyValue value={fmtR(setor.totalQ1)} iconSize={12} /></p>
+              <p className="text-[9px] font-semibold text-blue-600 uppercase tracking-wider">1ª Quinzena</p>
+              <p className="text-sm font-bold text-blue-700"><PrivacyValue value={fmtR(setor.totalQ1)} iconSize={12} /></p>
             </div>
-            <div className="w-px h-7 bg-slate-600" />
+            <div className="w-px h-7 bg-slate-300" />
             <div className="text-right">
-              <p className="text-[9px] font-semibold text-violet-400 uppercase tracking-wider">2ª Quinzena</p>
-              <p className="text-sm font-bold text-violet-300"><PrivacyValue value={fmtR(setor.totalQ2)} iconSize={12} /></p>
+              <p className="text-[9px] font-semibold text-violet-600 uppercase tracking-wider">2ª Quinzena</p>
+              <p className="text-sm font-bold text-violet-700"><PrivacyValue value={fmtR(setor.totalQ2)} iconSize={12} /></p>
             </div>
-            <div className="w-px h-7 bg-slate-600" />
+            <div className="w-px h-7 bg-slate-300" />
             <div className="text-right">
-              <p className="text-[9px] font-semibold text-blue-400 uppercase tracking-wider">Total Geral</p>
-              <p className="text-sm font-bold text-blue-300"><PrivacyValue value={fmtR(setor.totalGeral)} iconSize={12} /></p>
+              <p className="text-[9px] font-semibold text-blue-600 uppercase tracking-wider">Total Geral</p>
+              <p className="text-sm font-bold text-blue-700"><PrivacyValue value={fmtR(setor.totalGeral)} iconSize={12} /></p>
             </div>
           </div>
           {aberto ? <ChevronUp className="w-4 h-4 text-slate-500" /> : <ChevronDown className="w-4 h-4 text-slate-500" />}
@@ -492,102 +492,102 @@ function SetorTable({ setor, diasQ1, diasQ2, mes, ano, valorVR }: {
         <thead>
           {/* Linha 1 — grupos */}
           <tr>
-            <th rowSpan={3} className="border border-slate-700 px-2 py-1.5 text-left font-semibold text-slate-200 bg-slate-850 sticky left-0 z-10 min-w-[180px] max-w-[220px]"
-              style={{ background: "#1e293b" }}>
+            <th rowSpan={3} className="border border-slate-200 px-2 py-1.5 text-left font-semibold text-slate-800 bg-slate-100 sticky left-0 z-10 min-w-[180px] max-w-[220px]"
+              style={{ background: "#f1f5f9" }}>
               COLABORADOR
             </th>
-            <th rowSpan={3} className="border border-slate-700 px-2 py-1.5 text-center font-semibold text-blue-400 bg-blue-950/40 min-w-[60px]">
+            <th rowSpan={3} className="border border-slate-200 px-2 py-1.5 text-center font-semibold text-blue-600 bg-blue-50 min-w-[60px]">
               AUSÊNCIAS
             </th>
             {/* 1ª Quinzena — VR */}
-            <th colSpan={3} className="border border-slate-700 px-2 py-1 text-center font-bold text-blue-300 bg-blue-950/50">
+            <th colSpan={3} className="border border-slate-200 px-2 py-1 text-center font-bold text-blue-700 bg-blue-100">
               <span className="flex items-center justify-center gap-1">
                 <Utensils className="w-3 h-3" /> VR — 1ª QUINZENA ({diasQ1} dias)
               </span>
             </th>
             {/* 1ª Quinzena — VT */}
-            <th colSpan={3} className="border border-slate-700 px-2 py-1 text-center font-bold text-blue-300 bg-blue-950/40">
+            <th colSpan={3} className="border border-slate-200 px-2 py-1 text-center font-bold text-blue-700 bg-blue-50">
               <span className="flex items-center justify-center gap-1">
                 <Bus className="w-3 h-3" /> VT — 1ª QUINZENA ({diasQ1} dias)
               </span>
             </th>
             {/* 2ª Quinzena — VR */}
-            <th rowSpan={3} className="border border-slate-700 px-2 py-1.5 text-center font-bold text-blue-300 bg-blue-950/60 min-w-[85px]">
+            <th rowSpan={3} className="border border-slate-200 px-2 py-1.5 text-center font-bold text-blue-700 bg-blue-100 min-w-[85px]">
               TOTAL<br />1ª QUINZENA<br /><span className="text-[9px] font-normal">(VR + VT)</span>
             </th>
-            <th colSpan={3} className="border border-slate-700 px-2 py-1 text-center font-bold text-violet-300 bg-violet-950/50">
+            <th colSpan={3} className="border border-slate-200 px-2 py-1 text-center font-bold text-violet-700 bg-violet-100">
               <span className="flex items-center justify-center gap-1">
                 <Utensils className="w-3 h-3" /> VR — 2ª QUINZENA ({diasQ2} dias)
               </span>
             </th>
             {/* 2ª Quinzena — VT */}
-            <th colSpan={3} className="border border-slate-700 px-2 py-1 text-center font-bold text-blue-300 bg-blue-950/40">
+            <th colSpan={3} className="border border-slate-200 px-2 py-1 text-center font-bold text-blue-700 bg-blue-50">
               <span className="flex items-center justify-center gap-1">
                 <Bus className="w-3 h-3" /> VT — 2ª QUINZENA ({diasQ2} dias)
               </span>
             </th>
-            <th rowSpan={3} className="border border-slate-700 px-2 py-1.5 text-center font-bold text-violet-300 bg-violet-950/60 min-w-[85px]">
+            <th rowSpan={3} className="border border-slate-200 px-2 py-1.5 text-center font-bold text-violet-700 bg-violet-100 min-w-[85px]">
               TOTAL<br />2ª QUINZENA<br /><span className="text-[9px] font-normal">(VR + VT)</span>
             </th>
             {/* Totais */}
-            <th rowSpan={3} className="border border-slate-700 px-2 py-1.5 text-center font-bold text-blue-300 bg-emerald-950/40 min-w-[85px]">
+            <th rowSpan={3} className="border border-slate-200 px-2 py-1.5 text-center font-bold text-blue-700 bg-emerald-50 min-w-[85px]">
               TOTAL GERAL
             </th>
-            <th rowSpan={3} className="border border-slate-700 px-2 py-1.5 text-center font-bold text-orange-300 bg-orange-950/40 min-w-[85px]">
+            <th rowSpan={3} className="border border-slate-200 px-2 py-1.5 text-center font-bold text-orange-700 bg-orange-50 min-w-[85px]">
               TOTAL GERAL VR
             </th>
-            <th rowSpan={3} className="border border-slate-700 px-2 py-1.5 text-center font-semibold text-red-400 bg-red-950/30 min-w-[75px]">
+            <th rowSpan={3} className="border border-slate-200 px-2 py-1.5 text-center font-semibold text-red-600 bg-red-50 min-w-[75px]">
               DESC. VR<br /><span className="text-[9px] font-normal">(10%)</span>
             </th>
           </tr>
           {/* Linha 2 — subcolunas */}
           <tr>
             {/* VR Q1 */}
-            <th className="border border-slate-700 px-1.5 py-1 text-center text-blue-400 bg-blue-950/30 text-[10px] font-semibold min-w-[38px]">Dias</th>
-            <th className="border border-slate-700 px-1.5 py-1 text-center text-blue-400 bg-blue-950/30 text-[10px] font-semibold min-w-[62px]">Valor</th>
-            <th className="border border-slate-700 px-1.5 py-1 text-center text-blue-400 bg-blue-950/30 text-[10px] font-semibold min-w-[72px]">Total</th>
+            <th className="border border-slate-200 px-1.5 py-1 text-center text-blue-600 bg-blue-50 text-[10px] font-semibold min-w-[38px]">Dias</th>
+            <th className="border border-slate-200 px-1.5 py-1 text-center text-blue-600 bg-blue-50 text-[10px] font-semibold min-w-[62px]">Valor</th>
+            <th className="border border-slate-200 px-1.5 py-1 text-center text-blue-600 bg-blue-50 text-[10px] font-semibold min-w-[72px]">Total</th>
             {/* VT Q1 */}
-            <th className="border border-slate-700 px-1.5 py-1 text-center text-blue-400 bg-cyan-950/20 text-[10px] font-semibold min-w-[38px]">Dias</th>
-            <th className="border border-slate-700 px-1.5 py-1 text-center text-blue-400 bg-cyan-950/20 text-[10px] font-semibold min-w-[62px]">Valor</th>
-            <th className="border border-slate-700 px-1.5 py-1 text-center text-blue-400 bg-cyan-950/20 text-[10px] font-semibold min-w-[72px]">Total</th>
+            <th className="border border-slate-200 px-1.5 py-1 text-center text-blue-600 bg-cyan-50/60 text-[10px] font-semibold min-w-[38px]">Dias</th>
+            <th className="border border-slate-200 px-1.5 py-1 text-center text-blue-600 bg-cyan-50/60 text-[10px] font-semibold min-w-[62px]">Valor</th>
+            <th className="border border-slate-200 px-1.5 py-1 text-center text-blue-600 bg-cyan-50/60 text-[10px] font-semibold min-w-[72px]">Total</th>
             {/* VR Q2 */}
-            <th className="border border-slate-700 px-1.5 py-1 text-center text-violet-400 bg-violet-950/30 text-[10px] font-semibold min-w-[38px]">Dias</th>
-            <th className="border border-slate-700 px-1.5 py-1 text-center text-violet-400 bg-violet-950/30 text-[10px] font-semibold min-w-[62px]">Valor</th>
-            <th className="border border-slate-700 px-1.5 py-1 text-center text-violet-400 bg-violet-950/30 text-[10px] font-semibold min-w-[72px]">Total</th>
+            <th className="border border-slate-200 px-1.5 py-1 text-center text-violet-600 bg-violet-50 text-[10px] font-semibold min-w-[38px]">Dias</th>
+            <th className="border border-slate-200 px-1.5 py-1 text-center text-violet-600 bg-violet-50 text-[10px] font-semibold min-w-[62px]">Valor</th>
+            <th className="border border-slate-200 px-1.5 py-1 text-center text-violet-600 bg-violet-50 text-[10px] font-semibold min-w-[72px]">Total</th>
             {/* VT Q2 */}
-            <th className="border border-slate-700 px-1.5 py-1 text-center text-blue-400 bg-teal-950/20 text-[10px] font-semibold min-w-[38px]">Dias</th>
-            <th className="border border-slate-700 px-1.5 py-1 text-center text-blue-400 bg-teal-950/20 text-[10px] font-semibold min-w-[62px]">Valor</th>
-            <th className="border border-slate-700 px-1.5 py-1 text-center text-blue-400 bg-teal-950/20 text-[10px] font-semibold min-w-[72px]">Total</th>
+            <th className="border border-slate-200 px-1.5 py-1 text-center text-blue-600 bg-teal-50/60 text-[10px] font-semibold min-w-[38px]">Dias</th>
+            <th className="border border-slate-200 px-1.5 py-1 text-center text-blue-600 bg-teal-50/60 text-[10px] font-semibold min-w-[62px]">Valor</th>
+            <th className="border border-slate-200 px-1.5 py-1 text-center text-blue-600 bg-teal-50/60 text-[10px] font-semibold min-w-[72px]">Total</th>
           </tr>
         </thead>
         <tbody>
           {setor.colaboradores.map((c, i) => {
             const isFixed = c.valorFixoQuinzenal > 0;
-            const halfMark = <span className="text-violet-400 font-bold text-sm" title="Valor fixo quinzenal">½</span>;
+            const halfMark = <span className="text-violet-600 font-bold text-sm" title="Valor fixo quinzenal">½</span>;
             const hasVtFixoQ1 = (c.vtFixoQ1 ?? 0) > 0;
             const hasVtFixoQ2 = (c.vtFixoQ2 ?? 0) > 0;
-            const fixoTag = <span className="text-blue-400 font-bold text-[10px] tracking-wide" title="Valor fixo">FIXO</span>;
+            const fixoTag = <span className="text-blue-600 font-bold text-[10px] tracking-wide" title="Valor fixo">FIXO</span>;
             const cajuTipo = (c as any).tipoRecebimentoCaju;
             const cajuStyle: React.CSSProperties = cajuTipo === 'vt_saldo_livre'
-              ? { borderLeft: '3px solid #34d399', background: i % 2 === 0 ? '#0a1f15' : '#0c2218' }
+              ? { borderLeft: '3px solid #10b981', background: i % 2 === 0 ? '#ecfdf5' : '#e3f8ee' }
               : cajuTipo === 'vr_saldo_livre'
-              ? { borderLeft: '3px solid #f87171', background: i % 2 === 0 ? '#1e0f0f' : '#231212' }
+              ? { borderLeft: '3px solid #ef4444', background: i % 2 === 0 ? '#fef2f2' : '#fde8e8' }
               : cajuTipo === 'auxilio_veiculo'
-              ? { borderLeft: '3px solid #fbbf24', background: i % 2 === 0 ? '#1e1a0a' : '#231e0d' }
-              : i % 2 !== 0 ? { background: '#172033' } : {};
+              ? { borderLeft: '3px solid #f59e0b', background: i % 2 === 0 ? '#fffbeb' : '#fdf4dc' }
+              : i % 2 !== 0 ? { background: '#f8fafc' } : { background: '#ffffff' };
             return (
               <tr key={c.id}
-                className={`transition-colors ${c.diasAusencia > 0 ? "ring-1 ring-inset ring-blue-600/40" : ""} hover:bg-slate-800`}
+                className={`transition-colors ${c.diasAusencia > 0 ? "ring-1 ring-inset ring-blue-600/40" : ""} hover:bg-slate-50`}
                 style={cajuStyle}>
                 {/* Nome */}
-                <td data-ficha={`/colaboradores/${c.id}`} title="Clique 2 vezes para abrir a ficha" className="border border-slate-700/60 px-2 py-1.5 font-medium text-slate-100 sticky left-0 z-10"
-                  style={{ background: cajuTipo === 'vt_saldo_livre' ? (i % 2 === 0 ? '#0a1f15' : '#0c2218') : cajuTipo === 'vr_saldo_livre' ? (i % 2 === 0 ? '#1e0f0f' : '#231212') : cajuTipo === 'auxilio_veiculo' ? (i % 2 === 0 ? '#1e1a0a' : '#231e0d') : i % 2 === 0 ? '#0f172a' : '#172033' }}>
+                <td data-ficha={`/colaboradores/${c.id}`} title="Clique 2 vezes para abrir a ficha" className="border border-slate-200 px-2 py-1.5 font-medium text-slate-800 sticky left-0 z-10"
+                  style={{ background: cajuTipo === 'vt_saldo_livre' ? (i % 2 === 0 ? '#ecfdf5' : '#e3f8ee') : cajuTipo === 'vr_saldo_livre' ? (i % 2 === 0 ? '#fef2f2' : '#fde8e8') : cajuTipo === 'auxilio_veiculo' ? (i % 2 === 0 ? '#fffbeb' : '#fdf4dc') : i % 2 === 0 ? '#ffffff' : '#f8fafc' }}>
                   {c.nome}
-                  {c.setorOrigem && <span className="block text-[10px] font-normal text-slate-400">{c.setorOrigem}</span>}
+                  {c.setorOrigem && <span className="block text-[10px] font-normal text-slate-500">{c.setorOrigem}</span>}
                   {c.feriadosLocais?.length ? (
                     <span className="mt-0.5 flex flex-wrap gap-1" title="Feriado da cidade desta pessoa — já descontado só dela">
                       {c.feriadosLocais.map(f => (
-                        <span key={f.data} className="inline-flex items-center gap-1 rounded-full border border-violet-500/40 bg-violet-500/15 px-1.5 py-px text-[10px] font-medium text-violet-200">
+                        <span key={f.data} className="inline-flex items-center gap-1 rounded-full border border-violet-200 bg-violet-50 px-1.5 py-px text-[10px] font-medium text-violet-800">
                           <CalendarX2 className="h-2.5 w-2.5" aria-hidden /> {f.data.slice(8, 10)}/{f.data.slice(5, 7)} · {f.cidade}
                         </span>
                       ))}
@@ -595,95 +595,95 @@ function SetorTable({ setor, diasQ1, diasQ2, mes, ano, valorVR }: {
                   ) : null}
                 </td>
                 {/* Ausências */}
-                <td className="border border-slate-700/60 px-1.5 py-1 bg-blue-950/10">
+                <td className="border border-slate-200 px-1.5 py-1 bg-blue-50/60">
                   <AusenciaCell colaboradorId={c.id} ano={ano} mes={mes} valorInicial={c.diasAusencia} detalhe={c.ausenciaDetalhe} />
                 </td>
 
                 {/* VR Q1 — Dias */}
-                <td className="border border-slate-700/60 px-1 py-0.5 text-center text-blue-300 bg-blue-950/10">
-                  {isFixed ? halfMark : <DiaEditavelCell colaboradorId={c.id} ano={ano} mes={mes} quinzena="Q1" tipo="VR" valorInicial={c.diasVrQ1} cor="text-blue-300 hover:bg-blue-900/40" />}
+                <td className="border border-slate-200 px-1 py-0.5 text-center text-blue-700 bg-blue-50/60">
+                  {isFixed ? halfMark : <DiaEditavelCell colaboradorId={c.id} ano={ano} mes={mes} quinzena="Q1" tipo="VR" valorInicial={c.diasVrQ1} cor="text-blue-700 hover:bg-blue-100" />}
                 </td>
                 {/* VR Q1 — Valor unitário */}
-                <td className="border border-slate-700/60 px-1.5 py-1 text-center bg-blue-950/10">
-                  {c.valorVR > 0 ? <span className="text-blue-400 text-[10px]">{fmtR(c.valorVR)}</span> : <span className="text-slate-600">—</span>}
+                <td className="border border-slate-200 px-1.5 py-1 text-center bg-blue-50/60">
+                  {c.valorVR > 0 ? <span className="text-blue-600 text-[10px]">{fmtR(c.valorVR)}</span> : <span className="text-slate-400">—</span>}
                 </td>
                 {/* VR Q1 — Total */}
-                <td className="border border-slate-700/60 px-1.5 py-1 text-right font-semibold text-blue-200 bg-blue-950/10">
-                  {c.totalVrQ1 > 0 ? fmt(c.totalVrQ1) : <span className="text-slate-600">—</span>}
+                <td className="border border-slate-200 px-1.5 py-1 text-right font-semibold text-blue-800 bg-blue-50/60">
+                  {c.totalVrQ1 > 0 ? fmt(c.totalVrQ1) : <span className="text-slate-400">—</span>}
                 </td>
 
                 {/* VT Q1 — Dias */}
-                <td className="border border-slate-700/60 px-1 py-0.5 text-center text-blue-300 bg-cyan-950/10">
-                  {isFixed ? halfMark : hasVtFixoQ1 ? fixoTag : <DiaEditavelCell colaboradorId={c.id} ano={ano} mes={mes} quinzena="Q1" tipo="VT" valorInicial={c.diasVtQ1} cor="text-blue-300 hover:bg-cyan-900/40" />}
+                <td className="border border-slate-200 px-1 py-0.5 text-center text-blue-700 bg-cyan-50/60">
+                  {isFixed ? halfMark : hasVtFixoQ1 ? fixoTag : <DiaEditavelCell colaboradorId={c.id} ano={ano} mes={mes} quinzena="Q1" tipo="VT" valorInicial={c.diasVtQ1} cor="text-blue-700 hover:bg-cyan-100" />}
                 </td>
                 {/* VT Q1 — Valor unitário */}
-                <td className="border border-slate-700/60 px-1.5 py-1 text-center bg-cyan-950/10">
-                  {c.valorVT > 0 ? <span className="text-blue-400 text-[10px]">{fmtR(c.valorVT)}</span> : <span className="text-slate-600">—</span>}
+                <td className="border border-slate-200 px-1.5 py-1 text-center bg-cyan-50/60">
+                  {c.valorVT > 0 ? <span className="text-blue-600 text-[10px]">{fmtR(c.valorVT)}</span> : <span className="text-slate-400">—</span>}
                 </td>
                 {/* VT Q1 — Total */}
-                <td className="border border-slate-700/60 px-1.5 py-1 text-right font-semibold bg-cyan-950/10">
+                <td className="border border-slate-200 px-1.5 py-1 text-right font-semibold bg-cyan-50/60">
                   {hasVtFixoQ1
-                    ? <span className="text-blue-300 font-bold">{fmtR(c.vtFixoQ1!)}</span>
-                    : c.totalVtQ1 > 0 ? <span className="text-cyan-200">{fmt(c.totalVtQ1)}</span> : <span className="text-slate-600">—</span>}
+                    ? <span className="text-blue-700 font-bold">{fmtR(c.vtFixoQ1!)}</span>
+                    : c.totalVtQ1 > 0 ? <span className="text-cyan-800">{fmt(c.totalVtQ1)}</span> : <span className="text-slate-400">—</span>}
                 </td>
 
-                <td className="border border-slate-700/60 px-1.5 py-1 text-right font-bold text-blue-200 bg-blue-950/30">
-                  {c.totalQ1 > 0 ? fmt(c.totalQ1) : <span className="text-slate-600">—</span>}
+                <td className="border border-slate-200 px-1.5 py-1 text-right font-bold text-blue-800 bg-blue-50">
+                  {c.totalQ1 > 0 ? fmt(c.totalQ1) : <span className="text-slate-400">—</span>}
                 </td>
                 {/* VR Q2 — Dias */}
-                <td className="border border-slate-700/60 px-1 py-0.5 text-center text-violet-300 bg-violet-950/10">
-                  {isFixed ? halfMark : <DiaEditavelCell colaboradorId={c.id} ano={ano} mes={mes} quinzena="Q2" tipo="VR" valorInicial={c.diasVrQ2} cor="text-violet-300 hover:bg-violet-900/40" />}
+                <td className="border border-slate-200 px-1 py-0.5 text-center text-violet-700 bg-violet-50/60">
+                  {isFixed ? halfMark : <DiaEditavelCell colaboradorId={c.id} ano={ano} mes={mes} quinzena="Q2" tipo="VR" valorInicial={c.diasVrQ2} cor="text-violet-700 hover:bg-violet-100" />}
                 </td>
                 {/* VR Q2 — Valor unitário */}
-                <td className="border border-slate-700/60 px-1.5 py-1 text-center bg-violet-950/10">
-                  {c.valorVR > 0 ? <span className="text-violet-400 text-[10px]">{fmtR(c.valorVR)}</span> : <span className="text-slate-600">—</span>}
+                <td className="border border-slate-200 px-1.5 py-1 text-center bg-violet-50/60">
+                  {c.valorVR > 0 ? <span className="text-violet-600 text-[10px]">{fmtR(c.valorVR)}</span> : <span className="text-slate-400">—</span>}
                 </td>
                 {/* VR Q2 — Total */}
-                <td className="border border-slate-700/60 px-1.5 py-1 text-right font-semibold text-violet-200 bg-violet-950/10">
-                  {c.totalVrQ2 > 0 ? fmt(c.totalVrQ2) : <span className="text-slate-600">—</span>}
+                <td className="border border-slate-200 px-1.5 py-1 text-right font-semibold text-violet-800 bg-violet-50/60">
+                  {c.totalVrQ2 > 0 ? fmt(c.totalVrQ2) : <span className="text-slate-400">—</span>}
                 </td>
 
                 {/* VT Q2 — Dias */}
-                <td className="border border-slate-700/60 px-1 py-0.5 text-center text-blue-300 bg-teal-950/10">
-                  {isFixed ? halfMark : hasVtFixoQ2 ? fixoTag : (hasVtFixoQ1 && !hasVtFixoQ2) ? <span className="text-slate-600 text-xs">—</span> : <DiaEditavelCell colaboradorId={c.id} ano={ano} mes={mes} quinzena="Q2" tipo="VT" valorInicial={c.diasVtQ2} cor="text-blue-300 hover:bg-teal-900/40" />}
+                <td className="border border-slate-200 px-1 py-0.5 text-center text-blue-700 bg-teal-50/60">
+                  {isFixed ? halfMark : hasVtFixoQ2 ? fixoTag : (hasVtFixoQ1 && !hasVtFixoQ2) ? <span className="text-slate-400 text-xs">—</span> : <DiaEditavelCell colaboradorId={c.id} ano={ano} mes={mes} quinzena="Q2" tipo="VT" valorInicial={c.diasVtQ2} cor="text-blue-700 hover:bg-teal-100" />}
                 </td>
                 {/* VT Q2 — Valor unitário */}
-                <td className="border border-slate-700/60 px-1.5 py-1 text-center bg-teal-950/10">
-                  {c.valorVT > 0 && !(hasVtFixoQ1 && !hasVtFixoQ2) ? <span className="text-blue-400 text-[10px]">{fmtR(c.valorVT)}</span> : <span className="text-slate-600">—</span>}
+                <td className="border border-slate-200 px-1.5 py-1 text-center bg-teal-50/60">
+                  {c.valorVT > 0 && !(hasVtFixoQ1 && !hasVtFixoQ2) ? <span className="text-blue-600 text-[10px]">{fmtR(c.valorVT)}</span> : <span className="text-slate-400">—</span>}
                 </td>
                 {/* VT Q2 — Total */}
-                <td className="border border-slate-700/60 px-1.5 py-1 text-right font-semibold bg-teal-950/10">
+                <td className="border border-slate-200 px-1.5 py-1 text-right font-semibold bg-teal-50/60">
                   {hasVtFixoQ1 && !hasVtFixoQ2
-                    ? <span className="text-slate-600">—</span>
+                    ? <span className="text-slate-400">—</span>
                     : hasVtFixoQ2
-                      ? <span className="text-blue-300 font-bold">{fmtR(c.vtFixoQ2!)}</span>
-                      : c.totalVtQ2 > 0 ? <span className="text-teal-200">{fmt(c.totalVtQ2)}</span> : <span className="text-slate-600">—</span>}
+                      ? <span className="text-blue-700 font-bold">{fmtR(c.vtFixoQ2!)}</span>
+                      : c.totalVtQ2 > 0 ? <span className="text-teal-800">{fmt(c.totalVtQ2)}</span> : <span className="text-slate-400">—</span>}
                 </td>
 
-                <td className="border border-slate-700/60 px-1.5 py-1 text-right font-bold text-violet-200 bg-violet-950/30">
-                  {c.totalQ2 > 0 ? fmt(c.totalQ2) : <span className="text-slate-600">—</span>}
+                <td className="border border-slate-200 px-1.5 py-1 text-right font-bold text-violet-800 bg-violet-50">
+                  {c.totalQ2 > 0 ? fmt(c.totalQ2) : <span className="text-slate-400">—</span>}
                 </td>
                 {/* Total Geral (VR + VT) */}
-                <td className="border border-slate-700/60 px-1.5 py-1 text-right font-bold bg-emerald-950/20">
-                  <span className="text-blue-300">{fmt(c.totalGeral)}</span>
+                <td className="border border-slate-200 px-1.5 py-1 text-right font-bold bg-emerald-50/60">
+                  <span className="text-blue-700">{fmt(c.totalGeral)}</span>
                 </td>
                 {/* Total Geral VR (VR Q1 + VR Q2) */}
-                <td className="border border-slate-700/60 px-1.5 py-1 text-right font-bold text-orange-300 bg-orange-950/20">
+                <td className="border border-slate-200 px-1.5 py-1 text-right font-bold text-orange-700 bg-orange-50/60">
                   {fmt(parseFloat((c.totalVrQ1 + c.totalVrQ2).toFixed(2)))}
                 </td>
                 {/* Desconto VR */}
-                <td className="border border-slate-700/60 px-1.5 py-1 text-right text-red-400 bg-red-950/10">
+                <td className="border border-slate-200 px-1.5 py-1 text-right text-red-600 bg-red-50/60">
                   {c.tipoDescontoVR === 'zero'
-                    ? <span className="text-slate-400 text-[10px]">R$ 0,00</span>
+                    ? <span className="text-slate-500 text-[10px]">R$ 0,00</span>
                     : c.descontoVR > 0
                       ? `(${fmt(c.descontoVR)})`
-                      : <span className="text-slate-600">—</span>}
+                      : <span className="text-slate-400">—</span>}
                 </td>
                 {/* Ações — Editar */}
-                <td className="border border-slate-700/60 px-1 py-1 text-center bg-slate-800/40">
+                <td className="border border-slate-200 px-1 py-1 text-center bg-slate-50">
                   <button
                     onClick={() => setColabEditando({ id: c.id, nome: c.nome, valorVR: c.valorVR, valorVT: c.valorVT, vtDiasExtrasQ2: (c as any).vtDiasExtrasQ2 })}
-                    className="p-1.5 rounded hover:bg-blue-500/20 text-slate-500 hover:text-blue-400 transition-colors"
+                    className="p-1.5 rounded hover:bg-blue-500/20 text-slate-500 hover:text-blue-600 transition-colors"
                     title="Editar colaborador">
                     <Pencil className="w-3.5 h-3.5" />
                   </button>
@@ -693,36 +693,36 @@ function SetorTable({ setor, diasQ1, diasQ2, mes, ano, valorVR }: {
           })}
         </tbody>
         <tfoot>
-          <tr className="bg-slate-800 font-semibold border-t-2 border-slate-600">
-            <td className="border border-slate-600 px-2 py-1.5 text-slate-200 sticky left-0 z-10 bg-slate-800">TOTAL</td>
-            <td className="border border-slate-600 px-1.5 py-1.5 text-center text-blue-400">
+          <tr className="bg-slate-100 font-semibold border-t-2 border-slate-300">
+            <td className="border border-slate-300 px-2 py-1.5 text-slate-800 sticky left-0 z-10 bg-slate-100">TOTAL</td>
+            <td className="border border-slate-300 px-1.5 py-1.5 text-center text-blue-600">
               {totalAusencias > 0 ? totalAusencias : "—"}
             </td>
             {/* VR Q1 */}
-            <td className="border border-slate-600 px-1.5 py-1.5 text-center text-slate-500">—</td>
-            <td className="border border-slate-600 px-1.5 py-1.5 text-center text-slate-500">—</td>
-            <td className="border border-slate-600 px-1.5 py-1.5 text-right text-blue-300"><PrivacyValue value={fmt(setor.totalVrQ1)} iconSize={10} /></td>
+            <td className="border border-slate-300 px-1.5 py-1.5 text-center text-slate-500">—</td>
+            <td className="border border-slate-300 px-1.5 py-1.5 text-center text-slate-500">—</td>
+            <td className="border border-slate-300 px-1.5 py-1.5 text-right text-blue-700"><PrivacyValue value={fmt(setor.totalVrQ1)} iconSize={10} /></td>
             {/* VT Q1 */}
-            <td className="border border-slate-600 px-1.5 py-1.5 text-center text-slate-500">—</td>
-            <td className="border border-slate-600 px-1.5 py-1.5 text-center text-slate-500">—</td>
-            <td className="border border-slate-600 px-1.5 py-1.5 text-right text-blue-300"><PrivacyValue value={fmt(setor.totalVtQ1)} iconSize={10} /></td>
-            <td className="border border-slate-600 px-1.5 py-1.5 text-right font-bold text-blue-200 bg-blue-950/40"><PrivacyValue value={fmt(setor.totalQ1)} iconSize={10} /></td>
+            <td className="border border-slate-300 px-1.5 py-1.5 text-center text-slate-500">—</td>
+            <td className="border border-slate-300 px-1.5 py-1.5 text-center text-slate-500">—</td>
+            <td className="border border-slate-300 px-1.5 py-1.5 text-right text-blue-700"><PrivacyValue value={fmt(setor.totalVtQ1)} iconSize={10} /></td>
+            <td className="border border-slate-300 px-1.5 py-1.5 text-right font-bold text-blue-800 bg-blue-50"><PrivacyValue value={fmt(setor.totalQ1)} iconSize={10} /></td>
             {/* VR Q2 */}
-            <td className="border border-slate-600 px-1.5 py-1.5 text-center text-slate-500">—</td>
-            <td className="border border-slate-600 px-1.5 py-1.5 text-center text-slate-500">—</td>
-            <td className="border border-slate-600 px-1.5 py-1.5 text-right text-violet-300"><PrivacyValue value={fmt(setor.totalVrQ2)} iconSize={10} /></td>
+            <td className="border border-slate-300 px-1.5 py-1.5 text-center text-slate-500">—</td>
+            <td className="border border-slate-300 px-1.5 py-1.5 text-center text-slate-500">—</td>
+            <td className="border border-slate-300 px-1.5 py-1.5 text-right text-violet-700"><PrivacyValue value={fmt(setor.totalVrQ2)} iconSize={10} /></td>
             {/* VT Q2 */}
-            <td className="border border-slate-600 px-1.5 py-1.5 text-center text-slate-500">—</td>
-            <td className="border border-slate-600 px-1.5 py-1.5 text-center text-slate-500">—</td>
-            <td className="border border-slate-600 px-1.5 py-1.5 text-right text-blue-300"><PrivacyValue value={fmt(setor.totalVtQ2)} iconSize={10} /></td>
-            <td className="border border-slate-600 px-1.5 py-1.5 text-right font-bold text-violet-200 bg-violet-950/40"><PrivacyValue value={fmt(setor.totalQ2)} iconSize={10} /></td>
+            <td className="border border-slate-300 px-1.5 py-1.5 text-center text-slate-500">—</td>
+            <td className="border border-slate-300 px-1.5 py-1.5 text-center text-slate-500">—</td>
+            <td className="border border-slate-300 px-1.5 py-1.5 text-right text-blue-700"><PrivacyValue value={fmt(setor.totalVtQ2)} iconSize={10} /></td>
+            <td className="border border-slate-300 px-1.5 py-1.5 text-right font-bold text-violet-800 bg-violet-50"><PrivacyValue value={fmt(setor.totalQ2)} iconSize={10} /></td>
             {/* Total Geral */}
-            <td className="border border-slate-600 px-1.5 py-1.5 text-right font-bold text-blue-300 bg-emerald-950/30"><PrivacyValue value={fmt(setor.totalGeral)} iconSize={10} /></td>
+            <td className="border border-slate-300 px-1.5 py-1.5 text-right font-bold text-blue-700 bg-emerald-50"><PrivacyValue value={fmt(setor.totalGeral)} iconSize={10} /></td>
             {/* Total Geral VR */}
-            <td className="border border-slate-600 px-1.5 py-1.5 text-right font-bold text-orange-300 bg-orange-950/30"><PrivacyValue value={fmt(parseFloat((setor.totalVrQ1 + setor.totalVrQ2).toFixed(2)))} iconSize={10} /></td>
+            <td className="border border-slate-300 px-1.5 py-1.5 text-right font-bold text-orange-700 bg-orange-50"><PrivacyValue value={fmt(parseFloat((setor.totalVrQ1 + setor.totalVrQ2).toFixed(2)))} iconSize={10} /></td>
             {/* Desconto VR */}
-            <td className="border border-slate-600 px-1.5 py-1.5 text-right text-red-400">(<PrivacyValue value={fmt(setor.totalDescontoVR)} iconSize={10} />)</td>
-            <td className="border border-slate-600 px-1.5 py-1.5 bg-slate-800"></td>
+            <td className="border border-slate-300 px-1.5 py-1.5 text-right text-red-600 whitespace-nowrap">(<PrivacyValue value={fmt(setor.totalDescontoVR)} iconSize={10} />)</td>
+            <td className="border border-slate-300 px-1.5 py-1.5 bg-slate-100"></td>
           </tr>
         </tfoot>
       </table>
@@ -736,7 +736,7 @@ function SetorCard({ setor, diasQ1, diasQ2, mes, ano, valorVR }: {
 }) {
   const [aberto, setAberto] = useState(true);
   return (
-    <div className="rounded-lg overflow-hidden border border-slate-700 shadow-md mb-3">
+    <div className="rounded-xl overflow-hidden border border-slate-200 bg-white shadow-sm mb-3">
       <SetorHeader setor={setor} aberto={aberto} onToggle={() => setAberto(!aberto)} />
       {aberto && <SetorTable setor={setor} diasQ1={diasQ1} diasQ2={diasQ2} mes={mes} ano={ano} valorVR={valorVR} />}
     </div>
@@ -1451,10 +1451,10 @@ export default function PlanilhaVRVT() {
     , stickySlot)}
 
     {/* Conteúdo principal da planilha */}
-    <div className="flex flex-col bg-slate-950" style={{ minHeight: '100svh' }}>
+    <div className="flex flex-col bg-slate-50" style={{ minHeight: '100svh' }}>
 
       {/* ── Aviso ausências ──────────────────────────────────────────────────── */}
-      <div className="flex items-center gap-2 px-4 py-1.5 bg-blue-950/30 border-b border-blue-900/40 text-[10px] text-blue-400">
+      <div className="flex items-center gap-2 px-4 py-1.5 bg-blue-50 border-b border-blue-200 text-[10px] text-blue-600">
         <AlertCircle className="w-3 h-3 shrink-0" />
         <span>Clique na coluna <strong>Ausências</strong> para registrar faltas — VR e VT são recalculados automaticamente (desconto da 2ª quinzena primeiro).</span>
       </div>
@@ -1464,7 +1464,7 @@ export default function PlanilhaVRVT() {
         {loadingMesGerado ? (
           <div className="flex flex-col items-center justify-center py-20 gap-3">
             <Spinner className="w-8 h-8 text-primary" />
-            <p className="text-sm text-slate-400">Verificando planilha...</p>
+            <p className="text-sm text-slate-500">Verificando planilha...</p>
           </div>
         ) : !mesGerado ? (
           /* Mês ainda não foi gerado — exibe aviso com botão */
@@ -1473,14 +1473,14 @@ export default function PlanilhaVRVT() {
               <CalendarPlus className="w-10 h-10 text-primary/70" />
             </div>
             <div className="text-center max-w-md">
-              <p className="text-xl font-bold text-white">
+              <p className="text-xl font-bold text-slate-900">
                 {MESES[mes - 1]} {ano}
               </p>
-              <p className="text-base text-slate-400 mt-1">
+              <p className="text-base text-slate-500 mt-1">
                 A planilha deste mês ainda não foi gerada.
               </p>
               <p className="text-sm text-slate-500 mt-2">
-                Clique no botão abaixo para gerar a planilha de <strong className="text-slate-300">{MESES[mes - 1]} {ano}</strong>.
+                Clique no botão abaixo para gerar a planilha de <strong className="text-slate-700">{MESES[mes - 1]} {ano}</strong>.
                 Os colaboradores ativos com VR/VT serão incluídos automaticamente.
               </p>
             </div>
@@ -1501,7 +1501,7 @@ export default function PlanilhaVRVT() {
                 setMes(d.getMonth() + 1);
                 setAno(d.getFullYear());
               }}
-              className="flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-300 transition-colors"
+              className="flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-700 transition-colors"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
               Voltar para {MESES[new Date(ano, mes - 2, 1).getMonth()]} {new Date(ano, mes - 2, 1).getFullYear()}
@@ -1510,15 +1510,15 @@ export default function PlanilhaVRVT() {
         ) : isLoading ? (
           <div className="flex flex-col items-center justify-center py-20 gap-3">
             <Spinner className="w-8 h-8 text-primary" />
-            <p className="text-sm text-slate-400">Carregando planilha...</p>
+            <p className="text-sm text-slate-500">Carregando planilha...</p>
           </div>
         ) : setoresVisiveis.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-24 gap-4">
-            <div className="w-16 h-16 rounded-2xl bg-slate-800/80 border border-slate-700 flex items-center justify-center">
+            <div className="w-16 h-16 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center">
               {buscaColaborador ? <Search className="w-8 h-8 text-slate-500" /> : <CalendarX2 className="w-8 h-8 text-slate-500" />}
             </div>
             <div className="text-center">
-              <p className="text-base font-semibold text-slate-300">
+              <p className="text-base font-semibold text-slate-700">
                 Nenhum colaborador encontrado
               </p>
               <p className="text-sm text-slate-500 mt-1">
@@ -1530,10 +1530,10 @@ export default function PlanilhaVRVT() {
           <>
             {/* ── Abas ──────────────────────────────────────────────────── */}
             <div className="flex flex-wrap items-center gap-2 mb-3">
-            <div role="tablist" aria-label="Relações da planilha" className="flex flex-wrap gap-1 p-1 rounded-lg bg-slate-800/60 border border-slate-700/50 w-fit">
+            <div role="tablist" aria-label="Relações da planilha" className="flex flex-wrap gap-1 p-1 rounded-lg bg-slate-100 border border-slate-200 w-fit">
               {([["pedido", "Relação de Pedido"], ["contabilidade", "Relação da Contabilidade"], ["financeira", "Relação Financeira"]] as const).map(([k, rotulo]) => (
                 <button key={k} type="button" role="tab" aria-selected={aba === k} onClick={() => setAba(k)}
-                  className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${aba === k ? "bg-primary text-white shadow" : "text-slate-400 hover:text-slate-200 hover:bg-slate-700/60"}`}>
+                  className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${aba === k ? "bg-primary text-white shadow" : "text-slate-500 hover:text-slate-800 hover:bg-white"}`}>
                   {rotulo}
                 </button>
               ))}
@@ -1550,30 +1550,30 @@ export default function PlanilhaVRVT() {
               <RelacaoFinanceiraVRVT setores={setoresFiltrados as any} mes={mes} ano={ano} totalContabilidade={totaisGerais?.totalGeral ?? 0} />
             ) : (<>
             {aba === "pedido" && (
-              <p className="text-[11px] text-slate-400 mb-2">Mesma conta da Relação da Contabilidade, juntando por empresa: todos os setores <strong className="text-slate-300">Live</strong> num bloco e todos os setores <strong className="text-slate-300">Fábrica</strong> em outro.</p>
+              <p className="text-[11px] text-slate-500 mb-2">Mesma conta da Relação da Contabilidade, juntando por empresa: todos os setores <strong className="text-slate-700">Live</strong> num bloco e todos os setores <strong className="text-slate-700">Fábrica</strong> em outro.</p>
             )}
             {/* ── Legenda Caju ──────────────────────────────────────────── */}
-            <div className="flex flex-wrap items-center gap-3 px-4 py-2.5 mb-2 rounded-lg bg-slate-800/60 border border-slate-700/50">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider shrink-0">Legenda:</span>
+            <div className="flex flex-wrap items-center gap-3 px-4 py-2.5 mb-2 rounded-lg bg-slate-100 border border-slate-200">
+              <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider shrink-0">Legenda:</span>
               {/* VT Saldo Livre — verde */}
               <div className="flex items-center gap-1.5">
                 <div className="w-2.5 h-2.5 rounded-full" style={{ background: '#34d399', border: '1px solid #10b981' }}></div>
-                <span className="text-[11px] font-medium" style={{ color: '#34d399' }}>VT Saldo Livre (Caju)</span>
+                <span className="text-[11px] font-medium" style={{ color: '#047857' }}>VT Saldo Livre (Caju)</span>
               </div>
               {/* VR Saldo Livre — vermelho */}
               <div className="flex items-center gap-1.5">
                 <div className="w-2.5 h-2.5 rounded-full" style={{ background: '#f87171', border: '1px solid #ef4444' }}></div>
-                <span className="text-[11px] font-medium" style={{ color: '#f87171' }}>VR Saldo Livre (Caju)</span>
+                <span className="text-[11px] font-medium" style={{ color: '#b91c1c' }}>VR Saldo Livre (Caju)</span>
               </div>
               {/* Auxílio Veículo Caju — amarelo */}
               <div className="flex items-center gap-1.5">
                 <div className="w-2.5 h-2.5 rounded-full" style={{ background: '#fbbf24', border: '1px solid #f59e0b' }}></div>
-                <span className="text-[11px] font-medium" style={{ color: '#fbbf24' }}>Aux. Veículo (Caju)</span>
+                <span className="text-[11px] font-medium" style={{ color: '#b45309' }}>Aux. Veículo (Caju)</span>
               </div>
               {/* Normal */}
               <div className="flex items-center gap-1.5">
-                <div className="w-2.5 h-2.5 rounded-full" style={{ background: '#475569', border: '1px solid #64748b' }}></div>
-                <span className="text-[11px] text-slate-400">Normal</span>
+                <div className="w-2.5 h-2.5 rounded-full" style={{ background: '#cbd5e1', border: '1px solid #94a3b8' }}></div>
+                <span className="text-[11px] text-slate-500">Normal</span>
               </div>
             </div>
 
@@ -1591,50 +1591,50 @@ export default function PlanilhaVRVT() {
 
             {/* ── Resumo consolidado ──────────────────────────────── */}
             {totaisGerais && (
-              <div className="rounded-lg overflow-hidden border border-emerald-800/60 shadow-md mt-2">
-                <div className="flex items-center gap-3 px-4 py-2.5 bg-emerald-950/60 border-b border-emerald-800/50">
-                  <TrendingUp className="w-4 h-4 text-blue-400" />
-                  <span className="text-sm font-bold text-blue-300">Resumo Financeiro Consolidado</span>
-                  <span className="text-xs text-blue-500 ml-1">— {MESES[mes - 1]} {ano} · {blocos.length} {aba === "pedido" ? (blocos.length > 1 ? "grupos" : "grupo") : (blocos.length > 1 ? "setores" : "setor")} · {totalColaboradores} colaborador{totalColaboradores > 1 ? "es" : ""}</span>
+              <div className="rounded-lg overflow-hidden border border-emerald-200 shadow-md mt-2">
+                <div className="flex items-center gap-3 px-4 py-2.5 bg-emerald-100 border-b border-emerald-200">
+                  <TrendingUp className="w-4 h-4 text-blue-600" />
+                  <span className="text-sm font-bold text-blue-700">Resumo Financeiro Consolidado</span>
+                  <span className="text-xs text-blue-600 ml-1">— {MESES[mes - 1]} {ano} · {blocos.length} {aba === "pedido" ? (blocos.length > 1 ? "grupos" : "grupo") : (blocos.length > 1 ? "setores" : "setor")} · {totalColaboradores} colaborador{totalColaboradores > 1 ? "es" : ""}</span>
                 </div>
-                <div className="overflow-x-auto bg-slate-900">
+                <div className="overflow-x-auto bg-white">
                   <table className="w-full text-xs border-collapse">
                     <thead>
-                      <tr className="bg-slate-800">
-                        <th className="border border-slate-700 px-3 py-2 text-left font-semibold text-slate-300">Métrica</th>
-                        <th className="border border-slate-700 px-3 py-2 text-right font-semibold text-blue-400">1ª Quinzena</th>
-                        <th className="border border-slate-700 px-3 py-2 text-right font-semibold text-violet-400">2ª Quinzena</th>
-                        <th className="border border-slate-700 px-3 py-2 text-right font-bold text-blue-400">Total Geral</th>
+                      <tr className="bg-slate-100">
+                        <th className="border border-slate-200 px-3 py-2 text-left font-semibold text-slate-700">Métrica</th>
+                        <th className="border border-slate-200 px-3 py-2 text-right font-semibold text-blue-600">1ª Quinzena</th>
+                        <th className="border border-slate-200 px-3 py-2 text-right font-semibold text-violet-600">2ª Quinzena</th>
+                        <th className="border border-slate-200 px-3 py-2 text-right font-bold text-blue-600">Total Geral</th>
                       </tr>
                     </thead>
                     <tbody>
                       <tr>
-                        <td className="border border-slate-700/60 px-3 py-1.5 text-slate-300">
-                          <span className="inline-flex items-center gap-1.5"><Utensils className="w-3 h-3 text-orange-400" /> Vale-Refeição (VR)</span>
+                        <td className="border border-slate-200 px-3 py-1.5 text-slate-700">
+                          <span className="inline-flex items-center gap-1.5"><Utensils className="w-3 h-3 text-orange-600" /> Vale-Refeição (VR)</span>
                         </td>
-                        <td className="border border-slate-700/60 px-3 py-1.5 text-right text-blue-300"><PrivacyValue value={fmtR(totaisGerais.totalVrQ1)} iconSize={11} /></td>
-                        <td className="border border-slate-700/60 px-3 py-1.5 text-right text-violet-300"><PrivacyValue value={fmtR(totaisGerais.totalVrQ2)} iconSize={11} /></td>
-                        <td className="border border-slate-700/60 px-3 py-1.5 text-right font-semibold text-slate-200"><PrivacyValue value={fmtR(totaisGerais.totalGeralVR)} iconSize={11} /></td>
+                        <td className="border border-slate-200 px-3 py-1.5 text-right text-blue-700"><PrivacyValue value={fmtR(totaisGerais.totalVrQ1)} iconSize={11} /></td>
+                        <td className="border border-slate-200 px-3 py-1.5 text-right text-violet-700"><PrivacyValue value={fmtR(totaisGerais.totalVrQ2)} iconSize={11} /></td>
+                        <td className="border border-slate-200 px-3 py-1.5 text-right font-semibold text-slate-800"><PrivacyValue value={fmtR(totaisGerais.totalGeralVR)} iconSize={11} /></td>
                       </tr>
-                      <tr className="bg-slate-800/40">
-                        <td className="border border-slate-700/60 px-3 py-1.5 text-slate-300">
-                          <span className="inline-flex items-center gap-1.5"><Bus className="w-3 h-3 text-blue-400" /> Vale-Transporte (VT)</span>
+                      <tr className="bg-slate-50">
+                        <td className="border border-slate-200 px-3 py-1.5 text-slate-700">
+                          <span className="inline-flex items-center gap-1.5"><Bus className="w-3 h-3 text-blue-600" /> Vale-Transporte (VT)</span>
                         </td>
-                        <td className="border border-slate-700/60 px-3 py-1.5 text-right text-blue-300"><PrivacyValue value={fmtR(totaisGerais.totalVtQ1)} iconSize={11} /></td>
-                        <td className="border border-slate-700/60 px-3 py-1.5 text-right text-violet-300"><PrivacyValue value={fmtR(totaisGerais.totalVtQ2)} iconSize={11} /></td>
-                        <td className="border border-slate-700/60 px-3 py-1.5 text-right font-semibold text-slate-200"><PrivacyValue value={fmtR(totaisGerais.totalGeralVT)} iconSize={11} /></td>
+                        <td className="border border-slate-200 px-3 py-1.5 text-right text-blue-700"><PrivacyValue value={fmtR(totaisGerais.totalVtQ1)} iconSize={11} /></td>
+                        <td className="border border-slate-200 px-3 py-1.5 text-right text-violet-700"><PrivacyValue value={fmtR(totaisGerais.totalVtQ2)} iconSize={11} /></td>
+                        <td className="border border-slate-200 px-3 py-1.5 text-right font-semibold text-slate-800"><PrivacyValue value={fmtR(totaisGerais.totalGeralVT)} iconSize={11} /></td>
                       </tr>
                       <tr>
-                        <td className="border border-slate-700/60 px-3 py-1.5 text-red-400">Desconto VR (10%)</td>
-                        <td className="border border-slate-700/60 px-3 py-1.5 text-right text-slate-600">—</td>
-                        <td className="border border-slate-700/60 px-3 py-1.5 text-right text-slate-600">—</td>
-                        <td className="border border-slate-700/60 px-3 py-1.5 text-right font-semibold text-red-400">(<PrivacyValue value={fmtR(totaisGerais.totalDescontoVR)} iconSize={11} />)</td>
+                        <td className="border border-slate-200 px-3 py-1.5 text-red-600">Desconto VR (10%)</td>
+                        <td className="border border-slate-200 px-3 py-1.5 text-right text-slate-400">—</td>
+                        <td className="border border-slate-200 px-3 py-1.5 text-right text-slate-400">—</td>
+                        <td className="border border-slate-200 px-3 py-1.5 text-right font-semibold text-red-600">(<PrivacyValue value={fmtR(totaisGerais.totalDescontoVR)} iconSize={11} />)</td>
                       </tr>
-                      <tr className="bg-emerald-950/30 font-bold">
-                        <td className="border border-slate-700/60 px-3 py-2 text-blue-300">TOTAL GERAL</td>
-                        <td className="border border-slate-700/60 px-3 py-2 text-right text-blue-300"><PrivacyValue value={fmtR(totaisGerais.totalQ1)} iconSize={12} /></td>
-                        <td className="border border-slate-700/60 px-3 py-2 text-right text-violet-300"><PrivacyValue value={fmtR(totaisGerais.totalQ2)} iconSize={12} /></td>
-                        <td className="border border-slate-700/60 px-3 py-2 text-right text-blue-300 text-sm"><PrivacyValue value={fmtR(totaisGerais.totalGeral)} iconSize={12} /></td>
+                      <tr className="bg-emerald-50 font-bold">
+                        <td className="border border-slate-200 px-3 py-2 text-blue-700">TOTAL GERAL</td>
+                        <td className="border border-slate-200 px-3 py-2 text-right text-blue-700"><PrivacyValue value={fmtR(totaisGerais.totalQ1)} iconSize={12} /></td>
+                        <td className="border border-slate-200 px-3 py-2 text-right text-violet-700"><PrivacyValue value={fmtR(totaisGerais.totalQ2)} iconSize={12} /></td>
+                        <td className="border border-slate-200 px-3 py-2 text-right text-blue-700 text-sm"><PrivacyValue value={fmtR(totaisGerais.totalGeral)} iconSize={12} /></td>
                       </tr>
                     </tbody>
                   </table>

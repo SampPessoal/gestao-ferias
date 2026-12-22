@@ -26,13 +26,13 @@ async function baixarExcelCaju(e: EmpresaCaju, mes: number, ano: number) {
 }
 
 function TabelaQuinzena({ q, num, rotuloAux }: { q: QuinzenaCaju; num: 1 | 2; rotuloAux: string }) {
-  const cor = num === 1 ? "text-blue-300" : "text-violet-300";
+  const cor = num === 1 ? "text-blue-700" : "text-violet-700";
   return (
-    <div className="rounded-lg border border-slate-700 overflow-hidden">
-      <div className={`px-3 py-2 text-xs font-bold uppercase tracking-wide bg-slate-800 ${cor}`}>{num}ª quinzena</div>
+    <div className="rounded-lg border border-slate-200 overflow-hidden">
+      <div className={`px-3 py-2 text-xs font-bold uppercase tracking-wide bg-slate-100 ${cor}`}>{num}ª quinzena</div>
       <table className="w-full text-xs">
         <thead>
-          <tr className="text-slate-400 border-b border-slate-700">
+          <tr className="text-slate-500 border-b border-slate-200">
             <th className="text-left font-semibold px-3 py-1.5">Núcleo</th>
             <th className="text-right font-semibold px-3 py-1.5">R$ - VR</th>
             <th className="text-right font-semibold px-3 py-1.5">R$ - VT</th>
@@ -41,25 +41,25 @@ function TabelaQuinzena({ q, num, rotuloAux }: { q: QuinzenaCaju; num: 1 | 2; ro
         </thead>
         <tbody>
           {q.nucleos.map((n) => (
-            <tr key={n.rotulo} className="border-b border-slate-800 hover:bg-slate-800/40">
-              <td className="px-3 py-1.5 font-medium text-slate-200">{n.rotulo}</td>
-              <td className="px-3 py-1.5 text-right text-slate-300"><PrivacyValue value={brl(n.vr)} iconSize={10} /></td>
-              <td className="px-3 py-1.5 text-right text-slate-300"><PrivacyValue value={brl(n.vt)} iconSize={10} /></td>
-              <td className="px-3 py-1.5 text-right font-semibold text-slate-100"><PrivacyValue value={brl(n.vr + n.vt)} iconSize={10} /></td>
+            <tr key={n.rotulo} className="border-b border-slate-100 hover:bg-slate-50">
+              <td className="px-3 py-1.5 font-medium text-slate-800">{n.rotulo}</td>
+              <td className="px-3 py-1.5 text-right text-slate-700"><PrivacyValue value={brl(n.vr)} iconSize={10} /></td>
+              <td className="px-3 py-1.5 text-right text-slate-700"><PrivacyValue value={brl(n.vt)} iconSize={10} /></td>
+              <td className="px-3 py-1.5 text-right font-semibold text-slate-800"><PrivacyValue value={brl(n.vr + n.vt)} iconSize={10} /></td>
             </tr>
           ))}
           {q.aux > 0 && (
-            <tr className="border-b border-slate-800 bg-amber-950/20">
-              <td className="px-3 py-1.5 font-medium text-amber-300">{rotuloAux}</td>
+            <tr className="border-b border-slate-100 bg-amber-50/60">
+              <td className="px-3 py-1.5 font-medium text-amber-700">{rotuloAux}</td>
               <td className="px-3 py-1.5 text-right text-slate-500">—</td>
               <td className="px-3 py-1.5 text-right text-slate-500">—</td>
-              <td className="px-3 py-1.5 text-right font-semibold text-amber-300"><PrivacyValue value={brl(q.aux)} iconSize={10} /></td>
+              <td className="px-3 py-1.5 text-right font-semibold text-amber-700"><PrivacyValue value={brl(q.aux)} iconSize={10} /></td>
             </tr>
           )}
-          <tr className="bg-slate-800/70">
+          <tr className="bg-slate-100">
             <td className={`px-3 py-2 font-bold ${cor}`}>TOTAL DA {num}ª QUINZENA</td>
-            <td className="px-3 py-2 text-right font-semibold text-slate-200"><PrivacyValue value={brl(q.nucleos.reduce((t, n) => t + n.vr, 0))} iconSize={10} /></td>
-            <td className="px-3 py-2 text-right font-semibold text-slate-200"><PrivacyValue value={brl(q.nucleos.reduce((t, n) => t + n.vt, 0))} iconSize={10} /></td>
+            <td className="px-3 py-2 text-right font-semibold text-slate-800"><PrivacyValue value={brl(q.nucleos.reduce((t, n) => t + n.vr, 0))} iconSize={10} /></td>
+            <td className="px-3 py-2 text-right font-semibold text-slate-800"><PrivacyValue value={brl(q.nucleos.reduce((t, n) => t + n.vt, 0))} iconSize={10} /></td>
             <td className={`px-3 py-2 text-right font-bold ${cor}`}><PrivacyValue value={brl(q.total)} iconSize={10} /></td>
           </tr>
         </tbody>
@@ -84,16 +84,16 @@ export function RelacaoFinanceiraVRVT({ setores, mes, ano, totalContabilidade }:
     } finally { setBaixando(null); }
   };
 
-  if (!empresas.length) return <p className="text-sm text-slate-400 py-10 text-center">Sem dados neste mês.</p>;
+  if (!empresas.length) return <p className="text-sm text-slate-500 py-10 text-center">Sem dados neste mês.</p>;
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3 rounded-lg bg-slate-800/60 border border-slate-700/50 px-4 py-2.5">
-        {confere ? <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" /> : <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />}
-        <p className="text-xs text-slate-300 flex-1 min-w-[240px]">
-          VR + VT das 4 empresas: <strong className="text-white"><PrivacyValue value={brl(somaVrVt)} iconSize={10} /></strong>
-          {confere ? " — confere com o total da Relação da Contabilidade." : <> — <span className="text-amber-300">diferente da Relação da Contabilidade (<PrivacyValue value={brl(totalContabilidade)} iconSize={10} />).</span></>}
-          {somaAux > 0 && <> Auxílio veículo (somado na 1ª quinzena): <strong className="text-amber-300"><PrivacyValue value={brl(somaAux)} iconSize={10} /></strong>.</>}
+      <div className="flex flex-wrap items-center gap-3 rounded-lg bg-slate-100 border border-slate-200 px-4 py-2.5">
+        {confere ? <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" /> : <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />}
+        <p className="text-xs text-slate-700 flex-1 min-w-[240px]">
+          VR + VT das 4 empresas: <strong className="text-slate-900"><PrivacyValue value={brl(somaVrVt)} iconSize={10} /></strong>
+          {confere ? " — confere com o total da Relação da Contabilidade." : <> — <span className="text-amber-700">diferente da Relação da Contabilidade (<PrivacyValue value={brl(totalContabilidade)} iconSize={10} />).</span></>}
+          {somaAux > 0 && <> Auxílio veículo (somado na 1ª quinzena): <strong className="text-amber-700"><PrivacyValue value={brl(somaAux)} iconSize={10} /></strong>.</>}
         </p>
         <Button size="sm" className="h-8 text-xs gap-1.5" disabled={!!baixando} onClick={() => void baixar(empresas, "todas")}>
           <Download className="w-3.5 h-3.5" />{baixando === "todas" ? "Gerando..." : `Baixar as ${empresas.length} relações (Excel)`}
@@ -101,28 +101,28 @@ export function RelacaoFinanceiraVRVT({ setores, mes, ano, totalContabilidade }:
       </div>
 
       {empresas.map((e) => (
-        <div key={e.empresa} className="rounded-lg border border-slate-700 bg-slate-900/40 overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-slate-800">
+        <div key={e.empresa} className="rounded-lg border border-slate-200 bg-white/40 overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-slate-100">
             <div>
-              <p className="text-sm font-bold text-white">Relação Caju — {e.empresa}</p>
-              <p className="text-[11px] text-slate-400">{MESES[mes - 1].charAt(0) + MESES[mes - 1].slice(1).toLowerCase()} {ano} · {e.q1.nucleos.length} núcleo{e.q1.nucleos.length > 1 ? "s" : ""}</p>
+              <p className="text-sm font-bold text-slate-900">Relação Caju — {e.empresa}</p>
+              <p className="text-[11px] text-slate-500">{MESES[mes - 1].charAt(0) + MESES[mes - 1].slice(1).toLowerCase()} {ano} · {e.q1.nucleos.length} núcleo{e.q1.nucleos.length > 1 ? "s" : ""}</p>
             </div>
             <div className="flex items-center gap-5">
               <div className="text-right">
-                <p className="text-[9px] font-semibold text-emerald-400 uppercase tracking-wider">Contabilidade (VR + VT)</p>
-                <p className="text-sm font-bold text-emerald-300"><PrivacyValue value={brl(e.totalContabilidade)} iconSize={12} /></p>
+                <p className="text-[9px] font-semibold text-emerald-600 uppercase tracking-wider">Contabilidade (VR + VT)</p>
+                <p className="text-sm font-bold text-emerald-700"><PrivacyValue value={brl(e.totalContabilidade)} iconSize={12} /></p>
               </div>
               {e.auxTotal > 0 && (
                 <div className="text-right">
-                  <p className="text-[9px] font-semibold text-amber-400 uppercase tracking-wider">Aux. veículo</p>
-                  <p className="text-sm font-bold text-amber-300"><PrivacyValue value={brl(e.auxTotal)} iconSize={12} /></p>
+                  <p className="text-[9px] font-semibold text-amber-600 uppercase tracking-wider">Aux. veículo</p>
+                  <p className="text-sm font-bold text-amber-700"><PrivacyValue value={brl(e.auxTotal)} iconSize={12} /></p>
                 </div>
               )}
               <div className="text-right">
-                <p className="text-[9px] font-semibold text-blue-400 uppercase tracking-wider">Geral do pedido</p>
-                <p className="text-sm font-bold text-blue-300"><PrivacyValue value={brl(e.geral)} iconSize={12} /></p>
+                <p className="text-[9px] font-semibold text-blue-600 uppercase tracking-wider">Geral do pedido</p>
+                <p className="text-sm font-bold text-blue-700"><PrivacyValue value={brl(e.geral)} iconSize={12} /></p>
               </div>
-              <Button size="sm" variant="outline" className="h-8 text-xs gap-1.5 border-slate-600 bg-slate-900 text-slate-200 hover:bg-slate-700" disabled={!!baixando} onClick={() => void baixar([e], e.empresa)}>
+              <Button size="sm" variant="outline" className="h-8 text-xs gap-1.5 border-slate-300 bg-white text-slate-800 hover:bg-slate-100" disabled={!!baixando} onClick={() => void baixar([e], e.empresa)}>
                 <Download className="w-3.5 h-3.5" />{baixando === e.empresa ? "Gerando..." : "Excel"}
               </Button>
             </div>
