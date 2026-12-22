@@ -1,6 +1,6 @@
 // Custos por mês: quanto cada empresa gasta em VR, VT, planos, seguro e auxílios.
 import React, { useMemo, useState } from "react";
-import { ArrowDownRight, ArrowUpRight, FileSpreadsheet, FileText, Loader2, PiggyBank } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, Award, CreditCard, FileSpreadsheet, FileText, Gift, HeartPulse, Loader2, PiggyBank, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { EMPRESAS, COLS_SETOR, abrirPdfCustos, baixarExcelCustos, brl, matrizEmpresa, matrizTipo, nomeEmpresa, setoresDa, soma, somaSetor,
   type LinhaCusto, type LinhaSetor, type Matriz, type PorEmpresa } from "@/lib/custosRelatorio";
@@ -69,6 +69,17 @@ export default function Custos() {
     } finally { setExportando(""); }
   }
 
+  const mAtual = visao === "tipo" ? mTipo : mEmpresa;
+  const carregandoTabela = carregandoAlgo || (visao !== "empresa" && porSetor.isLoading);
+  const todasEmp = useMemo(() => matrizEmpresa(linhas, ""), [linhas]);
+  const porGrupo = GRUPOS.map((g) => ({ ...g, valor: linhas.filter((l) => g.chaves.includes(l.chave)).reduce((t, l) => t + daEmpresa(l.valores), 0) }));
+  const kpis = [
+    { titulo: `Total em ${MESES[mes - 1].toLowerCase()}`, valor: geral, icone: Wallet, cor: "from-blue-600 to-indigo-600", extra: empresa ? `${((geral / Math.max(1, todasEmp.linhas.reduce((t, l) => t + soma(l.vals), 0))) * 100).toFixed(1).replace(".", ",")}% do grupo` : `${EMPRESAS.length} empresas` },
+    { titulo: "VR + VT (Caju)", valor: vrvtAtual, icone: CreditCard, cor: "from-sky-500 to-blue-600", dif, base: vrvtAnt },
+    { titulo: "Planos e seguro", valor: porGrupo[1].valor, icone: HeartPulse, cor: "from-violet-500 to-fuchsia-600", extra: `${geral ? ((porGrupo[1].valor / geral) * 100).toFixed(0) : 0}% do total` },
+    { titulo: "Auxílios e bônus", valor: porGrupo[2].valor + porGrupo[3].valor, icone: Gift, cor: "from-amber-500 to-orange-600", extra: `${geral ? (((porGrupo[2].valor + porGrupo[3].valor) / geral) * 100).toFixed(0) : 0}% do total` },
+  ];
+
   return (
     <div className="space-y-4 animate-fade-in-up">
       <div className="rounded-2xl overflow-hidden" style={{ background: "linear-gradient(135deg, oklch(0.14 0.07 254) 0%, oklch(0.17 0.015 240) 100%)", border: "1px solid oklch(0.25 0.09 252)" }}>
@@ -78,7 +89,7 @@ export default function Custos() {
           </div>
           <div className="flex-1 min-w-[220px]">
             <h1 className="text-xl font-bold text-white leading-none tracking-tight" style={{ fontFamily: "var(--font-display)" }}>Custos do mês</h1>
-            <p className="text-sm mt-1" style={{ color: "oklch(0.70 0.008 240)" }}>Quanto cada empresa gasta em benefícios</p>
+            <p className="text-sm mt-1" style={{ color: "oklch(0.70 0.008 240)" }}>{empresa ? `Tudo o que a ${nomeEmpresa(empresa)} gasta em benefícios` : "Quanto cada empresa gasta em benefícios"}</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Select value={String(mes)} onValueChange={(v) => setMes(Number(v))}>
@@ -99,125 +110,251 @@ export default function Custos() {
             </button>
           </div>
         </div>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs text-muted-foreground mr-1 w-[70px]">Empresa:</span>
-        {["", ...EMPRESAS].map((e) => (
-          <button key={e || "todas"} onClick={() => setEmpresa(e)}
-            className={`px-3 py-1.5 rounded-full text-sm border transition-colors ${empresa === e ? "bg-emerald-600 text-white border-emerald-600" : "bg-card hover:bg-muted"}`}>
-            {nomeEmpresa(e)}
-          </button>
-        ))}
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="rounded-xl border bg-card px-4 py-3 shadow-sm">
-          <p className="text-xs text-muted-foreground">Total em {MESES[mes - 1].toLowerCase()}{empresa ? ` · ${nomeEmpresa(empresa)}` : " · todas as empresas"}</p>
-          <div className="text-2xl font-bold tabular-nums mt-1">{carregandoAlgo ? <Skeleton className="h-8 w-40" /> : <PrivacyValue value={brl(geral)} />}</div>
-        </div>
-        <div className="rounded-xl border bg-card px-4 py-3 shadow-sm">
-          <p className="text-xs text-muted-foreground">VR + VT (Caju){empresa ? ` · ${nomeEmpresa(empresa)}` : ""}</p>
-          <div className="text-2xl font-bold tabular-nums mt-1">{vrvt.isLoading ? <Skeleton className="h-8 w-40" /> : <PrivacyValue value={brl(vrvtAtual)} />}</div>
-        </div>
-        <div className="rounded-xl border bg-card px-4 py-3 shadow-sm">
-          <p className="text-xs text-muted-foreground">VR + VT comparado com {mesAnteriorNome.toLowerCase()}{empresa ? ` · ${nomeEmpresa(empresa)}` : ""}</p>
-          {vrvt.isLoading ? <Skeleton className="h-8 w-40 mt-1" /> : (
-            <p className={`text-2xl font-bold tabular-nums mt-1 flex items-center gap-1 ${dif > 0 ? "text-red-600" : dif < 0 ? "text-emerald-600" : ""}`}>
-              {dif > 0 ? <ArrowUpRight className="w-5 h-5" /> : dif < 0 ? <ArrowDownRight className="w-5 h-5" /> : null}
-              <PrivacyValue value={`${dif > 0 ? "+" : ""}${brl(dif)}`} />
-              {vrvtAnt > 0 && <span className="text-sm font-medium text-muted-foreground ml-1">({dif >= 0 ? "+" : ""}{((dif / vrvtAnt) * 100).toFixed(1).replace(".", ",")}%)</span>}
-            </p>
-          )}
+        {/* Barra de filtros, colada no cabeçalho */}
+        <div className="px-6 py-3 flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-white/10 bg-black/20">
+          <Segmentado rotulo="Empresa" valor={empresa} onChange={setEmpresa}
+            opcoes={[["", "Todas"], ...EMPRESAS.map((e) => [e, nomeEmpresa(e)] as [string, string])]} />
+          <Segmentado rotulo="Dividir por" valor={visao} onChange={(v) => setVisao(v as typeof visao)}
+            opcoes={[["empresa", empresa ? "Resumo" : "Empresa"], ["tipo", "Live e Fábrica"], ["setor", "Setor"]]} />
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs text-muted-foreground mr-1 w-[70px]">Dividir por:</span>
-        {([["empresa", "Empresa"], ["tipo", "Live e Fábrica"], ["setor", "Setor"]] as const).map(([v, r]) => (
-          <button key={v} onClick={() => setVisao(v)}
-            className={`px-3 py-1.5 rounded-lg text-sm border transition-colors ${visao === v ? "bg-primary text-primary-foreground border-primary" : "bg-card hover:bg-muted"}`}>{r}</button>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {kpis.map((k) => (
+          <div key={k.titulo} className="relative overflow-hidden rounded-2xl border bg-card p-4 shadow-sm">
+            <div className={`absolute -right-6 -top-6 h-20 w-20 rounded-full bg-gradient-to-br ${k.cor} opacity-10`} />
+            <div className="flex items-center gap-2">
+              <span className={`inline-flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br ${k.cor} text-white shadow-sm`}><k.icone className="h-4 w-4" /></span>
+              <p className="text-xs font-medium text-muted-foreground leading-tight">{k.titulo}</p>
+            </div>
+            <div className="mt-3 text-xl sm:text-2xl font-bold tabular-nums tracking-tight">
+              {carregandoAlgo ? <Skeleton className="h-7 w-32" /> : <PrivacyValue value={brl(k.valor)} />}
+            </div>
+            {!carregandoAlgo && ("dif" in k && k.dif !== undefined ? (
+              <p className={`mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${k.dif > 0 ? "bg-red-500/10 text-red-600" : k.dif < 0 ? "bg-emerald-500/10 text-emerald-600" : "bg-muted text-muted-foreground"}`}>
+                {k.dif > 0 ? <ArrowUpRight className="h-3 w-3" /> : k.dif < 0 ? <ArrowDownRight className="h-3 w-3" /> : null}
+                <PrivacyValue value={`${k.dif > 0 ? "+" : ""}${brl(k.dif)}`} iconSize={9} />
+                {k.base ? <span className="font-normal opacity-80">({k.dif >= 0 ? "+" : ""}{((k.dif / k.base) * 100).toFixed(1).replace(".", ",")}%) vs {mesAnteriorNome.slice(0, 3).toLowerCase()}</span> : null}
+              </p>
+            ) : <p className="mt-1 text-[11px] text-muted-foreground">{k.extra}</p>)}
+          </div>
         ))}
       </div>
 
       {visao === "setor" ? <TabelaSetores dados={setores} carregando={porSetor.isLoading} /> : (
-        <TabelaMatriz m={visao === "tipo" ? mTipo : mEmpresa} carregando={visao === "tipo" ? porSetor.isLoading : false}
-          rodape={<>
-            VR, VT e auxílio veículo Caju vêm da Planilha VR/VT do mês escolhido (com comparação com {mesAnteriorNome.toLowerCase()}). Planos, seguro e os outros auxílios são os valores do cadastro hoje: o sistema não guarda o histórico mensal deles. Os planos aparecem pelo valor da fatura (sem descontar a parte do colaborador).
-            {visao === "tipo" && <> Live = setores com "Live" no nome; Fábrica = os demais. Dependentes dos planos entram no setor do titular.{mTipo.colunas.includes("Sem setor") && <> *Sem setor = quem está na fatura do plano mas não está no cadastro de colaboradores (ex.: sócios).</>}</>}
-          </>} />
+        <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 items-start">
+          <div className="xl:col-span-2">
+            <PainelCustos m={mAtual} carregando={carregandoTabela} titulo={visao === "tipo" ? `Live × Fábrica${empresa ? ` · ${nomeEmpresa(empresa)}` : ""}` : empresa ? `Custos da ${nomeEmpresa(empresa)}` : "Custos por empresa"} />
+          </div>
+          <div className="space-y-4">
+            <Composicao grupos={porGrupo} total={geral} carregando={carregandoAlgo} />
+            <Distribuicao
+              titulo={visao === "tipo" ? "Live × Fábrica" : "Por empresa"}
+              itens={(visao === "tipo" ? mTipo : todasEmp).colunas.map((c) => ({ nome: EMPRESAS.includes(c) ? nomeEmpresa(c) : c, valor: (visao === "tipo" ? mTipo : todasEmp).linhas.reduce((t, l) => t + (l.vals[c] ?? 0), 0), ativo: visao === "tipo" || !empresa || c === empresa }))}
+              carregando={carregandoTabela} />
+          </div>
+        </div>
+      )}
+      <p className="text-[11px] text-muted-foreground px-1">
+        VR, VT e auxílio veículo Caju vêm da Planilha VR/VT do mês (com comparação com {mesAnteriorNome.toLowerCase()}). Planos, seguro e auxílios são os valores do cadastro hoje; planos pelo valor da fatura.
+        {visao === "tipo" && <> Live = setores com "Live" no nome; Fábrica = os demais.{mTipo.colunas.includes("Sem setor") && <> Sem setor = quem está na fatura do plano mas não no cadastro (ex.: sócios).</>}</>}
+      </p>
+    </div>
+  );
+}
+
+// ─── Peças do layout ──────────────────────────────────────────────────────────
+const GRUPOS = [
+  { id: "caju", nome: "Caju (VR e VT)", chaves: ["vr", "vt", "auxCaju"], cor: "#2563eb", icone: CreditCard },
+  { id: "planos", nome: "Planos e seguro", chaves: ["saude", "odonto", "seguro"], cor: "#9333ea", icone: HeartPulse },
+  { id: "auxilios", nome: "Auxílios", chaves: ["notebook", "creche", "veicFolha", "celFolha"], cor: "#f59e0b", icone: Gift },
+  { id: "bonus", nome: "Bônus", chaves: ["bonus"], cor: "#10b981", icone: Award },
+];
+
+function Segmentado({ rotulo, valor, opcoes, onChange }: { rotulo: string; valor: string; opcoes: [string, string][]; onChange: (v: string) => void }) {
+  return (
+    <div className="flex items-center gap-2 flex-wrap">
+      <span className="text-[11px] font-semibold uppercase tracking-wider text-white/50">{rotulo}</span>
+      <div className="inline-flex flex-wrap rounded-lg bg-white/10 p-0.5">
+        {opcoes.map(([v, r]) => (
+          <button key={v || "todas"} type="button" onClick={() => onChange(v)}
+            className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${valor === v ? "bg-white text-slate-900 shadow" : "text-white/75 hover:text-white hover:bg-white/10"}`}>{r}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Delta({ atual, antes, pequeno }: { atual: number; antes?: number | null; pequeno?: boolean }) {
+  if (antes == null || antes <= 0 || Math.abs(atual - antes) < 0.01) return null;
+  const sobe = atual > antes;
+  return (
+    <span className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-px ${pequeno ? "text-[9px]" : "text-[10px]"} font-semibold ${sobe ? "bg-red-500/10 text-red-600" : "bg-emerald-500/10 text-emerald-600"}`}>
+      {sobe ? "▲" : "▼"} <PrivacyValue value={brl(Math.abs(atual - antes))} iconSize={8} />
+    </span>
+  );
+}
+
+/** Custos agrupados (Caju, Planos, Auxílios, Bônus); com várias colunas vira tabela compacta. */
+function PainelCustos({ m, carregando, titulo }: { m: Matriz; carregando: boolean; titulo: string }) {
+  const [verZerados, setVerZerados] = useState(false);
+  const geral = m.linhas.reduce((t, l) => t + soma(l.vals), 0);
+  const umaColuna = m.colunas.length === 1;
+  const zerados = m.linhas.filter((l) => soma(l.vals) === 0 && !l.carregando);
+  const totCol = (c: string) => m.linhas.reduce((t, l) => t + (l.vals[c] ?? 0), 0);
+  const cab = (c: string) => (c === "Sem setor" ? "Sem setor" : EMPRESAS.includes(c) ? nomeEmpresa(c) : c);
+  return (
+    <div className="rounded-2xl border bg-card shadow-sm overflow-hidden">
+      <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-b">
+        <h2 className="font-semibold text-sm">{titulo}</h2>
+        <div className="text-right">
+          <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Total</p>
+          <p className="font-bold tabular-nums">{carregando ? "…" : <PrivacyValue value={brl(geral)} iconSize={10} />}</p>
+        </div>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          {!umaColuna && (
+            <thead>
+              <tr className="text-[10px] uppercase tracking-wider text-muted-foreground border-b bg-muted/30">
+                <th className="text-left font-semibold px-5 py-2">Custo</th>
+                {m.colunas.map((c) => <th key={c} className="text-right font-semibold px-3 py-2 whitespace-nowrap">{cab(c)}</th>)}
+                <th className="text-right font-semibold px-5 py-2">Total</th>
+              </tr>
+            </thead>
+          )}
+          <tbody>
+            {GRUPOS.map((g) => {
+              const ls = m.linhas.filter((l) => g.chaves.includes(l.chave) && (verZerados || soma(l.vals) > 0 || l.carregando || carregando));
+              if (!ls.length) return null;
+              const tg = ls.reduce((t, l) => t + soma(l.vals), 0);
+              return (
+                <React.Fragment key={g.id}>
+                  <tr className="bg-muted/40">
+                    <td colSpan={umaColuna ? 3 : m.colunas.length + 2} className="px-5 py-2">
+                      <div className="flex items-center gap-2">
+                        <span className="inline-flex h-6 w-6 items-center justify-center rounded-md text-white" style={{ background: g.cor }}><g.icone className="h-3.5 w-3.5" /></span>
+                        <span className="text-xs font-bold uppercase tracking-wider">{g.nome}</span>
+                        <span className="ml-auto text-xs font-semibold tabular-nums text-muted-foreground">{carregando ? "" : <PrivacyValue value={brl(tg)} iconSize={9} />}{!carregando && geral > 0 && <span className="ml-1.5 opacity-70">· {((tg / geral) * 100).toFixed(1).replace(".", ",")}%</span>}</span>
+                      </div>
+                    </td>
+                  </tr>
+                  {ls.map((l) => {
+                    const t = soma(l.vals), ta = l.ant ? soma(l.ant) : null;
+                    const carr = carregando || l.carregando;
+                    return umaColuna ? (
+                      <tr key={l.chave} className="border-t border-border/50 hover:bg-muted/20">
+                        <td className="px-5 py-3 w-[42%]">
+                          <p className="font-medium leading-tight">{l.rotulo}</p>
+                          <p className="text-[11px] text-muted-foreground">{l.nota}</p>
+                        </td>
+                        <td className="px-3 py-3">
+                          {!carr && t > 0 && (
+                            <div className="flex items-center gap-2">
+                              <div className="h-2 flex-1 rounded-full bg-muted overflow-hidden"><div className="h-full rounded-full" style={{ width: `${Math.max(2, (t / Math.max(geral, 1)) * 100)}%`, background: g.cor }} /></div>
+                              <span className="w-12 text-right text-[11px] tabular-nums text-muted-foreground">{((t / Math.max(geral, 1)) * 100).toFixed(1).replace(".", ",")}%</span>
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-5 py-3 text-right whitespace-nowrap">
+                          {carr ? <Skeleton className="h-4 w-24 ml-auto" /> : <>
+                            <p className="font-semibold tabular-nums">{t > 0 ? <PrivacyValue value={brl(t)} iconSize={10} /> : <span className="text-muted-foreground">—</span>}</p>
+                            <Delta atual={t} antes={ta} />
+                          </>}
+                        </td>
+                      </tr>
+                    ) : (
+                      <tr key={l.chave} className="border-t border-border/50 hover:bg-muted/20">
+                        <td className="px-5 py-2.5"><p className="font-medium leading-tight">{l.rotulo}</p><p className="text-[10px] text-muted-foreground">{l.nota}</p></td>
+                        {m.colunas.map((c) => {
+                          const v = l.vals[c] ?? 0;
+                          return (
+                            <td key={c} className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap text-muted-foreground">
+                              {carr ? <Skeleton className="h-4 w-16 ml-auto" /> : v > 0 ? <PrivacyValue value={brl(v)} iconSize={9} /> : "—"}
+                              {!carr && <div><Delta atual={v} antes={l.ant?.[c]} pequeno /></div>}
+                            </td>
+                          );
+                        })}
+                        <td className="px-5 py-2.5 text-right tabular-nums whitespace-nowrap font-semibold">
+                          {carr ? <Skeleton className="h-4 w-20 ml-auto" /> : <><PrivacyValue value={brl(t)} iconSize={9} /><div><Delta atual={t} antes={ta} pequeno /></div></>}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </React.Fragment>
+              );
+            })}
+            {!umaColuna && (
+              <tr className="border-t-2 bg-muted/40 font-bold">
+                <td className="px-5 py-3">Total</td>
+                {m.colunas.map((c) => <td key={c} className="px-3 py-3 text-right tabular-nums whitespace-nowrap">{carregando ? "…" : <PrivacyValue value={brl(totCol(c))} iconSize={9} />}</td>)}
+                <td className="px-5 py-3 text-right tabular-nums whitespace-nowrap">{carregando ? "…" : <PrivacyValue value={brl(geral)} iconSize={9} />}</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      {!carregando && zerados.length > 0 && (
+        <button type="button" onClick={() => setVerZerados((x) => !x)} className="w-full border-t px-5 py-2 text-left text-[11px] text-muted-foreground hover:bg-muted/30">
+          {verZerados ? "Esconder custos zerados" : `Sem custo este mês: ${zerados.map((l) => l.rotulo).join(", ")} — mostrar`}
+        </button>
       )}
     </div>
   );
 }
 
-// ─── Tabela de custos × colunas (empresas ou Live/Fábrica) ─────────────────────
-function TabelaMatriz({ m, carregando, rodape }: { m: Matriz; carregando: boolean; rodape: React.ReactNode }) {
-  const geral = m.linhas.reduce((t, l) => t + soma(l.vals), 0);
-  const maior = Math.max(1, ...m.linhas.map((l) => soma(l.vals)));
-  const algum = carregando || m.linhas.some((l) => l.carregando);
+/** Rosca: para onde vai o dinheiro (Caju, Planos, Auxílios, Bônus). */
+function Composicao({ grupos, total, carregando }: { grupos: { id: string; nome: string; cor: string; valor: number }[]; total: number; carregando: boolean }) {
+  let acc = 0;
+  const fatias = grupos.filter((g) => g.valor > 0).map((g) => { const ini = acc; acc += (g.valor / Math.max(total, 1)) * 100; return `${g.cor} ${ini}% ${acc}%`; });
   return (
-    <div className="rounded-xl border bg-card shadow-sm overflow-hidden">
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="bg-muted/40 border-b">
-              <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Custo</th>
-              {m.colunas.map((e) => <th key={e} className="text-right px-3 py-3 text-xs font-semibold text-muted-foreground">{e === "Sem setor" ? "Sem setor*" : EMPRESAS.includes(e) ? nomeEmpresa(e) : e}</th>)}
-              <th className="text-right px-4 py-3 text-xs font-semibold text-muted-foreground">Total</th>
-              <th className="w-40 px-4 py-3 text-xs font-semibold text-muted-foreground text-left">Peso</th>
-            </tr>
-          </thead>
-          <tbody>
-            {m.linhas.map((l) => {
-              const t = soma(l.vals);
-              const ta = l.ant ? soma(l.ant) : null;
-              const carregandoL = carregando || l.carregando;
-              return (
-                <tr key={l.chave} className="border-b border-border/40">
-                  <td className="px-4 py-2.5">
-                    <span className="font-medium text-foreground">{l.rotulo}</span>
-                    {l.nota && <span className="block text-[11px] text-muted-foreground">{l.nota}</span>}
-                  </td>
-                  {m.colunas.map((e) => {
-                    const v = l.vals[e] ?? 0, va = l.ant?.[e];
-                    return (
-                      <td key={e} className="px-3 py-2.5 text-right tabular-nums text-muted-foreground">
-                        {carregandoL ? <Skeleton className="h-4 w-16 ml-auto" /> : v > 0 ? <PrivacyValue value={brl(v)} iconSize={10} /> : "—"}
-                        {!carregandoL && m.colunas.length > 1 && va != null && va > 0 && Math.abs(v - va) >= 0.01 && (
-                          <span className={`block text-[10px] ${v > va ? "text-red-600" : "text-emerald-600"}`}>{v > va ? "▲" : "▼"} {brl(Math.abs(v - va))}</span>
-                        )}
-                      </td>
-                    );
-                  })}
-                  <td className="px-4 py-2.5 text-right tabular-nums font-semibold">
-                    {carregandoL ? <Skeleton className="h-4 w-20 ml-auto" /> : <>
-                      <PrivacyValue value={brl(t)} iconSize={10} />
-                      {ta != null && ta > 0 && Math.abs(t - ta) >= 0.01 && (
-                        <span className={`block text-[11px] font-medium ${t > ta ? "text-red-600" : "text-emerald-600"}`}>{t > ta ? "▲" : "▼"} {brl(Math.abs(t - ta))} vs mês anterior</span>
-                      )}
-                    </>}
-                  </td>
-                  <td className="px-4 py-2.5">
-                    {!carregandoL && t > 0 && (
-                      <div className="h-2 rounded bg-muted overflow-hidden" title={`${((t / Math.max(geral, 1)) * 100).toFixed(1)}% do total`}>
-                        <div className="h-full rounded bg-blue-600" style={{ width: `${Math.max(2, (t / maior) * 100)}%` }} />
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-            <tr className="bg-muted/40 font-bold">
-              <td className="px-4 py-3">Total</td>
-              {m.colunas.map((e) => <td key={e} className="px-3 py-3 text-right tabular-nums">{algum ? "…" : <PrivacyValue value={brl(m.linhas.reduce((t, l) => t + (l.vals[e] ?? 0), 0))} iconSize={10} />}</td>)}
-              <td className="px-4 py-3 text-right tabular-nums">{algum ? "…" : <PrivacyValue value={brl(geral)} iconSize={10} />}</td>
-              <td />
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <p className="px-4 py-2.5 text-xs text-muted-foreground border-t">{rodape}</p>
+    <div className="rounded-2xl border bg-card shadow-sm p-5">
+      <h2 className="font-semibold text-sm">Para onde vai o dinheiro</h2>
+      {carregando ? <Skeleton className="h-40 mt-4 rounded-xl" /> : (
+        <div className="mt-4 flex items-center gap-5">
+          <div className="relative h-32 w-32 shrink-0 rounded-full" style={{ background: total > 0 ? `conic-gradient(${fatias.join(", ")})` : "var(--muted)" }}>
+            <div className="absolute inset-[18%] rounded-full bg-card flex flex-col items-center justify-center text-center">
+              <span className="text-[9px] uppercase tracking-wider text-muted-foreground">Total</span>
+              <span className="text-[11px] font-bold tabular-nums leading-tight"><PrivacyValue value={brl(total).replace(/,\d{2}$/, "")} iconSize={8} /></span>
+            </div>
+          </div>
+          <ul className="flex-1 space-y-2 min-w-0">
+            {grupos.map((g) => (
+              <li key={g.id} className="flex items-center gap-2 text-xs">
+                <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ background: g.cor }} />
+                <span className="truncate">{g.nome}</span>
+                <span className="ml-auto font-semibold tabular-nums">{total ? ((g.valor / total) * 100).toFixed(0) : 0}%</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Barras: quanto cada empresa (ou Live/Fábrica) gasta; a empresa escolhida fica destacada. */
+function Distribuicao({ titulo, itens, carregando }: { titulo: string; itens: { nome: string; valor: number; ativo: boolean }[]; carregando: boolean }) {
+  const maior = Math.max(1, ...itens.map((i) => i.valor));
+  const tot = itens.reduce((t, i) => t + i.valor, 0);
+  return (
+    <div className="rounded-2xl border bg-card shadow-sm p-5">
+      <h2 className="font-semibold text-sm">{titulo}</h2>
+      {carregando ? <Skeleton className="h-32 mt-4 rounded-xl" /> : (
+        <ul className="mt-4 space-y-3">
+          {itens.map((i) => (
+            <li key={i.nome} className={i.ativo ? "" : "opacity-45"}>
+              <div className="flex items-baseline justify-between text-xs">
+                <span className="font-medium">{i.nome}</span>
+                <span className="tabular-nums"><PrivacyValue value={brl(i.valor)} iconSize={9} /> <span className="text-muted-foreground">· {tot ? ((i.valor / tot) * 100).toFixed(0) : 0}%</span></span>
+              </div>
+              <div className="mt-1 h-2 rounded-full bg-muted overflow-hidden">
+                <div className="h-full rounded-full bg-gradient-to-r from-blue-600 to-indigo-500" style={{ width: `${Math.max(2, (i.valor / maior) * 100)}%` }} />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
@@ -236,7 +373,7 @@ function TabelaSetores({ dados, carregando }: { dados?: LinhaSetor[]; carregando
   const cel = (v: number, forte = false) => <td className={`px-3 py-2 text-right tabular-nums whitespace-nowrap ${forte ? "font-semibold" : "text-muted-foreground"}`}>{v > 0 ? <PrivacyValue value={brl(v)} iconSize={10} /> : "—"}</td>;
   const corTipo = (t: string) => (t === "Live" ? "bg-blue-500/15 text-blue-700 dark:text-blue-300" : t === "Fábrica" ? "bg-amber-500/15 text-amber-700 dark:text-amber-300" : "bg-muted text-muted-foreground");
   return (
-    <div className="rounded-xl border bg-card shadow-sm overflow-hidden">
+    <div className="rounded-2xl border bg-card shadow-sm overflow-hidden">
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
