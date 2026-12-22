@@ -2854,7 +2854,9 @@ export async function getPlanilhaVRVT(
       };
     };
     // Base = padrão do mês (dias úteis gerais), para mostrar TODO desconto: feriado local, admissão, férias, faltas…
-    const baseCheia = calcularValores(diasQ1, diasQ2, diasQ1, diasQ2 + vtExtrasQ2);
+    // Quem tem escala própria (ex.: trabalha fim de semana) tem a própria escala como padrão
+    const baseQ1 = c.escalaDias ? diasEscalaQ1 : diasQ1, baseQ2 = c.escalaDias ? diasEscalaQ2 : diasQ2;
+    const baseCheia = calcularValores(baseQ1, baseQ2, baseQ1, baseQ2 + vtExtrasQ2);
     const motivos = [...(motivosMap.get(c.id) ?? [])];
     if (!mesmoQueBase && !c.escalaDias) {
       const proprio = calcularDiasUteisQuinzenas(ano, mes, feriadosDaPessoa);
@@ -2969,7 +2971,7 @@ export async function getPlanilhaVRVT(
       geralVT,
       totalGeral,
       vtDiasExtrasQ2: vtExtrasQ2 || undefined,
-      base: { ...baseCheia, diasQ1, diasQ2, faltasQ1: ausenciaQ1, faltasQ2: ausenciaQ2, motivos },
+      base: { ...baseCheia, diasQ1: baseQ1, diasQ2: baseQ2, faltasQ1: ausenciaQ1, faltasQ2: ausenciaQ2, motivos },
       feriadosLocais: locaisDaPessoa.length ? locaisDaPessoa.map((mr) => ({ data: mr.key, nome: mr.nome, cidade: mr.cidadeNome })) : undefined,
     });
 
