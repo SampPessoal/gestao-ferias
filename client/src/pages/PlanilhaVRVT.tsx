@@ -1111,6 +1111,7 @@ export default function PlanilhaVRVT() {
     <ModalGerenciarColaboradores open={modalAberto} onClose={() => setModalAberto(false)} mes={mes} ano={ano} />
     <ResumoCajuVRVT open={resumoCajuAberto} onClose={() => setResumoCajuAberto(false)} blocos={blocos as any} mesNome={MESES[mes - 1]} ano={ano} tipo={aba === "contabilidade" ? "contabilidade" : "pedido"} />
     <DescontosLoteVRVT open={descontosAberto} onClose={() => setDescontosAberto(false)} ano={ano} mes={mes} setores={setoresFiltrados} />
+    <div className="bg-background text-foreground flex-1">
     {/* ── Cabeçalho no padrão das outras telas ─────────────────────────────── */}
     <div className="px-4 pt-4 space-y-3">
       <div className="rounded-2xl overflow-hidden shadow-sm" style={{ background: "linear-gradient(135deg, oklch(0.14 0.07 254) 0%, oklch(0.17 0.015 240) 100%)", border: "1px solid oklch(0.25 0.09 252)" }}>
@@ -1494,6 +1495,8 @@ export default function PlanilhaVRVT() {
           </>
         )}
       </div>
+    </div>
+
     </div>
 
     {/* Diálogo de confirmação de exclusão da planilha */}
