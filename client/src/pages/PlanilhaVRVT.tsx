@@ -1,5 +1,4 @@
 import { useState, useMemo, useCallback, useEffect, useRef } from "react";
-import { createPortal } from "react-dom";
 import { useIsMobile } from "@/hooks/useMobile";
 import { trpc } from "@/lib/trpc";
 import { PrivacyValue } from "@/components/PrivacyValue";
@@ -8,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Spinner } from "@/components/ui/spinner";
 import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { FileSpreadsheet, Download, ChevronDown, ChevronUp, Building2, Users, UserMinus, TrendingUp, Bus, Utensils, AlertCircle, UserPlus, UserX, Search, X, Pencil, CalendarPlus, ChevronRight, ChevronLeft, Calendar, CalendarX2, Layers, Sparkles, RefreshCw, Trash2, CalendarMinus, Wallet } from "lucide-react";
+import { FileSpreadsheet, Download, ChevronDown, ChevronUp, Building2, Users, UserMinus, TrendingUp, Bus, Utensils, AlertCircle, UserPlus, UserX, Search, X, Pencil, CalendarPlus, ChevronRight, ChevronLeft, Calendar, CalendarX2, Layers, Sparkles, RefreshCw, Trash2, CalendarMinus, Wallet, CalendarDays } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -1003,16 +1002,6 @@ export default function PlanilhaVRVT() {
   const [buscaColaborador, setBuscaColaborador] = useState("");
   const [modalAberto, setModalAberto] = useState(false);
 
-  // Portal para injetar a barra de controles no slot sticky do DashboardLayout
-  const [stickySlot, setStickySlot] = useState<HTMLElement | null>(null);
-  useEffect(() => {
-    const el = document.getElementById('sticky-header-slot');
-    setStickySlot(el);
-    return () => {
-      // Limpa o slot ao desmontar
-      if (el) el.innerHTML = '';
-    };
-  }, []);
   const utils = trpc.useUtils();
 
   const { data: empresas } = trpc.empresas.list.useQuery();
@@ -1118,296 +1107,159 @@ export default function PlanilhaVRVT() {
   const totalAusencias = setoresVisiveis.reduce((a, s) => a + s.colaboradores.reduce((b, c) => b + (c.diasAusencia || 0), 0), 0);
 
   return (
-    // Barra de controles vai via Portal para o slot sticky do DashboardLayout
     <>
     <ModalGerenciarColaboradores open={modalAberto} onClose={() => setModalAberto(false)} mes={mes} ano={ano} />
     <ResumoCajuVRVT open={resumoCajuAberto} onClose={() => setResumoCajuAberto(false)} blocos={blocos as any} mesNome={MESES[mes - 1]} ano={ano} tipo={aba === "contabilidade" ? "contabilidade" : "pedido"} />
     <DescontosLoteVRVT open={descontosAberto} onClose={() => setDescontosAberto(false)} ano={ano} mes={mes} setores={setoresFiltrados} />
-    {/* Portal: injeta a barra de controles no bloco sticky da topbar */}
-    {stickySlot && createPortal(
-      <div className="bg-[#0f1623] border-b border-slate-700/60">
-
-        {/* ── Linha 1: título + navegação de mês/ano + botões ── */}
-        <div className="flex items-center gap-3 px-5 py-3 border-b border-slate-800/70">
-
-          {/* Ícone + título */}
-          <div className="flex items-center gap-2.5 shrink-0">
-            <div className="w-8 h-8 rounded-xl bg-primary/15 border border-primary/25 flex items-center justify-center">
-              <FileSpreadsheet className="w-4 h-4 text-primary" />
-            </div>
-            <div>
-              <p className="text-sm font-bold text-white leading-none">Planilha VR/VT</p>
-              <p className="text-[10px] text-slate-500 mt-0.5">Benefícios mensais</p>
-            </div>
+    {/* ── Cabeçalho no padrão das outras telas ─────────────────────────────── */}
+    <div className="px-4 pt-4 space-y-3">
+      <div className="rounded-2xl overflow-hidden shadow-sm" style={{ background: "linear-gradient(135deg, oklch(0.14 0.07 254) 0%, oklch(0.17 0.015 240) 100%)", border: "1px solid oklch(0.25 0.09 252)" }}>
+        <div className="px-5 py-4 flex flex-wrap items-center gap-4">
+          <div className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0" style={{ background: "linear-gradient(135deg, oklch(0.48 0.20 252), oklch(0.45 0.18 255))" }}>
+            <FileSpreadsheet className="w-5 h-5 text-white" />
+          </div>
+          <div className="min-w-[180px]">
+            <h1 className="text-xl font-bold text-white leading-none tracking-tight" style={{ fontFamily: "var(--font-display)" }}>Planilha VR/VT</h1>
+            <p className="text-sm mt-1" style={{ color: "oklch(0.70 0.008 240)" }}>Vale-refeição e vale-transporte de {MESES[mes - 1].toLowerCase()} de {ano}</p>
           </div>
 
-          <div className="w-px h-8 bg-slate-700/60 shrink-0" />
-
-          {/* Navegação mês/ano */}
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              onClick={() => { const d = new Date(ano, mes - 2, 1); setMes(d.getMonth() + 1); setAno(d.getFullYear()); }}
-              className="w-7 h-8 flex items-center justify-center rounded-lg bg-slate-800/80 border border-slate-700 text-slate-400 hover:text-white hover:bg-slate-700 hover:border-slate-500 transition-all active:scale-95"
-              title="Mês anterior"
-            >
+          {/* Mês / ano */}
+          <div className="flex items-center gap-1.5">
+            <button onClick={() => { const d = new Date(ano, mes - 2, 1); setMes(d.getMonth() + 1); setAno(d.getFullYear()); }}
+              className="w-9 h-9 flex items-center justify-center rounded-lg bg-white/10 border border-white/15 text-white/80 hover:bg-white/20 hover:text-white transition-all active:scale-95" title="Mês anterior">
               <ChevronLeft className="w-4 h-4" />
             </button>
             <Select value={String(mes)} onValueChange={v => setMes(parseInt(v))}>
-              <SelectTrigger className="h-8 px-3 bg-slate-800/80 border-slate-700 text-slate-100 text-sm font-semibold min-w-[120px] hover:bg-slate-700 hover:border-slate-500 transition-all focus:ring-1 focus:ring-primary/40">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {MESES.map((m, i) => <SelectItem key={i + 1} value={String(i + 1)}>{m}</SelectItem>)}
-              </SelectContent>
+              <SelectTrigger className="h-9 w-36 bg-white/10 border-white/20 text-white font-semibold"><SelectValue /></SelectTrigger>
+              <SelectContent>{MESES.map((m, i) => <SelectItem key={i + 1} value={String(i + 1)}>{m}</SelectItem>)}</SelectContent>
             </Select>
             <Select value={String(ano)} onValueChange={v => setAno(parseInt(v))}>
-              <SelectTrigger className="h-8 px-3 bg-slate-800/80 border-slate-700 text-slate-400 text-sm font-medium min-w-[76px] hover:bg-slate-700 hover:border-slate-500 transition-all focus:ring-1 focus:ring-primary/40">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {ANOS.map(a => <SelectItem key={a} value={String(a)}>{a}</SelectItem>)}
-              </SelectContent>
+              <SelectTrigger className="h-9 w-24 bg-white/10 border-white/20 text-white"><SelectValue /></SelectTrigger>
+              <SelectContent>{ANOS.map(a => <SelectItem key={a} value={String(a)}>{a}</SelectItem>)}</SelectContent>
             </Select>
-            <button
-              onClick={() => { const d = new Date(ano, mes, 1); setMes(d.getMonth() + 1); setAno(d.getFullYear()); }}
-              className="w-7 h-8 flex items-center justify-center rounded-lg bg-slate-800/80 border border-slate-700 text-slate-400 hover:text-white hover:bg-slate-700 hover:border-slate-500 transition-all active:scale-95"
-              title="Próximo mês"
-            >
+            <button onClick={() => { const d = new Date(ano, mes, 1); setMes(d.getMonth() + 1); setAno(d.getFullYear()); }}
+              className="w-9 h-9 flex items-center justify-center rounded-lg bg-white/10 border border-white/15 text-white/80 hover:bg-white/20 hover:text-white transition-all active:scale-95" title="Próximo mês">
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
 
-          {/* Botões — direita */}
-          <div className="flex items-center gap-2 ml-auto shrink-0">
-            <Button
-              onClick={() => setModalAberto(true)}
-              size="sm"
-              variant="outline"
-              className="h-8 text-xs gap-1.5 border-slate-600 bg-slate-800/80 text-slate-200 hover:bg-slate-700 hover:text-white transition-all"
-            >
-              <Users className="w-3.5 h-3.5" />
-              Gerenciar Colaboradores
-            </Button>
+          {/* Ações */}
+          <div className="flex flex-wrap items-center gap-2 ml-auto">
+            <button type="button" onClick={() => setModalAberto(true)}
+              className="h-9 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 bg-white/10 border border-white/15 text-white hover:bg-white/20 transition-colors">
+              <Users className="w-4 h-4" /> Colaboradores
+            </button>
             {mesGerado && (
-              <Button
-                onClick={() => setDescontosAberto(true)}
-                disabled={!data || isLoading}
-                size="sm"
-                variant="outline"
-                className="h-8 text-xs gap-1.5 border-rose-800/60 bg-slate-800/80 text-rose-300 hover:bg-rose-950/60 hover:text-rose-200 transition-all"
-              >
-                <CalendarMinus className="w-3.5 h-3.5" />
-                Descontos em lote
-              </Button>
+              <button type="button" onClick={() => setDescontosAberto(true)} disabled={!data || isLoading}
+                className="h-9 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 bg-white/10 border border-white/15 text-white hover:bg-white/20 transition-colors disabled:opacity-50">
+                <CalendarMinus className="w-4 h-4" /> Descontos em lote
+              </button>
             )}
             {mesGerado && (
-              <TooltipProvider>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      onClick={() => setConfirmarExcluir(true)}
-                      size="sm"
-                      variant="outline"
-                      className="h-8 text-xs gap-1.5 border-rose-800/60 bg-rose-950/40 text-rose-400 hover:bg-rose-900/60 hover:text-rose-300 hover:border-rose-700 transition-all"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      Apagar Planilha
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent side="bottom" className="bg-slate-800 border-slate-600 text-white">
-                    Apagar a planilha de {MESES[mes - 1]} {ano}
-                  </TooltipContent>
-                </Tooltip>
-              </TooltipProvider>
+              <button type="button" onClick={() => setConfirmarExcluir(true)} title={`Apagar a planilha de ${MESES[mes - 1]} ${ano}`}
+                className="h-9 w-9 rounded-lg inline-flex items-center justify-center bg-white/10 border border-white/15 text-rose-300 hover:bg-rose-500/25 hover:text-white transition-colors">
+                <Trash2 className="w-4 h-4" />
+              </button>
             )}
-            <Button
-              onClick={exportarExcel}
-              disabled={!data || isLoading || setoresVisiveis.length === 0 || aba === "financeira"}
-              size="sm"
-              className="h-8 text-xs gap-1.5 bg-primary hover:bg-primary/90 transition-all"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Exportar Excel
-            </Button>
+            <button type="button" onClick={exportarExcel} disabled={!data || isLoading || setoresVisiveis.length === 0 || aba === "financeira"}
+              className="h-9 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white transition-colors disabled:opacity-50">
+              <Download className="w-4 h-4" /> Exportar Excel
+            </button>
           </div>
         </div>
+      </div>
 
-        {/* ── Linha 2: filtros de empresa, setor e busca ── */}
-        <div className="flex items-end gap-4 px-5 py-2.5 border-b border-slate-800/70 bg-slate-900/30">
-
-          {/* Filtro Empresa */}
-          <div className="flex flex-col gap-1 min-w-0">
-            <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-widest flex items-center gap-1">
-              <Building2 className="w-2.5 h-2.5" /> Empresa
-            </label>
+      {/* Filtros + números do mês, num cartão branco */}
+      <div className="rounded-2xl border bg-card shadow-sm">
+        <div className="flex flex-wrap items-end gap-3 px-4 py-3">
+          <div className="flex flex-col gap-1">
+            <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1"><Building2 className="w-3 h-3" /> Empresa</label>
             <Select value={empresaFiltro} onValueChange={v => { setEmpresaFiltro(v); setSetorFiltro("todos"); }}>
-              <SelectTrigger className="h-8 px-3 bg-slate-800/60 border-slate-700 text-slate-100 text-xs w-[220px] hover:bg-slate-700 hover:border-slate-500 transition-all focus:ring-1 focus:ring-primary/40">
-                <SelectValue placeholder="Todas as empresas" />
-              </SelectTrigger>
+              <SelectTrigger className="h-9 w-[210px] text-sm"><SelectValue placeholder="Todas as empresas" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="todas">Todas as empresas</SelectItem>
-                {empresas?.map((e: { id: number; nome: string }) => (
-                  <SelectItem key={e.id} value={String(e.id)}>{e.nome}</SelectItem>
-                ))}
+                {empresas?.map((e: { id: number; nome: string }) => <SelectItem key={e.id} value={String(e.id)}>{e.nome}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
-
-          {/* Divisor */}
-          <div className="w-px h-8 bg-slate-700/60 shrink-0 mb-0.5" />
-
-          {/* Filtro Setor */}
-          <div className="flex flex-col gap-1 min-w-0">
-            <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-widest flex items-center gap-1">
-              <Layers className="w-2.5 h-2.5" /> Setor
-            </label>
+          <div className="flex flex-col gap-1">
+            <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1"><Layers className="w-3 h-3" /> Setor</label>
             <Select value={setorFiltro} onValueChange={setSetorFiltro}>
-              <SelectTrigger className="h-8 px-3 bg-slate-800/60 border-slate-700 text-slate-100 text-xs w-[220px] hover:bg-slate-700 hover:border-slate-500 transition-all focus:ring-1 focus:ring-primary/40">
-                <SelectValue placeholder="Todos os setores" />
-              </SelectTrigger>
+              <SelectTrigger className="h-9 w-[210px] text-sm"><SelectValue placeholder="Todos os setores" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="todos">Todos os setores</SelectItem>
-                {setoresDisponiveis?.map((s: { id: number; nome: string }) => (
-                  <SelectItem key={s.id} value={String(s.id)}>{s.nome}</SelectItem>
-                ))}
+                {setoresDisponiveis?.map((s: { id: number; nome: string }) => <SelectItem key={s.id} value={String(s.id)}>{s.nome}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
-
-          {/* Divisor */}
-          <div className="w-px h-8 bg-slate-700/60 shrink-0 mb-0.5" />
-
-          {/* Busca colaborador */}
-          <div className="flex flex-col gap-1 min-w-0">
-            <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-widest flex items-center gap-1">
-              <Search className="w-2.5 h-2.5" /> Buscar Colaborador
-            </label>
+          <div className="flex flex-col gap-1 flex-1 min-w-[200px] max-w-[320px]">
+            <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1"><Search className="w-3 h-3" /> Buscar colaborador</label>
             <div className="relative">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500 pointer-events-none" />
-              <input
-                type="text"
-                value={buscaColaborador}
-                onChange={e => setBuscaColaborador(e.target.value)}
-                placeholder="Digite o nome..."
-                className="h-8 pl-8 pr-7 w-[220px] rounded-md bg-slate-800/60 border border-slate-700 text-slate-100 text-xs placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-primary/40 focus:border-primary/60 hover:bg-slate-700 hover:border-slate-500 transition-all"
-              />
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+              <input type="text" value={buscaColaborador} onChange={e => setBuscaColaborador(e.target.value)} placeholder="Digite o nome..."
+                className="h-9 w-full pl-8 pr-7 rounded-md border border-input bg-background text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/30" />
               {buscaColaborador && (
-                <button
-                  onClick={() => setBuscaColaborador("")}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 transition-colors"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
+                <button onClick={() => setBuscaColaborador("")} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"><X className="w-3.5 h-3.5" /></button>
               )}
             </div>
           </div>
-
-          {/* Indicador de filtros ativos */}
           {(empresaFiltro !== "todas" || setorFiltro !== "todos" || buscaColaborador) && (
-            <button
-              onClick={() => { setEmpresaFiltro("todas"); setSetorFiltro("todos"); setBuscaColaborador(""); }}
-              className="mb-0.5 flex items-center gap-1.5 h-8 px-3 rounded-lg bg-primary/10 border border-primary/25 text-primary text-xs font-medium hover:bg-primary/20 transition-all shrink-0"
-            >
+            <button onClick={() => { setEmpresaFiltro("todas"); setSetorFiltro("todos"); setBuscaColaborador(""); }}
+              className="flex items-center gap-1.5 h-9 px-3 rounded-lg bg-primary/10 text-primary text-xs font-semibold hover:bg-primary/20 transition-all">
               <X className="w-3 h-3" /> Limpar filtros
             </button>
           )}
         </div>
 
-        {/* ── Linha 2: métricas de dias úteis + feriados ── */}
         {data && (
-          <div className="flex items-center gap-3 px-5 py-2 border-t border-slate-800/80 bg-slate-950/40">
-            <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-widest shrink-0">Dias úteis</span>
-
-            {/* Q1 */}
-            <div className="flex items-center gap-2 px-3 py-1 rounded-lg bg-blue-950/60 border border-blue-800/40">
-              <div className="flex flex-col items-center leading-none">
-                <span className="text-[8px] font-bold text-blue-500 uppercase tracking-wider">1ª Quinzena</span>
-                <span className="text-sm font-bold text-blue-200 mt-0.5">{data.diasQ1} <span className="text-[10px] font-normal text-blue-400">dias</span></span>
+          <div className="grid grid-cols-2 lg:grid-cols-4 border-t divide-x divide-y lg:divide-y-0 divide-slate-200">
+            {/* Dias úteis */}
+            <div className="px-4 py-3">
+              <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1"><CalendarDays className="w-3 h-3" /> Dias úteis</p>
+              <div className="mt-1.5 flex items-end gap-4">
+                <div><p className="text-[10px] text-blue-600 font-semibold">1ª quinz.</p><p className="text-lg font-bold text-slate-900 leading-none">{data.diasQ1}</p></div>
+                <div><p className="text-[10px] text-violet-600 font-semibold">2ª quinz.</p><p className="text-lg font-bold text-slate-900 leading-none">{data.diasQ2}</p></div>
+                <div><p className="text-[10px] text-slate-500 font-semibold">Mês</p><p className="text-lg font-bold text-slate-900 leading-none">{data.diasUteis}</p></div>
               </div>
             </div>
-
-            {/* Q2 */}
-            <div className="flex items-center gap-2 px-3 py-1 rounded-lg bg-violet-950/60 border border-violet-800/40">
-              <div className="flex flex-col items-center leading-none">
-                <span className="text-[8px] font-bold text-violet-500 uppercase tracking-wider">2ª Quinzena</span>
-                <span className="text-sm font-bold text-violet-200 mt-0.5">{data.diasQ2} <span className="text-[10px] font-normal text-violet-400">dias</span></span>
+            {/* Pessoas */}
+            <div className="px-4 py-3">
+              <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1"><Users className="w-3 h-3" /> Colaboradores</p>
+              <div className="mt-1.5 flex items-end gap-4">
+                <p className="text-lg font-bold text-slate-900 leading-none">{totalColaboradores}</p>
+                {totalAusencias > 0 && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 border border-blue-200 px-2 py-0.5 text-[11px] font-semibold text-blue-700">
+                    <UserMinus className="w-3 h-3" /> {totalAusencias} dias de ausência
+                  </span>
+                )}
               </div>
             </div>
-
-            {/* Total */}
-            <div className="flex items-center gap-2 px-3 py-1 rounded-lg bg-slate-800/80 border border-slate-700/60">
-              <div className="flex flex-col items-center leading-none">
-                <span className="text-[8px] font-bold text-slate-500 uppercase tracking-wider">Total Mês</span>
-                <span className="text-sm font-bold text-white mt-0.5">{data.diasUteis} <span className="text-[10px] font-normal text-slate-400">dias</span></span>
-              </div>
-            </div>
-
-            <div className="w-px h-6 bg-slate-700/60 mx-1" />
-
-            {/* Colaboradores */}
-            <div className="flex items-center gap-2 px-3 py-1 rounded-lg bg-slate-800/80 border border-slate-700/60">
-              <Users className="w-3.5 h-3.5 text-slate-400" />
-              <div className="flex flex-col leading-none">
-                <span className="text-[8px] font-bold text-slate-500 uppercase tracking-wider">Colaboradores</span>
-                <span className="text-sm font-bold text-white mt-0.5">{totalColaboradores}</span>
-              </div>
-              {totalAusencias > 0 && (
+            {/* Totais */}
+            <div className="px-4 py-3">
+              <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1"><Wallet className="w-3 h-3" /> Total do mês</p>
+              {totaisGerais && (
                 <>
-                  <div className="w-px h-5 bg-slate-700" />
-                  <UserMinus className="w-3.5 h-3.5 text-blue-400" />
-                  <div className="flex flex-col leading-none">
-                    <span className="text-[8px] font-bold text-blue-600 uppercase tracking-wider">Ausências</span>
-                    <span className="text-sm font-bold text-blue-300 mt-0.5">{totalAusencias}d</span>
-                  </div>
+                  <p className="mt-1.5 text-lg font-bold text-emerald-700 leading-none"><PrivacyValue value={fmtR(totaisGerais.totalGeral)} iconSize={11} /></p>
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    <span className="text-blue-700 font-semibold">1ª</span> <PrivacyValue value={fmtR(totaisGerais.totalQ1)} iconSize={9} />
+                    <span className="mx-1.5 text-slate-300">|</span>
+                    <span className="text-violet-700 font-semibold">2ª</span> <PrivacyValue value={fmtR(totaisGerais.totalQ2)} iconSize={9} />
+                  </p>
                 </>
               )}
             </div>
-
-            {/* Totais da 1ª e da 2ª quinzena (o que está na tela) */}
-            {totaisGerais && (
-              <div className="flex items-center gap-2 px-3 py-1 rounded-lg bg-slate-800/80 border border-slate-700/60">
-                <div className="flex flex-col leading-none">
-                  <span className="text-[8px] font-bold text-blue-400 uppercase tracking-wider">Total 1ª quinzena</span>
-                  <span className="text-sm font-bold text-blue-200 mt-0.5"><PrivacyValue value={fmtR(totaisGerais.totalQ1)} iconSize={11} /></span>
-                </div>
-                <div className="w-px h-5 bg-slate-700" />
-                <div className="flex flex-col leading-none">
-                  <span className="text-[8px] font-bold text-violet-400 uppercase tracking-wider">Total 2ª quinzena</span>
-                  <span className="text-sm font-bold text-violet-200 mt-0.5"><PrivacyValue value={fmtR(totaisGerais.totalQ2)} iconSize={11} /></span>
-                </div>
-                <div className="w-px h-5 bg-slate-700" />
-                <div className="flex flex-col leading-none">
-                  <span className="text-[8px] font-bold text-emerald-400 uppercase tracking-wider">Total do mês</span>
-                  <span className="text-sm font-bold text-emerald-200 mt-0.5"><PrivacyValue value={fmtR(totaisGerais.totalGeral)} iconSize={11} /></span>
-                </div>
-              </div>
-            )}
-
-            {/* Feriados descontados */}
+            {/* Feriados */}
             <TooltipProvider>
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <div className={`flex items-center gap-2 px-3 py-1 rounded-lg border cursor-default transition-colors ${
-                    data.feriadosDescontados && data.feriadosDescontados.length > 0
-                      ? 'bg-rose-950/60 border-rose-800/50 hover:bg-rose-950/80'
-                      : 'bg-slate-800/80 border-slate-700/60'
-                  }`}>
-                    <CalendarX2 className={`w-3.5 h-3.5 shrink-0 ${
-                      data.feriadosDescontados && data.feriadosDescontados.length > 0 ? 'text-rose-400' : 'text-slate-500'
-                    }`} />
-                    <div className="flex flex-col leading-none">
-                      <span className={`text-[8px] font-bold uppercase tracking-wider ${
-                        data.feriadosDescontados && data.feriadosDescontados.length > 0 ? 'text-rose-500' : 'text-slate-500'
-                      }`}>Feriados</span>
+                  <div className="px-4 py-3 cursor-default hover:bg-slate-50 transition-colors">
+                    <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1"><CalendarX2 className="w-3 h-3" /> Feriados</p>
+                    <div className="mt-1.5 flex items-end gap-3">
                       {data.feriadosDescontados && data.feriadosDescontados.length > 0 ? (
-                        <span className="text-sm font-bold text-rose-300 mt-0.5">
-                          {data.feriadosDescontados.length} <span className="text-[10px] font-normal text-rose-400">descontado{data.feriadosDescontados.length > 1 ? 's' : ''}</span>
-                        </span>
-                      ) : (
-                        <span className="text-sm font-bold text-slate-500 mt-0.5">Nenhum</span>
-                      )}
+                        <p className="text-lg font-bold text-rose-600 leading-none">{data.feriadosDescontados.length} <span className="text-xs font-medium">descontado{data.feriadosDescontados.length > 1 ? 's' : ''}</span></p>
+                      ) : <p className="text-lg font-bold text-slate-400 leading-none">Nenhum</p>}
                       {(data as any).feriadosLocais?.length > 0 && (
-                        <span className="text-[10px] font-semibold text-violet-300 mt-1">+ {(data as any).feriadosLocais.length} no interior</span>
+                        <span className="rounded-full bg-violet-50 border border-violet-200 px-2 py-0.5 text-[11px] font-semibold text-violet-700">+ {(data as any).feriadosLocais.length} no interior</span>
                       )}
                     </div>
                   </div>
@@ -1448,19 +1300,16 @@ export default function PlanilhaVRVT() {
           </div>
         )}
       </div>
-    , stickySlot)}
+      <p className="flex items-start gap-1.5 px-1 text-[11px] text-slate-500">
+        <AlertCircle className="w-3.5 h-3.5 mt-px text-blue-500 shrink-0" />
+        <span>Clique na coluna <strong className="text-slate-700">Ausências</strong> para registrar faltas — VR e VT são recalculados sozinhos (desconta primeiro da 2ª quinzena).</span>
+      </p>
+    </div>
 
     {/* Conteúdo principal da planilha */}
-    <div className="flex flex-col bg-slate-50" style={{ minHeight: '100svh' }}>
-
-      {/* ── Aviso ausências ──────────────────────────────────────────────────── */}
-      <div className="flex items-center gap-2 px-4 py-1.5 bg-blue-50 border-b border-blue-200 text-[10px] text-blue-600">
-        <AlertCircle className="w-3 h-3 shrink-0" />
-        <span>Clique na coluna <strong>Ausências</strong> para registrar faltas — VR e VT são recalculados automaticamente (desconto da 2ª quinzena primeiro).</span>
-      </div>
-
+    <div className="flex flex-col" style={{ minHeight: '60svh' }}>
       {/* ── Conteúdo ──────────────────────────────────────────────────── */}
-      <div className="flex-1 px-3 py-3 overflow-x-auto pb-16">
+      <div className="flex-1 px-4 py-3 overflow-x-auto pb-16">
         {loadingMesGerado ? (
           <div className="flex flex-col items-center justify-center py-20 gap-3">
             <Spinner className="w-8 h-8 text-primary" />
