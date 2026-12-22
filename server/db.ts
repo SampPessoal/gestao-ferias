@@ -111,7 +111,8 @@ export async function getDb() {
         // Conexões mantidas abertas: abrir uma conexão nova com o banco custa várias idas e
         // voltas (TLS + autenticação); com idle_timeout de 60 s, o primeiro clique depois de
         // qualquer pausa pagava ~3 s. Agora ficam 15 min e um "sinal de vida" as mantém prontas.
-        client = postgres(url, { max: 10, idle_timeout: 900, connect_timeout: 8, keep_alive: 30 });
+        // max_lifetime: recicla cada conexão a cada 30 min, para uma conexão travada não prender o sistema
+        client = postgres(url, { max: 10, idle_timeout: 900, connect_timeout: 8, keep_alive: 30, max_lifetime: 60 * 30 });
         await withTimeout(assertRequiredDatabaseSchema(client));
         _client = client;
         _db = drizzle(client);
