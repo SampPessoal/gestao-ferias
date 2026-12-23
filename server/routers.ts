@@ -1248,7 +1248,7 @@ export const appRouter = router({
         ano: z.number().int().min(2020).max(2100),
         mes: z.number().int().min(1).max(12),
         dias: z.number().int().min(1).max(20),
-        quinzena: z.enum(["Q1", "Q2"]),
+        quinzena: z.enum(["Q1", "Q2"]).optional(), // antigo: hoje o sistema escolhe sozinho
         modo: z.enum(["adicionar", "remover"]),
         motivo: z.string().max(200).optional(),
       }))

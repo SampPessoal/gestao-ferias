@@ -2839,8 +2839,11 @@ export async function getPlanilhaVRVT(
     const customVtQ1 = diasCustomMap.get(`${c.id}_Q1_VT`);
     const customVtQ2 = diasCustomMap.get(`${c.id}_Q2_VT`);
     // Dias a mais (lançados em "Adicionar dias") entram em VR e VT da quinzena escolhida
+    // O sistema escolhe a quinzena: vai na 2ª se a pessoa ainda tem dias nela; se não tem (ex.: férias), vai na 1ª
     const adic = adicionais[c.id];
-    const extraQ1 = adic?.q1 ?? 0, extraQ2 = adic?.q2 ?? 0;
+    const totalExtra = (adic?.q1 ?? 0) + (adic?.q2 ?? 0);
+    const extraQ2 = totalExtra > 0 && diasEfetivosQ2 > 0 ? totalExtra : 0;
+    const extraQ1 = totalExtra - extraQ2;
     diasEfetivosQ1 += extraQ1;
     diasEfetivosQ2 += extraQ2;
     if (customVrQ1 !== undefined) diasEfetivosQ1 = customVrQ1;
