@@ -29,6 +29,7 @@ const Indicadores = lazy(() => import("./pages/Indicadores"));
 const Avisos = lazy(() => import("./pages/Avisos"));
 const AdmissaoDigital = lazy(() => import("./pages/AdmissaoDigital"));
 const AdmissaoPublica = lazy(() => import("./pages/AdmissaoPublica"));
+const RedefinirSenha = lazy(() => import("./pages/RedefinirSenha"));
 const Desempenho = lazy(() => import("./pages/Desempenho"));
 const AvaliacaoPublica = lazy(() => import("./pages/AvaliacaoPublica"));
 const ClimaPublica = lazy(() => import("./pages/ClimaPublica"));
@@ -166,6 +167,7 @@ function App() {
           <Toaster />
           {/* Links públicos (sem login), fora do layout do sistema: admissão digital, avaliação e pesquisa de clima */}
           {(() => {
+            if (/^\/redefinir-senha\/?$/.test(window.location.pathname)) return <Suspense fallback={<PageLoader />}><RedefinirSenha /></Suspense>;
             const m = /^\/(admissao|avaliacao|clima)\/([A-Za-z0-9_-]{20,64})\/?$/.exec(window.location.pathname);
             if (!m) return <Router />;
             const Pagina = m[1] === "admissao" ? AdmissaoPublica : m[1] === "avaliacao" ? AvaliacaoPublica : ClimaPublica;
