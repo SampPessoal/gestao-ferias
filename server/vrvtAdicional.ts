@@ -26,19 +26,19 @@ async function gravar(ano: number, mes: number, dados: Record<number, Adicional>
 
 /** Soma (ou tira) dias a mais de VR e VT para várias pessoas de uma vez. */
 export async function adicionarDiasEmLote(input: {
-  colaboradorIds: number[]; ano: number; mes: number; dias: number; quinzena: "Q1" | "Q2"; modo: "adicionar" | "remover"; motivo?: string;
+  colaboradorIds: number[]; ano: number; mes: number; dias: number; modo: "adicionar" | "remover"; motivo?: string;
 }, por: string | null): Promise<{ alterados: number }> {
   const atual = await lerAdicionais(input.ano, input.mes);
-  const k = input.quinzena === "Q1" ? "q1" : "q2";
   const motivo = (input.motivo ?? "").trim();
   let alterados = 0;
   for (const id of Array.from(new Set(input.colaboradorIds))) {
+    // Guarda só o total; a planilha decide a quinzena (2ª se a pessoa tem dias nela, senão 1ª)
     const a: Adicional = atual[id] ?? { q1: 0, q2: 0 };
-    const antes = a[k];
+    const antes = (a.q1 ?? 0) + (a.q2 ?? 0);
     const depois = input.modo === "adicionar" ? Math.min(20, antes + input.dias) : Math.max(0, antes - input.dias);
     if (depois === antes) continue;
-    a[k] = depois;
-    if (motivo) a.obs = `${a.obs ? `${a.obs} | ` : ""}${input.modo === "adicionar" ? "+" : "-"}${input.dias}d ${input.quinzena === "Q1" ? "1ª" : "2ª"} ${motivo}`.slice(-400);
+    a.q1 = 0; a.q2 = depois;
+    if (motivo) a.obs = `${a.obs ? `${a.obs} | ` : ""}${input.modo === "adicionar" ? "+" : "-"}${input.dias}d ${motivo}`.slice(-400);
     atual[id] = a;
     alterados++;
   }
