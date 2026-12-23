@@ -102,8 +102,14 @@ export const systemUsersRouter = router({
     .input(z.object({ email: z.string().email().max(254).trim().toLowerCase() }))
     .mutation(async ({ input }) => {
       const { pedirRedefinicao } = await import("./esqueciSenha");
-      await pedirRedefinicao(input.email).catch((e) => console.warn("[esqueci-senha]", e?.message));
-      return { ok: true };
+      // Pequena espera fixa: deixa mais lento quem tenta adivinhar e-mails em sequência
+      await new Promise((r) => setTimeout(r, 800));
+      try {
+        return { status: await pedirRedefinicao(input.email) };
+      } catch (e: any) {
+        console.warn("[esqueci-senha]", e?.message);
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Não consegui conferir agora. Tente de novo em instantes." });
+      }
     }),
   codigoSenhaValido: publicProcedure
     .input(z.object({ token: z.string().max(100) }))
