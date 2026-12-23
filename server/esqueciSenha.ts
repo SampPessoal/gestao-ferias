@@ -1,6 +1,6 @@
 // "Esqueci minha senha": só usuários JÁ cadastrados recebem o e-mail, e sempre no e-mail do cadastro.
-// O link leva um código de uso único que vale 30 minutos. A resposta da tela é sempre a mesma,
-// exista ou não o e-mail, para ninguém descobrir quem tem acesso.
+// O link leva um código de uso único que vale 30 minutos. Se o e-mail não for de ninguém, a tela avisa
+// "E-mail não identificado" e nada é enviado.
 import crypto from "node:crypto";
 import { sql } from "drizzle-orm";
 import { changeSystemUserPassword, getDb, getSystemUserByEmail } from "./db";
@@ -29,17 +29,18 @@ async function apagarConfig(chave: string) {
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
 
 /** Pede o link. Só manda e-mail se o e-mail for de um usuário ativo do sistema. */
-export async function pedirRedefinicao(email: string): Promise<void> {
-  const user = await getSystemUserByEmail(email).catch(() => null);
-  if (!user || !(user as any).ativo) return; // não existe: não manda nada (e a tela responde igual)
+export type ResultadoPedido = "enviado" | "naoIdentificado" | "aguarde" | "falhaEnvio";
+export async function pedirRedefinicao(email: string): Promise<ResultadoPedido> {
+  const user = await getSystemUserByEmail(email);
+  if (!user || !(user as any).ativo) return "naoIdentificado"; // não é usuário do sistema: não manda nada
   const ultimo = Number(await lerConfig(CH_ULTIMO + user.id).catch(() => null)) || 0;
-  if (Date.now() - ultimo < INTERVALO_MS) return;
+  if (Date.now() - ultimo < INTERVALO_MS) return "aguarde";
   await gravarConfig(CH_ULTIMO + user.id, String(Date.now()));
   const token = crypto.randomBytes(32).toString("hex");
   await gravarConfig(CH_TOKEN + hash(token), JSON.stringify({ id: user.id, exp: Date.now() + VALIDADE_MS }));
   const link = `${URL_SISTEMA}/redefinir-senha?t=${token}`;
   const nome = esc(String(user.nome ?? "").split(" ")[0] || "");
-  await enviarEmail({
+  const envio = await enviarEmail({
     para: [user.email],
     assunto: "Gestão de RH — redefinir sua senha",
     texto: `Olá ${nome},\n\nRecebemos um pedido para criar uma nova senha no Gestão de RH.\nAbra o link abaixo (vale 30 minutos, uma vez só):\n${link}\n\nSe não foi você, ignore este e-mail: sua senha continua a mesma.`,
@@ -51,6 +52,7 @@ export async function pedirRedefinicao(email: string): Promise<void> {
       <p style="font-size:12px;color:#64748b">Se não foi você, ignore este e-mail: sua senha continua a mesma.</p>
     </div>`,
   });
+  return envio.ok ? "enviado" : "falhaEnvio";
 }
 
 /** Confere se o código ainda vale (para a tela mostrar o formulário ou o aviso de link vencido). */
