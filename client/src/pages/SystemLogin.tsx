@@ -31,9 +31,15 @@ export default function SystemLogin({ onSuccess }: SystemLoginProps) {
   // "Esqueci minha senha"
   const [esqueci, setEsqueci] = useState(false);
   const [enviado, setEnviado] = useState(false);
+  const [avisoEsqueci, setAvisoEsqueci] = useState("");
   const pedirLink = trpc.systemUsers.esqueciSenha.useMutation({
-    onSuccess: () => setEnviado(true),
-    onError: () => toast.error("Não consegui enviar agora. Tente de novo em instantes."),
+    onSuccess: (r) => {
+      if (r.status === "enviado") { setAvisoEsqueci(""); setEnviado(true); }
+      else if (r.status === "naoIdentificado") setAvisoEsqueci("E-mail não identificado. Esse e-mail não está cadastrado no sistema.");
+      else if (r.status === "aguarde") setAvisoEsqueci("Já mandamos um link para esse e-mail agora há pouco. Confira a caixa de entrada e o spam, ou tente de novo em 2 minutos.");
+      else setAvisoEsqueci("Não consegui enviar o e-mail agora. Tente de novo em instantes ou fale com o administrador.");
+    },
+    onError: (e) => setAvisoEsqueci(e.message || "Não consegui conferir agora. Tente de novo em instantes."),
   });
 
   const utils = trpc.useUtils();
@@ -196,7 +202,7 @@ export default function SystemLogin({ onSuccess }: SystemLoginProps) {
                 <CheckCircle2 className="w-11 h-11 mx-auto text-emerald-500" />
                 <p className="font-semibold">Pronto! Confira seu e-mail.</p>
                 <p className="text-sm text-muted-foreground">
-                  Se <b>{email.trim()}</b> for de um usuário do sistema, mandamos um link para criar a nova senha. Ele vale 30 minutos.
+                  Mandamos para <b>{email.trim()}</b> um link para criar a nova senha. Ele vale 30 minutos.
                   Olhe também a caixa de spam.
                 </p>
                 <Button type="button" variant="outline" className="w-full h-11 rounded-xl" onClick={() => { setEsqueci(false); setEnviado(false); }}>Voltar para a entrada</Button>
@@ -209,18 +215,21 @@ export default function SystemLogin({ onSuccess }: SystemLoginProps) {
               }}>
                 <div>
                   <p className="font-semibold text-foreground">Esqueci minha senha</p>
-                  <p className="text-xs text-muted-foreground mt-1">Digite o e-mail que você usa no sistema. Só quem já tem acesso recebe o link, e sempre no e-mail cadastrado.</p>
+                  <p className="text-xs text-muted-foreground mt-1">Digite o e-mail cadastrado no sistema. O link só é enviado para e-mails cadastrados.</p>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="email-esqueci" className="text-sm font-semibold text-foreground">E-mail</Label>
-                  <Input id="email-esqueci" type="email" placeholder="seu@email.com" value={email} onChange={(e) => setEmail(e.target.value)}
+                  <Input id="email-esqueci" type="email" placeholder="seu@email.com" value={email} onChange={(e) => { setEmail(e.target.value); setAvisoEsqueci(""); }}
                     autoComplete="email" autoFocus className="h-12 rounded-xl text-sm" style={{ border: "1.5px solid oklch(0.88 0.01 248)" }} />
+                  {avisoEsqueci && (
+                    <p className={`text-xs rounded-lg px-3 py-2 border ${avisoEsqueci.startsWith("E-mail não identificado") ? "bg-rose-50 border-rose-200 text-rose-700" : "bg-amber-50 border-amber-200 text-amber-800"}`}>{avisoEsqueci}</p>
+                  )}
                 </div>
                 <Button type="submit" disabled={pedirLink.isPending} className="w-full h-12 rounded-xl font-semibold text-sm text-white"
                   style={{ background: "linear-gradient(135deg, oklch(0.25 0.09 248) 0%, oklch(0.32 0.12 260) 100%)" }}>
-                  {pedirLink.isPending ? "Enviando..." : "Enviar link para o meu e-mail"}
+                  {pedirLink.isPending ? "Conferindo..." : "Enviar link para o meu e-mail"}
                 </Button>
-                <button type="button" onClick={() => setEsqueci(false)} className="w-full text-xs text-muted-foreground hover:text-foreground">← Voltar para a entrada</button>
+                <button type="button" onClick={() => { setEsqueci(false); setAvisoEsqueci(""); }} className="w-full text-xs text-muted-foreground hover:text-foreground">← Voltar para a entrada</button>
               </form>
             )) : (
             <form onSubmit={handleSubmit} className="space-y-5">
