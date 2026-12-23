@@ -109,6 +109,14 @@ const empregadorSchema = z.object({ id: z.string().trim().min(1).max(100), nome:
 const finalDo = (t: string) => `••••${t.slice(-4)}`;
 
 export const zoryaRouter = router({
+  /** Férias do Registro × férias no Zorya (quem falta lançar lá) */
+  conferirFerias: protectedProcedure.input(z.object({ inicio: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), fim: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }))
+    .query(async ({ input, ctx }) => {
+      soAdmin(ctx);
+      const { conferirFeriasZorya } = await import("./zoryaFerias");
+      return conferirFeriasZorya(input.inicio, input.fim);
+    }),
+
   status: protectedProcedure.query(async () => {
     const cfg = await configZorya();
     return { configurado: !!cfg.token, empregadores: cfg.empregadores };
