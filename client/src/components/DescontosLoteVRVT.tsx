@@ -21,7 +21,6 @@ export function DescontosLoteVRVT({ open, onClose, ano, mes, setores }: {
 }) {
   const utils = trpc.useUtils();
   const [acao, setAcao] = useState<"lancar" | "retirar" | "adicionar">("lancar");
-  const [quinzena, setQuinzena] = useState<"Q1" | "Q2">("Q2");
   const [desfazer, setDesfazer] = useState(false);
   const [dias, setDias] = useState("1");
   const [motivo, setMotivo] = useState("");
@@ -72,7 +71,7 @@ export function DescontosLoteVRVT({ open, onClose, ano, mes, setores }: {
   }, [modo, open]);
 
   useEffect(() => {
-    if (!open) { setAcao("lancar"); setQuinzena("Q2"); setDesfazer(false); setDias("1"); setMotivo(""); setModo("todos"); setSetoresSel(new Set()); setBusca(""); }
+    if (!open) { setAcao("lancar"); setDesfazer(false); setDias("1"); setMotivo(""); setModo("todos"); setSetoresSel(new Set()); setBusca(""); }
   }, [open]);
 
   const alternarSetor = (chave: string) => {
@@ -97,7 +96,6 @@ export function DescontosLoteVRVT({ open, onClose, ano, mes, setores }: {
     ? (desfazer ? Math.max(0, v - nDias) : Math.min(40, v + nDias))
     : acao === "lancar" ? Math.min(31, v + nDias) : Math.max(0, v - nDias);
   const selecionados = pessoas.filter((p) => marcados.has(p.id));
-  // Ao desfazer, a quinzena escolhida pode não ter dias; o servidor ignora quem não tem
   const vaoMudar = selecionados.filter((p) => depoisDe(valorAtual(p)) !== valorAtual(p)).length;
   const aoTerminar = (alterados: number, texto: string) => {
     utils.planilhaVRVT.getDados.invalidate();
@@ -119,7 +117,7 @@ export function DescontosLoteVRVT({ open, onClose, ano, mes, setores }: {
     if (nDias < 1) { toast.error("Informe quantos dias"); return; }
     if (!selecionados.length) { toast.error("Marque pelo menos uma pessoa"); return; }
     const ids = selecionados.map((p) => p.id);
-    if (adicionando) adicionar.mutate({ colaboradorIds: ids, ano, mes, dias: Math.min(20, nDias), quinzena, modo: desfazer ? "remover" : "adicionar", motivo: motivo.trim() || undefined });
+    if (adicionando) adicionar.mutate({ colaboradorIds: ids, ano, mes, dias: Math.min(20, nDias), modo: desfazer ? "remover" : "adicionar", motivo: motivo.trim() || undefined });
     else lancar.mutate({ colaboradorIds: ids, ano, mes, dias: nDias, modo: acao, motivo: motivo.trim() || undefined });
   };
 
@@ -150,9 +148,10 @@ export function DescontosLoteVRVT({ open, onClose, ano, mes, setores }: {
             {adicionando && <>
               <span className="text-slate-500 text-xs">Quinzena</span>
               <div className="flex flex-wrap items-center gap-2">
-                <button className={chip(quinzena === "Q1")} onClick={() => setQuinzena("Q1")}>1ª quinzena</button>
-                <button className={chip(quinzena === "Q2")} onClick={() => setQuinzena("Q2")}>2ª quinzena</button>
-                <label className="ml-2 flex items-center gap-1.5 text-xs text-slate-400 cursor-pointer">
+                <span className="rounded-md bg-emerald-50 border border-emerald-200 px-2 py-1 text-[11px] text-emerald-800">
+                  Automática: vai na <b>2ª</b>; quem não tem dias na 2ª (ex.: férias) recebe na <b>1ª</b>
+                </span>
+                <label className="flex items-center gap-1.5 text-xs text-slate-500 cursor-pointer">
                   <input type="checkbox" className="h-3.5 w-3.5 accent-rose-600" checked={desfazer} onChange={(e) => setDesfazer(e.target.checked)} />
                   Desfazer (tirar dias que foram adicionados)
                 </label>
@@ -163,7 +162,7 @@ export function DescontosLoteVRVT({ open, onClose, ano, mes, setores }: {
               <Input value={dias} onChange={(e) => setDias(mascaraInteiro(e.target.value, 2))} inputMode="numeric"
                 className="w-16 h-8 text-center bg-white border-slate-200" />
               <span className="text-xs text-slate-500">{adicionando
-                ? (desfazer ? `dia(s) a tirar dos que foram adicionados na ${quinzena === "Q1" ? "1ª" : "2ª"} quinzena` : `dia(s) a MAIS de VR e VT na ${quinzena === "Q1" ? "1ª" : "2ª"} quinzena`)
+                ? (desfazer ? "dia(s) a tirar dos que foram adicionados" : "dia(s) a MAIS de VR e VT")
                 : `dia(s) a ${acao === "lancar" ? "menos" : "mais"} de VR e VT nesta planilha`}</span>
             </div>
             <span className="text-slate-500 text-xs">Motivo</span>
@@ -235,7 +234,7 @@ export function DescontosLoteVRVT({ open, onClose, ano, mes, setores }: {
         <div className="px-5 py-3 border-t border-slate-100 flex items-center gap-2">
           <span className="text-xs text-slate-500">
             {nDias > 0 && vaoMudar > 0
-              ? adicionando ? `${vaoMudar} pessoa(s): ${desfazer ? "tirar" : "somar"} ${nDias} dia(s) ${desfazer ? "dos adicionados" : "a mais"} na ${quinzena === "Q1" ? "1ª" : "2ª"} quinzena`
+              ? adicionando ? `${vaoMudar} pessoa(s): ${desfazer ? "tirar" : "somar"} ${nDias} dia(s) ${desfazer ? "dos adicionados" : "a mais"}`
                 : `${vaoMudar} pessoa(s) com ${nDias} dia(s) a ${acao === "lancar" ? "menos" : "mais"}`
               : "Nada para mudar ainda"}
           </span>
