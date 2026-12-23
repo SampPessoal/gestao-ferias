@@ -30,10 +30,11 @@ import {
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, CalendarDays, Users, ChevronDown, ChevronRight, TrendingUp, Clock, Award, History, AlertCircle, FileSpreadsheet, FileText } from "lucide-react";
+import { Plus, Pencil, Trash2, CalendarDays, Users, ChevronDown, ChevronRight, TrendingUp, Clock, Award, History, AlertCircle, FileSpreadsheet, FileText, ClipboardCheck } from "lucide-react";
 import { useTableSort } from "@/hooks/useTableSort";
 import { SortableTableHead } from "@/components/SortableHeader";
 import { NomeColaborador } from "@/components/NomeColaborador";
+import { ConferenciaZoryaFerias } from "@/components/ConferenciaZoryaFerias";
 import { toDateStr, formatDateBR, situacaoSaida, umMesAntes, diasPerdidosPenalidade } from "@/lib/ferias";
 
 import { mascaraInteiro, mascaraPeriodo } from "@/lib/mascaras";
@@ -139,6 +140,7 @@ function SeloExame({ s }: { s: SituacaoExame }) {
 }
 
 export default function RelacaoFerias() {
+  const [conferirZorya, setConferirZorya] = useState(false);
   const anoAtual = new Date().getFullYear();
   const mesAtual = new Date().getMonth() + 1;
 
@@ -790,11 +792,18 @@ export default function RelacaoFerias() {
               <p className="text-sm mt-1" style={{ color: "oklch(0.65 0.008 240)" }}>Histórico de férias tiradas por colaborador, agrupado por mês</p>
             </div>
           </div>
-          <Button onClick={abrirNovo} className="gap-2 shrink-0 font-semibold"
-            style={{ background: "oklch(0.48 0.20 252)", color: "oklch(0.13 0.07 254)", border: "none" }}>
-            <Plus className="w-4 h-4" />
-            Registrar Férias
-          </Button>
+          <div className="flex flex-wrap gap-2 justify-end">
+            <Button onClick={() => setConferirZorya(true)} variant="outline" className="gap-2 shrink-0 font-semibold bg-white/10 border-white/20 text-white hover:bg-white/20 hover:text-white">
+              <ClipboardCheck className="w-4 h-4" />
+              Conferir no Zorya
+            </Button>
+            <Button onClick={abrirNovo} className="gap-2 shrink-0 font-semibold"
+              style={{ background: "oklch(0.48 0.20 252)", color: "oklch(0.13 0.07 254)", border: "none" }}>
+              <Plus className="w-4 h-4" />
+              Registrar Férias
+            </Button>
+          </div>
+          <ConferenciaZoryaFerias open={conferirZorya} onClose={() => setConferirZorya(false)} />
         </div>
       </div>
 
