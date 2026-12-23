@@ -97,6 +97,34 @@ export const systemUsersRouter = router({
       };
     }),
 
+  // Esqueci minha senha: manda o link só para usuário cadastrado (resposta sempre igual)
+  esqueciSenha: publicProcedure
+    .input(z.object({ email: z.string().email().max(254).trim().toLowerCase() }))
+    .mutation(async ({ input }) => {
+      const { pedirRedefinicao } = await import("./esqueciSenha");
+      await pedirRedefinicao(input.email).catch((e) => console.warn("[esqueci-senha]", e?.message));
+      return { ok: true };
+    }),
+  codigoSenhaValido: publicProcedure
+    .input(z.object({ token: z.string().max(100) }))
+    .query(async ({ input }) => {
+      const { codigoValido } = await import("./esqueciSenha");
+      return { valido: await codigoValido(input.token) };
+    }),
+  redefinirSenha: publicProcedure
+    .input(z.object({
+      token: z.string().max(100),
+      novaSenha: z.string().min(8).max(128)
+        .regex(/[A-Z]/, "A senha deve conter ao menos uma letra maiúscula")
+        .regex(/[0-9]/, "A senha deve conter ao menos um número"),
+    }))
+    .mutation(async ({ input }) => {
+      const { redefinirComCodigo } = await import("./esqueciSenha");
+      const ok = await redefinirComCodigo(input.token, input.novaSenha);
+      if (!ok) throw new TRPCError({ code: "BAD_REQUEST", message: "Este link venceu ou já foi usado. Peça um novo em \"Esqueci minha senha\"." });
+      return { ok: true };
+    }),
+
   // Retorna usuário logado (lê cookie próprio)
   me: publicProcedure.query(async ({ ctx }) => {
     const user = await getSystemUserFromRequest(ctx.req);
