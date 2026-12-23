@@ -1242,6 +1242,20 @@ export const appRouter = router({
         motivo: z.string().max(200).optional(),
       }))
       .mutation(async ({ input }) => lancarAusenciasEmLote(input)),
+    adicionarDiasLote: protectedProcedure
+      .input(z.object({
+        colaboradorIds: z.array(z.number().int()).min(1).max(2000),
+        ano: z.number().int().min(2020).max(2100),
+        mes: z.number().int().min(1).max(12),
+        dias: z.number().int().min(1).max(20),
+        quinzena: z.enum(["Q1", "Q2"]),
+        modo: z.enum(["adicionar", "remover"]),
+        motivo: z.string().max(200).optional(),
+      }))
+      .mutation(async ({ input, ctx }) => {
+        const { adicionarDiasEmLote } = await import("./vrvtAdicional");
+        return adicionarDiasEmLote(input, (ctx as any).systemUser?.nome ?? (ctx as any).user?.name ?? null);
+      }),
   }),
   planilhaVRVT: router({
     getDados: protectedProcedure

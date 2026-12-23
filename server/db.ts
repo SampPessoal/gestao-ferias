@@ -2430,6 +2430,8 @@ export type PlanilhaVRVTColaborador = {
   vtFixoQ2?: number;
   geralVT: number;
   totalGeral: number;
+  /** Dias a mais lançados no mês (Adicionar dias) */
+  diasAdicionais?: number;
   /** Quanto a pessoa receberia sem faltas nem ajustes (para destacar quem teve desconto) */
   base?: { vrQ1: number; vtQ1: number; vrQ2: number; vtQ2: number; diasQ1: number; diasQ2: number; faltasQ1: number; faltasQ2: number; motivos: string[] };
   /** Dias a mais de VT na 2ª quinzena (ex.: Fábrica Smed AL). */
@@ -2738,6 +2740,7 @@ export async function getPlanilhaVRVT(
   }
   // Buscar dias customizados do mês
   const diasCustom = await getDiasCustomDoMes(ano, mes);
+  const adicionais = await (await import("./vrvtAdicional")).lerAdicionais(ano, mes);
   // Map: `${colaboradorId}_${quinzena}_${tipo}` -> dias
   const diasCustomMap = new Map<string, number>();
   for (const d of diasCustom) {
@@ -2835,6 +2838,11 @@ export async function getPlanilhaVRVT(
     const customVrQ2 = diasCustomMap.get(`${c.id}_Q2_VR`);
     const customVtQ1 = diasCustomMap.get(`${c.id}_Q1_VT`);
     const customVtQ2 = diasCustomMap.get(`${c.id}_Q2_VT`);
+    // Dias a mais (lançados em "Adicionar dias") entram em VR e VT da quinzena escolhida
+    const adic = adicionais[c.id];
+    const extraQ1 = adic?.q1 ?? 0, extraQ2 = adic?.q2 ?? 0;
+    diasEfetivosQ1 += extraQ1;
+    diasEfetivosQ2 += extraQ2;
     if (customVrQ1 !== undefined) diasEfetivosQ1 = customVrQ1;
     if (customVrQ2 !== undefined) diasEfetivosQ2 = customVrQ2;
     // Dias de VT na Q2 incluem os dias extras configurados por colaborador
@@ -2871,6 +2879,7 @@ export async function getPlanilhaVRVT(
       if (ad.getUTCFullYear() === ano && ad.getUTCMonth() + 1 === mes && ad.getUTCDate() > 1)
         motivos.push(`Admitido em ${String(ad.getUTCDate()).padStart(2, "0")}/${String(mes).padStart(2, "0")}: conta só a partir da admissão`);
     }
+    if (extraQ1 + extraQ2 > 0) motivos.push(`Dias a mais lançados: ${[extraQ1 ? `+${extraQ1} na 1ª` : "", extraQ2 ? `+${extraQ2} na 2ª` : ""].filter(Boolean).join(" e ")}${adic?.obs ? ` — ${adic.obs}` : ""}`);
     for (const [k, rot] of [[customVrQ1, "VR 1ª"], [customVrQ2, "VR 2ª"], [customVtQ1, "VT 1ª"], [customVtQ2, "VT 2ª"]] as const)
       if (k !== undefined) motivos.push(`Dias editados à mão na planilha: ${rot} quinzena = ${k} dia(s)`);
     let vrQ1: number, vrQ2: number, vtQ1: number, vtQ2: number;
@@ -2972,6 +2981,7 @@ export async function getPlanilhaVRVT(
       geralVT,
       totalGeral,
       vtDiasExtrasQ2: vtExtrasQ2 || undefined,
+      diasAdicionais: extraQ1 + extraQ2 || undefined,
       base: { ...baseCheia, diasQ1: baseQ1, diasQ2: baseQ2, faltasQ1: ausenciaQ1, faltasQ2: ausenciaQ2, motivos },
       feriadosLocais: locaisDaPessoa.length ? locaisDaPessoa.map((mr) => ({ data: mr.key, nome: mr.nome, cidade: mr.cidadeNome })) : undefined,
     });
