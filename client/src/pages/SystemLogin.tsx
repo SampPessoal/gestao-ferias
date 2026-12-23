@@ -28,6 +28,13 @@ export default function SystemLogin({ onSuccess }: SystemLoginProps) {
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
   const [showSenha, setShowSenha] = useState(false);
+  // "Esqueci minha senha"
+  const [esqueci, setEsqueci] = useState(false);
+  const [enviado, setEnviado] = useState(false);
+  const pedirLink = trpc.systemUsers.esqueciSenha.useMutation({
+    onSuccess: () => setEnviado(true),
+    onError: () => toast.error("Não consegui enviar agora. Tente de novo em instantes."),
+  });
 
   const utils = trpc.useUtils();
   const loginMutation = trpc.systemUsers.login.useMutation({
@@ -184,6 +191,38 @@ export default function SystemLogin({ onSuccess }: SystemLoginProps) {
               boxShadow: "0 8px 40px oklch(0.145 0.03 248 / 0.10), 0 2px 8px oklch(0.145 0.03 248 / 0.06)"
             }}
           >
+            {esqueci ? (enviado ? (
+              <div className="space-y-4 text-center">
+                <CheckCircle2 className="w-11 h-11 mx-auto text-emerald-500" />
+                <p className="font-semibold">Pronto! Confira seu e-mail.</p>
+                <p className="text-sm text-muted-foreground">
+                  Se <b>{email.trim()}</b> for de um usuário do sistema, mandamos um link para criar a nova senha. Ele vale 30 minutos.
+                  Olhe também a caixa de spam.
+                </p>
+                <Button type="button" variant="outline" className="w-full h-11 rounded-xl" onClick={() => { setEsqueci(false); setEnviado(false); }}>Voltar para a entrada</Button>
+              </div>
+            ) : (
+              <form className="space-y-5" onSubmit={(e) => {
+                e.preventDefault();
+                if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { toast.error("Digite o seu e-mail."); return; }
+                pedirLink.mutate({ email: email.trim() });
+              }}>
+                <div>
+                  <p className="font-semibold text-foreground">Esqueci minha senha</p>
+                  <p className="text-xs text-muted-foreground mt-1">Digite o e-mail que você usa no sistema. Só quem já tem acesso recebe o link, e sempre no e-mail cadastrado.</p>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="email-esqueci" className="text-sm font-semibold text-foreground">E-mail</Label>
+                  <Input id="email-esqueci" type="email" placeholder="seu@email.com" value={email} onChange={(e) => setEmail(e.target.value)}
+                    autoComplete="email" autoFocus className="h-12 rounded-xl text-sm" style={{ border: "1.5px solid oklch(0.88 0.01 248)" }} />
+                </div>
+                <Button type="submit" disabled={pedirLink.isPending} className="w-full h-12 rounded-xl font-semibold text-sm text-white"
+                  style={{ background: "linear-gradient(135deg, oklch(0.25 0.09 248) 0%, oklch(0.32 0.12 260) 100%)" }}>
+                  {pedirLink.isPending ? "Enviando..." : "Enviar link para o meu e-mail"}
+                </Button>
+                <button type="button" onClick={() => setEsqueci(false)} className="w-full text-xs text-muted-foreground hover:text-foreground">← Voltar para a entrada</button>
+              </form>
+            )) : (
             <form onSubmit={handleSubmit} className="space-y-5">
               <div className="space-y-2">
                 <Label htmlFor="email" className="text-sm font-semibold text-foreground">
@@ -204,9 +243,15 @@ export default function SystemLogin({ onSuccess }: SystemLoginProps) {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="senha" className="text-sm font-semibold text-foreground">
-                  Senha
-                </Label>
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="senha" className="text-sm font-semibold text-foreground">
+                    Senha
+                  </Label>
+                  <button type="button" onClick={() => { setEsqueci(true); setEnviado(false); }}
+                    className="text-xs font-medium text-blue-700 hover:underline">
+                    Esqueci minha senha
+                  </button>
+                </div>
                 <div className="relative">
                   <Input
                     id="senha"
@@ -252,6 +297,7 @@ export default function SystemLogin({ onSuccess }: SystemLoginProps) {
                 )}
               </Button>
             </form>
+            )}
           </div>
 
           <p className="text-center text-xs text-muted-foreground mt-6">
