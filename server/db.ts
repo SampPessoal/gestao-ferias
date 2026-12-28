@@ -1447,7 +1447,15 @@ export async function recalcularSaldoColaborador(colaboradorId: number): Promise
   } as any).where(eq(colaboradores.id, colaboradorId));
 }
 
-export async function createHistoricoFerias(data: InsertHistoricoFerias) {
+/** Venda dos 30 dias (venda 100%): a pessoa não sai, continua trabalhando — fica com 0 dias gozados
+ *  (as datas ficam como foram informadas, só para referência). Assim VR/VT, ponto e avisos não contam como férias. */
+function normalizarVenda100<T extends { diasGozados?: number | null; diasVendidos?: number | null }>(data: T): T {
+  if ((data.diasVendidos ?? 0) >= 30) return { ...data, diasGozados: 0 };
+  return data;
+}
+
+export async function createHistoricoFerias(dataOriginal: InsertHistoricoFerias) {
+  const data = normalizarVenda100(dataOriginal);
   const db = await getDb();
   if (!db) throw new Error("Database unavailable");
   // Guarda o estado do colaborador antes do lançamento, para restaurar se for cancelado
@@ -1473,7 +1481,8 @@ export async function createHistoricoFerias(data: InsertHistoricoFerias) {
   return result;
 }
 
-export async function updateHistoricoFerias(id: number, data: Partial<InsertHistoricoFerias>) {
+export async function updateHistoricoFerias(id: number, dataOriginal: Partial<InsertHistoricoFerias>) {
+  const data = normalizarVenda100(dataOriginal);
   const db = await getDb();
   if (!db) throw new Error("Database unavailable");
   // Busca o colaboradorId e datas ANTES do update para recalcular corretamente
