@@ -99,6 +99,19 @@ let _initPromise: Promise<ReturnType<typeof drizzle> | null> | null = null;
 
 /** Cliente de conexões atual (para o diagnóstico do banco). */
 export function clienteAtual() { return _client; }
+let _modoBanco = "";
+export function modoBanco() { return _modoBanco; }
+
+/** Pooler do Supabase em modo transação (porta 6543) → mesmo endereço em modo sessão (5432). */
+export function urlModoSessao(url: string): string | null {
+  try {
+    const u = new URL(url);
+    if (!/\.pooler\.supabase\.com$/i.test(u.hostname) || u.port !== "6543") return null;
+    u.port = "5432";
+    u.searchParams.delete("pgbouncer");
+    return u.toString();
+  } catch { return null; }
+}
 
 export async function getDb() {
   if (_db) return _db;
@@ -117,26 +130,39 @@ export async function getDb() {
         // max_lifetime: recicla cada conexão a cada 30 min, para uma conexão travada não prender o sistema
         // statement_timeout: uma consulta que travar é cancelada pelo próprio banco em 60 s e devolve a
         // conexão ao pool, em vez de prendê-la para sempre (era o que deixava o sistema sem conexões).
-        const { anotarConsulta } = await import("./diagBanco");
-        const opcoes = {
-          max: 10, idle_timeout: 900, connect_timeout: 10, keep_alive: 30, max_lifetime: 60 * 30,
-          // O banco fica atrás do "pooler" do Supabase, que divide as conexões entre vários clientes.
-          // Consultas preparadas (o padrão do postgres-js) não combinam com ele: sob carga a resposta
-          // ia para a conexão errada e o pedido ficava esperando para sempre. Sem preparar, funciona.
+        const { anotarConsulta, registrarEventoBanco } = await import("./diagBanco");
+        const base = {
+          idle_timeout: 900, connect_timeout: 10, keep_alive: 30, max_lifetime: 60 * 30,
           prepare: false,
           debug: (conexao: number, consulta: string) => anotarConsulta(conexao, consulta),
+          connection: { statement_timeout: 60_000, idle_in_transaction_session_timeout: 60_000 },
         };
-        client = postgres(url, { ...opcoes, connection: { statement_timeout: 60_000, idle_in_transaction_session_timeout: 60_000 } });
-        try {
-          await withTimeout(assertRequiredDatabaseSchema(client));
-        } catch (e) {
-          // Se o banco (ou um intermediário) não aceitar esses parâmetros, conecta sem eles
-          if (!/parameter|parâmetro/i.test((e as Error).message)) throw e;
-          console.warn("[Database] Sem statement_timeout:", (e as Error).message);
-          await client.end({ timeout: 1 }).catch(() => undefined);
-          client = postgres(url, opcoes);
-          await withTimeout(assertRequiredDatabaseSchema(client));
+        // O banco fica no Supabase e o endereço configurado é o do "pooler" em modo transação
+        // (porta 6543). Nesse modo, com várias consultas ao mesmo tempo, o banco ficava esperando o
+        // cliente (wait "Client") e os pedidos travavam para sempre — a tela carregando sem fim e,
+        // depois, "Banco de dados indisponível". O modo sessão (mesmo endereço, porta 5432) se
+        // comporta como uma ligação direta e não tem esse problema. Se não der, usa o original.
+        const sessao = urlModoSessao(url);
+        const tentativas: { url: string; max: number; nome: string }[] = sessao
+          ? [{ url: sessao, max: 6, nome: "sessão (5432)" }, { url, max: 10, nome: "transação (6543)" }]
+          : [{ url, max: 10, nome: "direto" }];
+        let ultimoErro: unknown = null;
+        for (const t of tentativas) {
+          client = postgres(t.url, { ...base, max: t.max });
+          try {
+            await withTimeout(assertRequiredDatabaseSchema(client));
+            _modoBanco = t.nome;
+            ultimoErro = null;
+            break;
+          } catch (e) {
+            ultimoErro = e;
+            console.warn(`[Database] Modo ${t.nome} falhou:`, (e as Error).message);
+            registrarEventoBanco("conexao", `modo ${t.nome} falhou: ${(e as Error).message}`);
+            await client.end({ timeout: 1 }).catch(() => undefined);
+            client = null;
+          }
         }
+        if (!client) throw ultimoErro ?? new Error("sem conexão");
         _client = client;
         _db = drizzle(client);
         manterConexoesProntas(client);
