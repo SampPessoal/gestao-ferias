@@ -1,5 +1,6 @@
 // Custos do mês: monta as tabelas (por empresa, Live/Fábrica e setor) já filtradas pela empresa
 // escolhida, e exporta essas mesmas tabelas em Excel e PDF.
+import { blocoDe, causasOrdenadas, EXPLICA_CAUSA, fraseResumo, gruposPara, ROTULO_CAUSA, tituloGrupo, type Explicacao } from "./custosExplicacao";
 export type PorEmpresa = Record<string, number>;
 export type LinhaCusto = { chave: string; rotulo: string; nota?: string; valores?: PorEmpresa; anterior?: PorEmpresa; carregando?: boolean };
 export type LinhaSetor = { empresa: string; setor: string; tipo: "Live" | "Fábrica" | "Sem setor"; valores: Record<string, number | undefined> };
@@ -51,7 +52,7 @@ export function matrizTipo(linhas: LinhaCusto[], setores: LinhaSetor[] | undefin
 export const setoresDa = (setores: LinhaSetor[] | undefined, empresa: string) => (setores ?? []).filter((l) => !empresa || l.empresa === empresa);
 export const somaSetor = (l: LinhaSetor) => COLS_SETOR.reduce((t, [k]) => t + (l.valores[k] ?? 0), 0);
 
-type Relatorio = { mes: string; ano: number; empresa: string; mesAnterior: string; porEmpresa: Matriz; porTipo: Matriz; setores: LinhaSetor[] };
+type Relatorio = { mes: string; ano: number; empresa: string; mesAnterior: string; porEmpresa: Matriz; porTipo: Matriz; setores: LinhaSetor[]; explicacao?: Explicacao };
 
 // ─── Excel ────────────────────────────────────────────────────────────────────
 export async function baixarExcelCustos(r: Relatorio) {
@@ -89,6 +90,7 @@ export async function baixarExcelCustos(r: Relatorio) {
     ws.getCell(lin + 2, 1).value = "Comparação com o mês anterior só para VR, VT e auxílio veículo (Caju). Planos, seguro e auxílios são os valores do cadastro hoje.";
     ws.getCell(lin + 2, 1).font = { italic: true, size: 8, color: { argb: "FF64748B" } };
   };
+  if (r.explicacao) abasExplicacao(wb, r, { titulo, MOEDA, azul, cinza, borda });
   abaMatriz("Por empresa", r.porEmpresa, r.empresa ? `Só a empresa ${nomeEmpresa(r.empresa)}` : "Todas as empresas (montante)");
   abaMatriz("Live e Fábrica", r.porTipo, `${nomeEmpresa(r.empresa)} — Live = setores com "Live" no nome; Fábrica = os demais`);
 
@@ -120,6 +122,103 @@ export async function baixarExcelCustos(r: Relatorio) {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
+// ─── Abas que explicam o mês (Excel) ──────────────────────────────────────────
+function abasExplicacao(wb: any, r: Relatorio, k: { titulo: string; MOEDA: string; azul: string; cinza: string; borda: any }) {
+  const ex = r.explicacao!;
+  const mes = r.mes.toLowerCase(), mesAnt = r.mesAnterior;
+  const verde = "FF047857", vermelho = "FFDC2626";
+  const fill = (argb: string) => ({ type: "pattern", pattern: "solid", fgColor: { argb } });
+  const grEmpresa = gruposPara(ex, r.empresa, "empresa");
+  const grTipo = gruposPara(ex, r.empresa, "tipo");
+  const principal = grEmpresa[0];
+
+  // 1) RESUMO — o que gastamos, quanto mudou e por quê
+  const ws = wb.addWorksheet("Resumo", { views: [{ showGridLines: false }] });
+  ws.columns = [{ width: 34 }, { width: 18 }, { width: 18 }, { width: 18 }, { width: 11 }, { width: 60 }];
+  ws.mergeCells("A1:F1"); ws.getCell("A1").value = k.titulo; ws.getCell("A1").font = { bold: true, size: 15, color: { argb: "FFFFFFFF" } };
+  ws.getCell("A1").fill = fill(k.azul); ws.getRow(1).height = 30; ws.getCell("A1").alignment = { vertical: "middle", indent: 1 };
+  ws.mergeCells("A2:F2"); ws.getCell("A2").value = `Comparação com ${mesAnt} · gerado em ${new Date().toLocaleString("pt-BR")}`;
+  ws.getCell("A2").font = { italic: true, size: 9, color: { argb: "FF64748B" } };
+  let lin = 4;
+  const cab = (titulo: string) => {
+    ws.mergeCells(lin, 1, lin, 6); const c = ws.getCell(lin, 1); c.value = titulo; c.font = { bold: true, size: 12, color: { argb: k.azul } };
+    c.border = { bottom: { style: "medium", color: { argb: k.azul } } }; lin += 1;
+  };
+  const tabelaCab = (cols: string[]) => {
+    cols.forEach((t, i) => { const c = ws.getCell(lin, i + 1); c.value = t; c.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 10 }; c.fill = fill("FF334155"); c.alignment = { horizontal: i && i < 5 ? "right" : "left" }; });
+    lin++;
+  };
+  const corDif = (v: number) => ({ color: { argb: v < 0 ? verde : v > 0 ? vermelho : "FF64748B" }, bold: true });
+
+  cab(`1. Quanto gastamos de VR e VT — ${mesAnt} × ${mes}`);
+  tabelaCab(["", `${mesAnt[0].toUpperCase() + mesAnt.slice(1)}`, `${mes[0].toUpperCase() + mes.slice(1)}`, "Diferença", "%", "O que mais pesou"]);
+  const linhasComparacao = [...grEmpresa, ...grTipo];
+  for (const g of linhasComparacao) for (const [campo, nome] of [["vr", "VR"], ["vt", "VT"], ["ambos", "VR + VT"]] as const) {
+    const b = blocoDe(g, campo); const d = b.atual - b.anterior;
+    const top = causasOrdenadas(b)[0];
+    const row = ws.getRow(lin);
+    row.values = [`${tituloGrupo(g)} — ${nome}`, b.anterior, b.atual, d, b.anterior ? d / b.anterior : null, top && Math.abs(d) >= 0.01 ? `${ROTULO_CAUSA[top[0]]} (${top[1].valor < 0 ? "−" : "+"}${brl(Math.abs(top[1].valor))})` : "—"];
+    [2, 3, 4].forEach((i) => (row.getCell(i).numFmt = k.MOEDA)); row.getCell(5).numFmt = "0.0%";
+    row.getCell(4).font = corDif(d); row.getCell(5).font = corDif(d);
+    if (campo === "ambos") { row.font = { bold: true }; row.getCell(4).font = corDif(d); row.eachCell((c: any) => (c.fill = fill(k.cinza))); }
+    row.eachCell((c: any) => (c.border = { bottom: { style: "thin", color: { argb: "FFE2E8F0" } } }));
+    lin++;
+  }
+  lin++;
+  cab("2. O que aconteceu (em palavras)");
+  for (const g of linhasComparacao) {
+    ws.mergeCells(lin, 1, lin, 6); const c = ws.getCell(lin, 1);
+    c.value = "• " + fraseResumo(g, "ambos", mes, mesAnt); c.alignment = { wrapText: true, vertical: "top" }; ws.getRow(lin).height = 46; lin++;
+  }
+  lin++;
+  if (principal) {
+    cab(`3. Por que mudou — ${tituloGrupo(principal)} (VR + VT)`);
+    tabelaCab(["Motivo", "Efeito no custo", "Pessoas", "", "", "O que significa"]);
+    for (const [kc, c] of causasOrdenadas(blocoDe(principal, "ambos"))) {
+      const row = ws.getRow(lin);
+      row.values = [ROTULO_CAUSA[kc], c.valor, c.pessoas.length, null, null, EXPLICA_CAUSA[kc]];
+      row.getCell(2).numFmt = k.MOEDA; row.getCell(2).font = corDif(c.valor); row.getCell(6).alignment = { wrapText: true };
+      row.height = 30; row.eachCell((x: any) => (x.border = { bottom: { style: "thin", color: { argb: "FFE2E8F0" } } }));
+      lin++;
+    }
+    ws.getCell(lin + 1, 1).value = "Verde = gastou menos que no mês anterior · Vermelho = gastou mais.";
+    ws.getCell(lin + 1, 1).font = { italic: true, size: 9, color: { argb: "FF64748B" } };
+  }
+
+  // 2) POR QUE MUDOU — todos os grupos (empresa, Live/Fábrica, setores) × motivo
+  const ws2 = wb.addWorksheet("Por que mudou", { views: [{ state: "frozen", ySplit: 3 }] });
+  const causasCols = Object.keys(ROTULO_CAUSA) as (keyof typeof ROTULO_CAUSA)[];
+  const cab2 = ["Grupo", "Benefício", `Total ${mesAnt}`, `Total ${mes}`, "Diferença", ...causasCols.map((c) => ROTULO_CAUSA[c])];
+  ws2.mergeCells(1, 1, 1, cab2.length); ws2.getCell(1, 1).value = `${k.titulo} — por que mudou (cada coluna é o efeito do motivo)`; ws2.getCell(1, 1).font = { bold: true, size: 13, color: { argb: k.azul } };
+  cab2.forEach((t, i) => { const c = ws2.getCell(3, i + 1); c.value = t; c.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 9 }; c.fill = fill(k.azul); c.alignment = { wrapText: true, vertical: "middle", horizontal: i > 1 ? "right" : "left" }; });
+  ws2.getRow(3).height = 34;
+  let l2 = 4;
+  const todosGrupos = [...grEmpresa, ...grTipo, ...gruposPara(ex, r.empresa, "setor")];
+  for (const g of todosGrupos) for (const [campo, nome] of [["vr", "VR"], ["vt", "VT"]] as const) {
+    const b = blocoDe(g, campo); if (!b.atual && !b.anterior) continue;
+    const row = ws2.getRow(l2);
+    row.values = [tituloGrupo(g), nome, b.anterior, b.atual, b.atual - b.anterior, ...causasCols.map((c) => b.causas[c]?.valor ?? null)];
+    for (let i = 3; i <= cab2.length; i++) { row.getCell(i).numFmt = k.MOEDA; const v = Number(row.getCell(i).value); if (i >= 5 && v) row.getCell(i).font = { color: { argb: v < 0 ? verde : vermelho } }; }
+    if (l2 % 2 === 0) row.eachCell((c: any) => (c.fill = fill("FFF8FAFC")));
+    l2++;
+  }
+  ws2.getColumn(1).width = 30; ws2.getColumn(2).width = 9; for (let i = 3; i <= cab2.length; i++) ws2.getColumn(i).width = 15;
+
+  // 3) PESSOAS — quem mudou e por quê
+  const ws3 = wb.addWorksheet("Pessoas que mudaram", { views: [{ state: "frozen", ySplit: 3 }] });
+  ws3.mergeCells("A1:F1"); ws3.getCell("A1").value = `${k.titulo} — quem fez o custo de VR + VT mudar`; ws3.getCell("A1").font = { bold: true, size: 13, color: { argb: k.azul } };
+  ["Motivo", "Colaborador", "Setor", "Detalhe", "Efeito no custo", ""].forEach((t, i) => { const c = ws3.getCell(3, i + 1); c.value = t || null; c.font = { bold: true, color: { argb: "FFFFFFFF" } }; c.fill = fill(k.azul); });
+  let l3 = 4;
+  if (principal) for (const [kc, c] of causasOrdenadas(blocoDe(principal, "ambos"))) for (const p of c.pessoas) {
+    const row = ws3.getRow(l3);
+    row.values = [ROTULO_CAUSA[kc], p.nome, p.setor, p.detalhe, p.valor];
+    row.getCell(5).numFmt = k.MOEDA; row.getCell(5).font = { bold: true, color: { argb: p.valor < 0 ? verde : vermelho } };
+    if (l3 % 2 === 0) row.eachCell((x: any) => (x.fill = fill("FFF8FAFC")));
+    l3++;
+  }
+  ws3.columns = [{ width: 26 }, { width: 38 }, { width: 24 }, { width: 58 }, { width: 16 }, { width: 2 }];
+}
+
 // ─── PDF (janela de impressão) ────────────────────────────────────────────────
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
 function htmlMatriz(titulo: string, m: Matriz, mesAnt: string) {
@@ -133,6 +232,20 @@ function htmlMatriz(titulo: string, m: Matriz, mesAnt: string) {
     }).join("")
   }<tr class="tot"><td>Total</td>${m.colunas.map((c) => `<td class="n">${brl(tot(c))}</td>`).join("")}<td class="n">${brl(geral)}</td><td class="n">${geralAnt ? `${geral - geralAnt >= 0 ? "+" : ""}${brl(geral - geralAnt)}*` : ""}</td></tr></tbody></table>`;
 }
+function htmlExplicacao(r: Relatorio) {
+  const ex = r.explicacao!; const mes = r.mes.toLowerCase(), mesAnt = r.mesAnterior;
+  const grupos = [...gruposPara(ex, r.empresa, "empresa"), ...gruposPara(ex, r.empresa, "tipo")];
+  const sinal = (v: number) => `${v < 0 ? "−" : "+"}${brl(Math.abs(v))}`;
+  const cartoes = grupos.map((g) => {
+    const b = blocoDe(g, "ambos"); const d = b.atual - b.anterior;
+    const linhas = causasOrdenadas(b).map(([k, c]) => `<tr><td>${esc(ROTULO_CAUSA[k])}</td><td class="n ${c.valor < 0 ? "down" : "up"}">${sinal(c.valor)}</td><td class="n">${c.pessoas.length}</td><td class="nota2">${esc(c.pessoas.slice(0, 4).map((p) => p.nome.split(" ").slice(0, 2).join(" ")).join(", "))}${c.pessoas.length > 4 ? "…" : ""}</td></tr>`).join("");
+    return `<div class="card"><div class="cardh"><b>${esc(tituloGrupo(g))}</b><span>${esc(mesAnt)}: ${brl(b.anterior)} → ${esc(mes)}: <b>${brl(b.atual)}</b> <span class="${d < 0 ? "down" : "up"}">(${sinal(d)})</span></span></div>
+      <p>${esc(fraseResumo(g, "ambos", mes, mesAnt))}</p>
+      ${linhas ? `<table class="pq"><thead><tr><th>Motivo</th><th class="n">Efeito</th><th class="n">Pessoas</th><th>Quem (principais)</th></tr></thead><tbody>${linhas}</tbody></table>` : ""}</div>`;
+  }).join("");
+  return `<h2>O que aconteceu com o VR e o VT (${esc(mesAnt)} × ${esc(mes)})</h2>${cartoes}`;
+}
+
 export function abrirPdfCustos(r: Relatorio) {
   const usadas = COLS_SETOR.filter(([k]) => r.setores.some((l) => (l.valores[k] ?? 0) > 0));
   const geralSetor = r.setores.reduce((t, l) => t + somaSetor(l), 0);
@@ -148,9 +261,10 @@ export function abrirPdfCustos(r: Relatorio) {
     h1{font-size:17px;margin:0 0 2px;color:#1e3a8a}.sub{color:#64748b;font-size:10px;margin-bottom:10px}h2{font-size:13px;margin:16px 0 6px;color:#1e3a8a}
     table{width:100%;border-collapse:collapse;margin-bottom:4px;page-break-inside:auto}tr{page-break-inside:avoid}th{background:#1e3a8a;color:#fff;text-align:left;padding:5px 6px;font-size:10px}
     td{border-bottom:1px solid #e2e8f0;padding:4px 6px}.n{text-align:right;white-space:nowrap}.b{font-weight:bold}.tot td{background:#f1f5f9;font-weight:bold;border-top:2px solid #94a3b8}
-    .emp td{background:#eef2ff;font-weight:bold}.up{color:#dc2626}.down{color:#059669}.tag{font-size:8.5px;color:#64748b}.pq td,.pq th{font-size:9px;padding:3px 4px}.nota{color:#64748b;font-size:9px;margin-top:10px}
+    .emp td{background:#eef2ff;font-weight:bold}.card{border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px;margin-bottom:8px;page-break-inside:avoid}.cardh{display:flex;justify-content:space-between;gap:8px;font-size:11px;margin-bottom:4px}.card p{margin:2px 0 6px;font-size:10px;line-height:1.4}.nota2{color:#64748b;font-size:8.5px}.up{color:#dc2626}.down{color:#059669}.tag{font-size:8.5px;color:#64748b}.pq td,.pq th{font-size:9px;padding:3px 4px}.nota{color:#64748b;font-size:9px;margin-top:10px}
   </style></head><body>
   <h1>Custos do mês — ${esc(r.mes)} ${r.ano}</h1><div class="sub">${esc(nomeEmpresa(r.empresa))} · Gestão de RH · gerado em ${new Date().toLocaleString("pt-BR")}</div>
+  ${r.explicacao ? htmlExplicacao(r) : ""}
   ${htmlMatriz(r.empresa ? `Custos da ${nomeEmpresa(r.empresa)}` : "Por empresa", r.porEmpresa, r.mesAnterior)}
   ${htmlMatriz("Live e Fábrica", r.porTipo, r.mesAnterior)}
   ${setoresHtml}
