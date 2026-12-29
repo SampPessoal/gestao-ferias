@@ -117,7 +117,11 @@ export async function getDb() {
         // max_lifetime: recicla cada conexão a cada 30 min, para uma conexão travada não prender o sistema
         // statement_timeout: uma consulta que travar é cancelada pelo próprio banco em 60 s e devolve a
         // conexão ao pool, em vez de prendê-la para sempre (era o que deixava o sistema sem conexões).
-        const opcoes = { max: 10, idle_timeout: 900, connect_timeout: 10, keep_alive: 30, max_lifetime: 60 * 30 };
+        const { anotarConsulta } = await import("./diagBanco");
+        const opcoes = {
+          max: 10, idle_timeout: 900, connect_timeout: 10, keep_alive: 30, max_lifetime: 60 * 30,
+          debug: (conexao: number, consulta: string) => anotarConsulta(conexao, consulta),
+        };
         client = postgres(url, { ...opcoes, connection: { statement_timeout: 60_000, idle_in_transaction_session_timeout: 60_000 } });
         try {
           await withTimeout(assertRequiredDatabaseSchema(client));
@@ -162,6 +166,7 @@ function manterConexoesProntas(_client0: ReturnType<typeof postgres>, conexoes =
     try {
       await withTimeout(Promise.all(Array.from({ length: conexoes }, () => c`select 1`)), 15_000);
       _falhasSeguidas = 0;
+      await vigiarPedidosPresos(c);
     } catch {
       _falhasSeguidas++;
       console.warn(`[Database] Sinal de vida falhou (${_falhasSeguidas}x seguidas)`);
@@ -174,6 +179,23 @@ function manterConexoesProntas(_client0: ReturnType<typeof postgres>, conexoes =
   void aquecer(); // abre as conexões já no início
   _sinalDeVida = setInterval(() => void aquecer(), 45_000);
   _sinalDeVida.unref?.(); // não impede o processo de encerrar
+}
+
+/**
+ * O banco responde, mas há pedidos parados há mais de 1 min sem nenhuma consulta rodando no banco:
+ * a resposta se perdeu no caminho e a conexão ficou "pendurada" (a tela fica carregando para sempre).
+ * Troca as conexões: os pedidos presos dão erro, a tela tenta de novo e carrega.
+ */
+async function vigiarPedidosPresos(c: ReturnType<typeof postgres>) {
+  try {
+    const { pedidosPresos, registrarEventoBanco } = await import("./diagBanco");
+    const presos = pedidosPresos(60_000);
+    if (!presos.length) return;
+    const [r] = await withTimeout(c`select count(*)::int as n from pg_stat_activity where datname = current_database() and usename = current_user and state <> 'idle' and pid <> pg_backend_pid() and now() - query_start > interval '20 seconds'`, 10_000);
+    if (Number((r as any)?.n ?? 0) > 0) return; // há consulta de verdade rodando: só está lento
+    registrarEventoBanco("presos", presos.join(" ; "));
+    await reconectarBanco(`pedidos presos sem consulta no banco: ${presos.length}`);
+  } catch { /* o próximo sinal de vida tenta de novo */ }
 }
 
 /**
