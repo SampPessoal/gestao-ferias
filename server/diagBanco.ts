@@ -24,6 +24,20 @@ export function fimPedido(id: number, status: number) {
   if (ms >= 8000 || status >= 500) registrarEventoBanco(status >= 500 ? "erro" : "lento", `${p.rota} ${status} ${ms}ms`);
 }
 
+// Rotas que podem demorar por esperar serviços de fora (Zorya, IA), não o banco
+const LENTAS_OK = /^(zorya|ia|julia|avisos|admissao)/i;
+/** Pedidos parados há mais de `ms` que não são de serviços externos. */
+export function pedidosPresos(ms: number): string[] {
+  const agora = Date.now();
+  return Array.from(emAndamento.values()).filter((p) => agora - p.desde > ms && !p.rota.split(",").every((r) => LENTAS_OK.test(r))).map((p) => p.rota);
+}
+
+// Últimas consultas enviadas ao banco por conexão (para ver onde trava)
+const enviadas = new Map<number, { consulta: string; em: number }>();
+export function anotarConsulta(conexao: number, consulta: string) {
+  enviadas.set(conexao, { consulta: consulta.replace(/\s+/g, " ").slice(0, 120), em: Date.now() });
+}
+
 async function medir<T>(f: () => Promise<T>, ms = 10_000): Promise<{ ms: number; ok: boolean; r?: T; erro?: string }> {
   const t0 = Date.now();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -43,6 +57,8 @@ export async function diagnosticoBanco() {
     servidor: {
       noArDesde: new Date(agora - process.uptime() * 1000).toISOString(),
       memoriaMB: Math.round(process.memoryUsage().rss / 1048576),
+      bancoHost: (() => { try { return new URL(process.env.DATABASE_URL ?? "").hostname.replace(/^[^.]+/, (h) => h.slice(0, 3) + "…"); } catch { return "?"; } })(),
+      ultimasConsultas: Array.from(enviadas.entries()).map(([c, v]) => ({ conexao: c, segundos: Math.round((agora - v.em) / 1000), consulta: v.consulta })).sort((a, b) => b.segundos - a.segundos),
       pedidosEmAndamento: Array.from(emAndamento.values()).map((p) => ({ rota: p.rota, segundos: Math.round((agora - p.desde) / 1000) })),
     },
     eventos: eventos.slice().reverse(),
