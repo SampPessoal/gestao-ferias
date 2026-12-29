@@ -145,12 +145,14 @@ function manterConexoesProntas(_client0: ReturnType<typeof postgres>, conexoes =
     const c = _client;
     if (!c) { void getDb(); return; }
     try {
-      await withTimeout(Promise.all(Array.from({ length: conexoes }, () => c`select 1`)), 8_000);
+      await withTimeout(Promise.all(Array.from({ length: conexoes }, () => c`select 1`)), 15_000);
       _falhasSeguidas = 0;
     } catch {
       _falhasSeguidas++;
       console.warn(`[Database] Sinal de vida falhou (${_falhasSeguidas}x seguidas)`);
-      if (_falhasSeguidas >= 2) await reconectarBanco("sinal de vida falhou 2x");
+      // Só troca as conexões se o banco ficar sem responder por ~2 min seguidos (3 sinais de vida).
+      // Trocar antes disso derrubava consultas que só estavam lentas e piorava a situação.
+      if (_falhasSeguidas >= 3) await reconectarBanco("sinal de vida falhou 3x seguidas");
     }
   };
   void aquecer(); // abre as conexões já no início
@@ -207,7 +209,6 @@ export async function isDatabaseHealthy(): Promise<boolean> {
     console.warn(
       `[Database] Healthcheck ${reason} after ${Date.now() - startedAt}ms`,
     );
-    void reconectarBanco(`healthcheck ${reason}`);
     return false;
   }
 }
