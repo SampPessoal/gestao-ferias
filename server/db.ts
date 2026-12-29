@@ -97,6 +97,9 @@ export async function colunasExistentes(tabela: string): Promise<Set<string>> {
 }
 let _initPromise: Promise<ReturnType<typeof drizzle> | null> | null = null;
 
+/** Cliente de conexões atual (para o diagnóstico do banco). */
+export function clienteAtual() { return _client; }
+
 export async function getDb() {
   if (_db) return _db;
   if (!_initPromise) {
@@ -112,8 +115,20 @@ export async function getDb() {
         // voltas (TLS + autenticação); com idle_timeout de 60 s, o primeiro clique depois de
         // qualquer pausa pagava ~3 s. Agora ficam 15 min e um "sinal de vida" as mantém prontas.
         // max_lifetime: recicla cada conexão a cada 30 min, para uma conexão travada não prender o sistema
-        client = postgres(url, { max: 10, idle_timeout: 900, connect_timeout: 8, keep_alive: 30, max_lifetime: 60 * 30 });
-        await withTimeout(assertRequiredDatabaseSchema(client));
+        // statement_timeout: uma consulta que travar é cancelada pelo próprio banco em 60 s e devolve a
+        // conexão ao pool, em vez de prendê-la para sempre (era o que deixava o sistema sem conexões).
+        const opcoes = { max: 10, idle_timeout: 900, connect_timeout: 10, keep_alive: 30, max_lifetime: 60 * 30 };
+        client = postgres(url, { ...opcoes, connection: { statement_timeout: 60_000, idle_in_transaction_session_timeout: 60_000 } });
+        try {
+          await withTimeout(assertRequiredDatabaseSchema(client));
+        } catch (e) {
+          // Se o banco (ou um intermediário) não aceitar esses parâmetros, conecta sem eles
+          if (!/parameter|parâmetro/i.test((e as Error).message)) throw e;
+          console.warn("[Database] Sem statement_timeout:", (e as Error).message);
+          await client.end({ timeout: 1 }).catch(() => undefined);
+          client = postgres(url, opcoes);
+          await withTimeout(assertRequiredDatabaseSchema(client));
+        }
         _client = client;
         _db = drizzle(client);
         manterConexoesProntas(client);
@@ -150,6 +165,7 @@ function manterConexoesProntas(_client0: ReturnType<typeof postgres>, conexoes =
     } catch {
       _falhasSeguidas++;
       console.warn(`[Database] Sinal de vida falhou (${_falhasSeguidas}x seguidas)`);
+      void import("./diagBanco").then((m) => m.registrarEventoBanco("sinal-de-vida", `falhou ${_falhasSeguidas}x seguidas`)).catch(() => undefined);
       // Só troca as conexões se o banco ficar sem responder por ~2 min seguidos (3 sinais de vida).
       // Trocar antes disso derrubava consultas que só estavam lentas e piorava a situação.
       if (_falhasSeguidas >= 3) await reconectarBanco("sinal de vida falhou 3x seguidas");
@@ -170,6 +186,7 @@ export async function reconectarBanco(motivo: string): Promise<boolean> {
   _reconectando = true;
   try {
     console.warn(`[Database] Reconectando ao banco: ${motivo}`);
+    void import("./diagBanco").then((m) => m.registrarEventoBanco("reconexao", motivo)).catch(() => undefined);
     const antigo = _client;
     _client = null;
     _db = null;

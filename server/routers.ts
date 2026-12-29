@@ -165,6 +165,7 @@ import { pendenciasRouter } from "./pendencias";
 import { cicloColaboradorRouter } from "./cicloColaborador";
 import { historicoRouter } from "./historicoRouter";
 import { custosRouter } from "./custos";
+import { diagRouter } from "./diagBanco";
 import { resumoRouter } from "./resumoSemanal";
 import { iaRouter } from "./configIA";
 import { zoryaRouter } from "./zorya";
@@ -2014,6 +2015,7 @@ export const appRouter = router({
   ciclo: cicloColaboradorRouter,
   historico: historicoRouter,
   custos: custosRouter,
+  diag: diagRouter,
   resumo: resumoRouter,
   ia: iaRouter,
   zorya: zoryaRouter,

@@ -8,11 +8,14 @@ import { empresaDe, tipoDoSetor } from "./custos";
 type Planilha = Awaited<ReturnType<typeof getPlanilhaVRVT>>;
 const cache = new Map<string, { em: number; p: Promise<Planilha> }>();
 /** Planilha do mês guardada por 2 min: a tela de Custos pede o mesmo mês várias vezes. */
+let fila: Promise<void> = Promise.resolve();
 export function planilhaCache(ano: number, mes: number): Promise<Planilha> {
   const k = `${ano}-${mes}`;
   const c = cache.get(k);
   if (c && Date.now() - c.em < 120_000) return c.p;
-  const p = getPlanilhaVRVT(ano, mes);
+  // Um cálculo de planilha por vez: vários ao mesmo tempo ocupavam todas as conexões do banco
+  const p = fila.then(() => getPlanilhaVRVT(ano, mes));
+  fila = p.then(() => undefined, () => undefined);
   cache.set(k, { em: Date.now(), p });
   p.catch(() => cache.delete(k));
   return p;
