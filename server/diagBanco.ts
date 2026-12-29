@@ -57,7 +57,7 @@ export async function diagnosticoBanco() {
     servidor: {
       noArDesde: new Date(agora - process.uptime() * 1000).toISOString(),
       memoriaMB: Math.round(process.memoryUsage().rss / 1048576),
-      bancoHost: (() => { try { return new URL(process.env.DATABASE_URL ?? "").hostname.replace(/^[^.]+/, (h) => h.slice(0, 3) + "…"); } catch { return "?"; } })(),
+      bancoHost: (() => { try { const u = new URL(process.env.DATABASE_URL ?? ""); return `${u.hostname}:${u.port || "5432"}`; } catch { return "?"; } })(),
       ultimasConsultas: Array.from(enviadas.entries()).map(([c, v]) => ({ conexao: c, segundos: Math.round((agora - v.em) / 1000), consulta: v.consulta })).sort((a, b) => b.segundos - a.segundos),
       pedidosEmAndamento: Array.from(emAndamento.values()).map((p) => ({ rota: p.rota, segundos: Math.round((agora - p.desde) / 1000) })),
     },

@@ -120,6 +120,10 @@ export async function getDb() {
         const { anotarConsulta } = await import("./diagBanco");
         const opcoes = {
           max: 10, idle_timeout: 900, connect_timeout: 10, keep_alive: 30, max_lifetime: 60 * 30,
+          // O banco fica atrás do "pooler" do Supabase, que divide as conexões entre vários clientes.
+          // Consultas preparadas (o padrão do postgres-js) não combinam com ele: sob carga a resposta
+          // ia para a conexão errada e o pedido ficava esperando para sempre. Sem preparar, funciona.
+          prepare: false,
           debug: (conexao: number, consulta: string) => anotarConsulta(conexao, consulta),
         };
         client = postgres(url, { ...opcoes, connection: { statement_timeout: 60_000, idle_in_transaction_session_timeout: 60_000 } });
