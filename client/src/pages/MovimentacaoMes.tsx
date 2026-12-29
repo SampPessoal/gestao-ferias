@@ -400,12 +400,12 @@ function AbaAuxilioNotebook({ mes, ano, empresa, onDataLoad }: { mes: number; an
 
   const handleSalvar = () => {
     if (editandoId) {
-      atualizar.mutate({ id: editandoId, tipo: form.tipo, dataInicio: form.dataInicio || undefined, valor: parseFloat(form.valor) || undefined, observacao: form.observacao || undefined });
+      atualizar.mutate({ id: editandoId, tipo: form.tipo, dataInicio: form.dataInicio || undefined, valor: parseFloat(form.valor) || undefined, observacao: form.observacao || undefined, competenciaMes: mes, competenciaAno: ano });
       return;
     }
     if (!form.colaborador) return toast.error("Selecione um colaborador");
     if (!form.dataInicio) return toast.error("Informe a data de início");
-    criar.mutate({ colaboradorId: form.colaborador.id, nomeColaborador: form.colaborador.nome, empresa: form.colaborador.empresa || empresa, tipo: form.tipo, dataInicio: form.dataInicio, valor: parseFloat(form.valor) || 150, observacao: form.observacao || undefined });
+    criar.mutate({ colaboradorId: form.colaborador.id, nomeColaborador: form.colaborador.nome, empresa: form.colaborador.empresa || empresa, tipo: form.tipo, dataInicio: form.dataInicio, valor: parseFloat(form.valor) || 150, observacao: form.observacao || undefined, competenciaMes: mes, competenciaAno: ano });
   };
 
   return (
@@ -479,7 +479,7 @@ function AbaAuxilioNotebook({ mes, ano, empresa, onDataLoad }: { mes: number; an
                   </SelectContent>
                 </Select>
               </div>
-              <div><label className="text-xs text-muted-foreground mb-1 block">{form.tipo === "excluir" ? "Data da exclusão (saída) *" : "Data de início *"}</label><Input type="date" value={form.dataInicio} onChange={e => setForm(f => ({ ...f, dataInicio: e.target.value }))} /></div>
+              <div><label className="text-xs text-muted-foreground mb-1 block">{form.tipo === "excluir" ? "Data da exclusão (saída) *" : "Data de início *"}</label><Input type="date" value={form.dataInicio} onChange={e => setForm(f => ({ ...f, dataInicio: e.target.value }))} /><p className="text-[11px] text-muted-foreground mt-1">Fica na movimentação de {MESES[mes - 1]}/{ano}, qualquer que seja a data.</p></div>
             </div>
             <div><label className="text-xs text-muted-foreground mb-1 block">Valor (R$)</label><InputMoeda onValorChange={v => setForm(f => ({ ...f, valor: v }))} value={form.valor}  /></div>
             <div><label className="text-xs text-muted-foreground mb-1 block">Observação</label><Input value={form.observacao} onChange={e => setForm(f => ({ ...f, observacao: e.target.value }))} placeholder="Opcional..." /></div>
