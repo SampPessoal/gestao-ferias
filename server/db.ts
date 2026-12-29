@@ -136,12 +136,47 @@ export async function getDb() {
  * para o primeiro acesso depois de uma pausa não ter de reabrir conexão com o banco.
  */
 let _sinalDeVida: ReturnType<typeof setInterval> | null = null;
-function manterConexoesProntas(client: ReturnType<typeof postgres>, conexoes = 3) {
+let _falhasSeguidas = 0;
+let _reconectando = false;
+function manterConexoesProntas(_client0: ReturnType<typeof postgres>, conexoes = 3) {
   if (_sinalDeVida) return;
-  const aquecer = () => Promise.all(Array.from({ length: conexoes }, () => client`select 1`)).catch(() => undefined);
+  // Usa sempre o cliente ATUAL (ele pode ter sido trocado por uma reconexão)
+  const aquecer = async () => {
+    const c = _client;
+    if (!c) { void getDb(); return; }
+    try {
+      await withTimeout(Promise.all(Array.from({ length: conexoes }, () => c`select 1`)), 8_000);
+      _falhasSeguidas = 0;
+    } catch {
+      _falhasSeguidas++;
+      console.warn(`[Database] Sinal de vida falhou (${_falhasSeguidas}x seguidas)`);
+      if (_falhasSeguidas >= 2) await reconectarBanco("sinal de vida falhou 2x");
+    }
+  };
   void aquecer(); // abre as conexões já no início
-  _sinalDeVida = setInterval(aquecer, 45_000);
+  _sinalDeVida = setInterval(() => void aquecer(), 45_000);
   _sinalDeVida.unref?.(); // não impede o processo de encerrar
+}
+
+/**
+ * Joga fora o pool de conexões travado e abre um novo. Antes, quando a ligação com o banco
+ * caía (rede, reinício do banco), as conexões antigas ficavam presas e o sistema só voltava
+ * com um reinício manual ("Banco de dados indisponível" no login).
+ */
+export async function reconectarBanco(motivo: string): Promise<boolean> {
+  if (_reconectando) return false;
+  _reconectando = true;
+  try {
+    console.warn(`[Database] Reconectando ao banco: ${motivo}`);
+    const antigo = _client;
+    _client = null;
+    _db = null;
+    _falhasSeguidas = 0;
+    if (antigo) void antigo.end({ timeout: 2 }).catch(() => undefined);
+    const novo = await getDb();
+    console.warn(novo ? "[Database] Reconectado." : "[Database] Ainda sem banco; tento de novo no próximo sinal de vida.");
+    return !!novo;
+  } finally { _reconectando = false; }
 }
 
 /** Usado no boot de produção para não servir uma versão incompatível com o banco. */
@@ -154,6 +189,7 @@ export async function assertDatabaseReady(): Promise<void> {
 export async function isDatabaseHealthy(): Promise<boolean> {
   if (!_client) {
     console.warn("[Database] Healthcheck unavailable: client_not_initialized");
+    void getDb(); // tenta abrir de novo
     return false;
   }
   const startedAt = Date.now();
@@ -171,6 +207,7 @@ export async function isDatabaseHealthy(): Promise<boolean> {
     console.warn(
       `[Database] Healthcheck ${reason} after ${Date.now() - startedAt}ms`,
     );
+    void reconectarBanco(`healthcheck ${reason}`);
     return false;
   }
 }

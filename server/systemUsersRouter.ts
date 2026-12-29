@@ -79,7 +79,10 @@ export const systemUsersRouter = router({
       const timeout = new Promise<null>((_, reject) =>
         setTimeout(() => reject(new Error('DB timeout')), 15000)
       );
-      const user = await Promise.race([verifySystemUserPassword(input.email, input.senha), timeout]).catch(() => {
+      const user = await Promise.race([verifySystemUserPassword(input.email, input.senha), timeout]).catch(async () => {
+        // Banco travado: troca as conexões para a próxima tentativa já funcionar
+        const { reconectarBanco } = await import("./db");
+        void reconectarBanco("login sem resposta do banco");
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Banco de dados indisponível. Tente novamente em instantes." });
       });
       if (!user) {
