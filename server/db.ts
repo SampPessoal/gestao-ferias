@@ -4436,8 +4436,9 @@ export async function getMovimentacaoAuxilioNotebook(filters: {
   const conditions: any[] = [];
   if (filters.empresa) conditions.push(eq(movimentacaoAuxilioNotebook.empresa, filters.empresa as any));
   if (filters.mes && filters.ano) {
-    conditions.push(sql`EXTRACT(MONTH FROM ${movimentacaoAuxilioNotebook.dataInicio}) = ${filters.mes}`);
-    conditions.push(sql`EXTRACT(YEAR FROM ${movimentacaoAuxilioNotebook.dataInicio}) = ${filters.ano}`);
+    // Vale o mês em que foi lançado (competência); registros antigos sem competência usam a data
+    conditions.push(sql`COALESCE(${movimentacaoAuxilioNotebook.competenciaMes}, EXTRACT(MONTH FROM ${movimentacaoAuxilioNotebook.dataInicio})) = ${filters.mes}`);
+    conditions.push(sql`COALESCE(${movimentacaoAuxilioNotebook.competenciaAno}, EXTRACT(YEAR FROM ${movimentacaoAuxilioNotebook.dataInicio})) = ${filters.ano}`);
   }
   return db.select().from(movimentacaoAuxilioNotebook)
     .where(conditions.length > 0 ? and(...conditions) : undefined)
@@ -4447,11 +4448,15 @@ export async function getMovimentacaoAuxilioNotebook(filters: {
 export async function createMovimentacaoAuxilioNotebook(data: {
   colaboradorId: number; nomeColaborador?: string; empresa: string;
   tipo: "incluir" | "excluir"; dataInicio: string; valor?: number; observacao?: string;
+  competenciaMes?: number; competenciaAno?: number;
   createdByUserId?: number; createdByNome?: string;
 }) {
   const db = await getDb();
   if (!db) return;
+  const [aData, mData] = data.dataInicio.split("-").map(Number);
   await db.insert(movimentacaoAuxilioNotebook).values({
+    competenciaMes: data.competenciaMes ?? mData,
+    competenciaAno: data.competenciaAno ?? aData,
     colaboradorId: data.colaboradorId,
     nomeColaborador: data.nomeColaborador,
     empresa: data.empresa as any,
@@ -4472,10 +4477,12 @@ export async function deleteMovimentacaoAuxilioNotebook(id: number) {
 
 export async function updateMovimentacaoAuxilioNotebook(id: number, data: {
   tipo?: "incluir" | "excluir"; dataInicio?: string; valor?: number; observacao?: string;
+  competenciaMes?: number; competenciaAno?: number;
 }) {
   const db = await getDb();
   if (!db) return;
   const set: any = {};
+  if (data.competenciaMes !== undefined && data.competenciaAno !== undefined) { set.competenciaMes = data.competenciaMes; set.competenciaAno = data.competenciaAno; }
   if (data.tipo !== undefined) set.tipo = data.tipo;
   if (data.dataInicio !== undefined) set.dataInicio = data.dataInicio;
   if (data.valor !== undefined) set.valor = String(data.valor);
