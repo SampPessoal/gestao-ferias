@@ -6,6 +6,7 @@ import helmet from "helmet";
 import compression from "compression";
 import { rateLimit } from "express-rate-limit";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
+import { fimPedido, inicioPedido } from "../diagBanco";
 import { registerOAuthRoutes } from "./oauth";
 import { registerFichaExportRoutes } from "../fichaExport";
 import { registerTabelaPdfRoute } from "../tabelaPdf";
@@ -147,6 +148,13 @@ async function startServer() {
   app.post("/api/scheduled/alertas-ferias", alertasFeriasHandler);
   // Scheduled: lembretes de eventos do calendário
   app.post("/api/scheduled/lembrete-calendario", lembretesCalendarioHandler);
+  // Anota pedidos lentos ou com erro (diagnóstico do banco: Configurações → diag)
+  app.use("/api/trpc", (req, res, next) => {
+    const rota = req.path.replace(/^\//, "").slice(0, 120);
+    const id = inicioPedido(rota);
+    res.on("close", () => fimPedido(id, res.statusCode));
+    next();
+  });
   // tRPC API
   app.use(
     "/api/trpc",
