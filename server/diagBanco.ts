@@ -50,7 +50,7 @@ async function medir<T>(f: () => Promise<T>, ms = 10_000): Promise<{ ms: number;
 }
 
 export async function diagnosticoBanco() {
-  const { clienteAtual } = await import("./db");
+  const { clienteAtual, modoBanco } = await import("./db");
   const c = clienteAtual();
   const agora = Date.now();
   const base = {
@@ -59,6 +59,7 @@ export async function diagnosticoBanco() {
       memoriaMB: Math.round(process.memoryUsage().rss / 1048576),
       bancoHost: (() => { try { const u = new URL(process.env.DATABASE_URL ?? ""); return `${u.hostname}:${u.port || "5432"}`; } catch { return "?"; } })(),
       ultimasConsultas: Array.from(enviadas.entries()).map(([c, v]) => ({ conexao: c, segundos: Math.round((agora - v.em) / 1000), consulta: v.consulta })).sort((a, b) => b.segundos - a.segundos),
+      modo: modoBanco(),
       pedidosEmAndamento: Array.from(emAndamento.values()).map((p) => ({ rota: p.rota, segundos: Math.round((agora - p.desde) / 1000) })),
     },
     eventos: eventos.slice().reverse(),
