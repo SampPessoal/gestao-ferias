@@ -5,7 +5,7 @@ import { and, eq, gte, lte } from "drizzle-orm";
 import { z } from "zod/v4";
 import { colaboradores, empresas, movimentacaoBonusIndicacao, planoOdontologico, planoSaude, setores } from "../drizzle/schema";
 import { protectedProcedure, router } from "./_core/trpc";
-import { getAuxilioCrecheAtivos, getAuxilioNotebookAtivos, getDb, getPlanilhaVRVT, getResumoSeguroPorEmpresa } from "./db";
+import { getAuxilioCrecheAtivos, getAuxilioNotebookAtivos, getDb, getResumoSeguroPorEmpresa } from "./db";
 
 export const EMPRESAS = ["FREIRE", "JOANES", "SOLAR", "SUDOESTE"] as const;
 export type Empresa = (typeof EMPRESAS)[number];
@@ -45,7 +45,7 @@ export async function fixos() {
 }
 
 export async function vrvt(ano: number, mes: number) {
-  const p = await getPlanilhaVRVT(ano, mes);
+  const p = await (await import("./custosExplicacao")).planilhaCache(ano, mes);
   return {
     vr: somarPor(p.setores, (s) => s.empresaNome, (s) => s.totalVrQ1 + s.totalVrQ2),
     vt: somarPor(p.setores, (s) => s.empresaNome, (s) => s.totalVtQ1 + s.totalVtQ2),
@@ -103,7 +103,7 @@ const cacheSetor = new Map<string, { em: number; p: Promise<LinhaSetor[]> }>();
 export function custosPorSetorCache(ano: number, mes: number): Promise<LinhaSetor[]> {
   const k = `${ano}-${mes}`;
   const c = cacheSetor.get(k);
-  if (c && Date.now() - c.em < 60_000) return c.p;
+  if (c && Date.now() - c.em < 120_000) return c.p;
   const p = custosPorSetor(ano, mes);
   cacheSetor.set(k, { em: Date.now(), p });
   p.catch(() => cacheSetor.delete(k));
@@ -112,8 +112,9 @@ export function custosPorSetorCache(ano: number, mes: number): Promise<LinhaSeto
 
 export async function custosPorSetor(ano: number, mes: number): Promise<LinhaSetor[]> {
   const db = (await getDb())!;
+  const { planilhaCache } = await import("./custosExplicacao");
   const [planilha, saude, odonto, todos, nb, cr, bonusRows] = await Promise.all([
-    getPlanilhaVRVT(ano, mes),
+    planilhaCache(ano, mes),
     db.select({ empresa: planoSaude.empresa, v: planoSaude.mensalidade, colaboradorId: planoSaude.colaboradorId, cpf: planoSaude.cpf, nome: planoSaude.nome, tipo: planoSaude.tipo, numero: planoSaude.numeroBeneficiario, titular: planoSaude.titularNumeroBeneficiario })
       .from(planoSaude).where(eq(planoSaude.ativo, true)),
     db.select({ empresa: planoOdontologico.empresa, v: planoOdontologico.valor, colaboradorId: planoOdontologico.colaboradorId, cpf: planoOdontologico.cpf, nome: planoOdontologico.nome, tipo: planoOdontologico.tipo, numero: planoOdontologico.numeroOdontoprev, titular: planoOdontologico.titularNumeroOdontoprev })
@@ -190,4 +191,6 @@ export const custosRouter = router({
   }),
   bonus: protectedProcedure.input(MES).query(({ input }) => bonusPagos(input.ano, input.mes)),
   porSetor: protectedProcedure.input(MES).query(({ input }) => custosPorSetorCache(input.ano, input.mes)),
+  /** Por que o VR/VT mudou em relação ao mês anterior (por empresa, Live/Fábrica e setor) */
+  explicar: protectedProcedure.input(MES).query(async ({ input }) => (await import("./custosExplicacao")).explicarVRVT(input.ano, input.mes)),
 });
