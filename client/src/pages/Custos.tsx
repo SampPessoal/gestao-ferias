@@ -2,6 +2,8 @@
 import React, { useMemo, useState } from "react";
 import { ArrowDownRight, ArrowUpRight, Award, CreditCard, FileSpreadsheet, FileText, Gift, HeartPulse, Loader2, PiggyBank, Wallet } from "lucide-react";
 import { toast } from "sonner";
+import { ExplicacaoCustos } from "@/components/ExplicacaoCustos";
+import type { Explicacao } from "@/lib/custosExplicacao";
 import { EMPRESAS, COLS_SETOR, abrirPdfCustos, baixarExcelCustos, brl, matrizEmpresa, matrizTipo, nomeEmpresa, setoresDa, soma, somaSetor,
   type LinhaCusto, type LinhaSetor, type Matriz, type PorEmpresa } from "@/lib/custosRelatorio";
 import { trpc } from "@/lib/trpc";
@@ -23,8 +25,10 @@ export default function Custos() {
   const bonus = trpc.custos.bonus.useQuery({ ano, mes }, { staleTime: 60_000 });
   const [visao, setVisao] = useState<"empresa" | "tipo" | "setor">("empresa");
   const ant = mes === 1 ? { ano: ano - 1, mes: 12 } : { ano, mes: mes - 1 };
-  const porSetor = trpc.custos.porSetor.useQuery({ ano, mes }, { staleTime: 60_000, enabled: visao !== "empresa" });
-  const porSetorAnt = trpc.custos.porSetor.useQuery(ant, { staleTime: 60_000, enabled: visao === "tipo" });
+  // Carrega tudo já na abertura (em segundo plano), para trocar Resumo / Live e Fábrica / Setor sem esperar
+  const porSetor = trpc.custos.porSetor.useQuery({ ano, mes }, { staleTime: 120_000 });
+  const porSetorAnt = trpc.custos.porSetor.useQuery(ant, { staleTime: 120_000 });
+  const explicacao = trpc.custos.explicar.useQuery({ ano, mes }, { staleTime: 120_000 });
 
   const linhas: LinhaCusto[] = useMemo(() => [
     { chave: "vr", rotulo: "VR (Caju)", nota: "Planilha VR/VT do mês", valores: vrvt.data?.atual.vr, anterior: vrvt.data?.anterior.vr, carregando: vrvt.isLoading },
@@ -57,10 +61,11 @@ export default function Custos() {
   async function exportar(tipo: "excel" | "pdf") {
     setExportando(tipo);
     try {
-      const [atualS, antS] = await Promise.all([utils.custos.porSetor.fetch({ ano, mes }), utils.custos.porSetor.fetch(ant)]);
+      const [atualS, antS, expl] = await Promise.all([utils.custos.porSetor.fetch({ ano, mes }), utils.custos.porSetor.fetch(ant), utils.custos.explicar.fetch({ ano, mes })]);
       const rel = {
         mes: MESES[mes - 1], ano, empresa, mesAnterior: mesAnteriorNome.toLowerCase(),
         porEmpresa: mEmpresa, porTipo: matrizTipo(linhas, atualS as LinhaSetor[], antS as LinhaSetor[], empresa), setores: setoresDa(atualS as LinhaSetor[], empresa),
+        explicacao: expl as Explicacao,
       };
       if (tipo === "excel") { await baixarExcelCustos(rel); toast.success("Excel baixado."); }
       else if (!abrirPdfCustos(rel)) toast.error("O navegador bloqueou a janela do PDF. Libere pop-ups para este site.");
@@ -155,6 +160,8 @@ export default function Custos() {
           </div>
         </div>
       )}
+      <ExplicacaoCustos dados={explicacao.data as Explicacao | undefined} carregando={explicacao.isLoading} empresa={empresa} visao={visao}
+        mes={MESES[mes - 1].toLowerCase()} mesAnt={mesAnteriorNome.toLowerCase()} />
       <p className="text-[11px] text-muted-foreground px-1">
         VR, VT e auxílio veículo Caju vêm da Planilha VR/VT do mês (com comparação com {mesAnteriorNome.toLowerCase()}). Planos, seguro e auxílios são os valores do cadastro hoje; planos pelo valor da fatura.
         {visao === "tipo" && <> Live = setores com "Live" no nome; Fábrica = os demais.{mTipo.colunas.includes("Sem setor") && <> Sem setor = quem está na fatura do plano mas não no cadastro (ex.: sócios).</>}</>}
