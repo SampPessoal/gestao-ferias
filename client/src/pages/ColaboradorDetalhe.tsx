@@ -6,6 +6,7 @@ import { ChecklistDesligamento } from "@/components/ChecklistDesligamento";
 import { AtestadosColaborador } from "@/components/AtestadosColaborador";
 import { DocumentosColaborador, useFotoFicha } from "@/components/DocumentosColaborador";
 import { trpc } from "@/lib/trpc";
+import { Copiavel } from "@/components/Copiavel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -129,7 +130,9 @@ function InfoRow({ label, value, icon: Icon }: { label: string; value?: React.Re
       <div className="flex-1 min-w-0">
         <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/60 mb-0.5">{label}</p>
         <p className="text-sm font-medium text-foreground break-words">
-          {value || <span className="text-muted-foreground/40 font-normal">—</span>}
+          {value
+            ? (typeof value === "string" || typeof value === "number" ? <Copiavel texto={value} rotulo={label}>{value}</Copiavel> : value)
+            : <span className="text-muted-foreground/40 font-normal">—</span>}
         </p>
       </div>
     </div>
@@ -544,7 +547,7 @@ export default function ColaboradorDetalhe({ id }: { id: number }) {
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-3 flex-wrap">
               <h1 className="text-xl font-black text-white tracking-tight" style={{ fontFamily: "var(--font-display)" }}>
-                {colaborador.nome}
+                <Copiavel texto={colaborador.nome} rotulo="Nome" className="[&_button]:text-white/60 [&_button:hover]:text-white [&_button:hover]:bg-white/10">{colaborador.nome}</Copiavel>
               </h1>
               <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${
                 isInativo

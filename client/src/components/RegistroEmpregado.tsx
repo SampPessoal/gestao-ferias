@@ -4,6 +4,7 @@
  */
 import React, { useMemo, useState } from "react";
 import { trpc } from "@/lib/trpc";
+import { Copiavel } from "@/components/Copiavel";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -297,7 +298,9 @@ function Linha({ rotulo, valor, icone: Icone }: { rotulo: string; valor?: React.
       <div className="flex-1 min-w-0">
         <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/60 mb-0.5">{rotulo}</p>
         <p className="text-sm font-medium text-foreground break-words">
-          {valor || <span className="text-muted-foreground/40 font-normal">—</span>}
+          {valor
+            ? (typeof valor === "string" || typeof valor === "number" ? <Copiavel texto={valor} rotulo={rotulo}>{valor}</Copiavel> : valor)
+            : <span className="text-muted-foreground/40 font-normal">—</span>}
         </p>
       </div>
     </div>
@@ -708,10 +711,10 @@ function DetalhePlano({ titulo, operadora, rotuloNumero, plano, aoFechar }: {
                 {plano.linhas.map(l => (
                   <tr key={l.numero} className="border-b align-top">
                     <td className="py-2 pr-3">
-                      <span className="font-medium">{l.nome}</span>
+                      <Copiavel texto={l.nome} rotulo="Nome"><span className="font-medium">{l.nome}</span></Copiavel>
                       <span className="block text-xs text-muted-foreground">{l.parentesco} · {l.plano}</span>
                     </td>
-                    <td className="py-2 pr-3 font-mono text-xs">{l.numero}</td>
+                    <td className="py-2 pr-3 font-mono text-xs"><Copiavel texto={l.numero} rotulo={rotuloNumero}>{l.numero}</Copiavel></td>
                     <td className="py-2 pr-3 text-right tabular-nums">{brl(l.valor)}</td>
                     <td className="py-2 pr-3 text-right tabular-nums" style={{ color: "oklch(0.30 0.10 252)" }}>{brl(l.empresaPaga)}</td>
                     <td className="py-2 text-right tabular-nums" style={{ color: "oklch(0.40 0.14 25)" }}>{brl(l.colaboradorPaga)}</td>
