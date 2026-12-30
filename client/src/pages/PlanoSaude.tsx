@@ -1,5 +1,6 @@
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
+import { Copiavel } from "@/components/Copiavel";
 import { PrivacyValue } from "@/components/PrivacyValue";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -930,10 +931,10 @@ function Coparticipacao() {
                 ) : (
                   filtered.map((item) => (
                     <TableRow key={item.id} data-ficha={(item as any).colaboradorId ? `/colaboradores/${(item as any).colaboradorId}` : undefined} title="Clique 2 vezes para abrir a ficha" className="hover:bg-muted/30">
-                      <TableCell className="font-mono text-xs">{item.numeroBeneficiario}</TableCell>
+                      <TableCell className="font-mono text-xs"><Copiavel texto={item.numeroBeneficiario} rotulo="Nº beneficiário" /></TableCell>
                       <TableCell className="font-medium">
                         <span className="truncate max-w-[180px] block" title={item.nomeBeneficiario}>
-                          {item.nomeBeneficiario}
+                          <Copiavel texto={item.nomeBeneficiario} rotulo="Nome" />
                         </span>
                       </TableCell>
                       <TableCell className="hidden md:table-cell text-sm">
@@ -1928,10 +1929,10 @@ function Beneficiarios() {
                                   expanded ? <ChevronDown className="h-4 w-4 text-muted-foreground" /> : <ChevronRight className="h-4 w-4 text-muted-foreground" />
                                 ) : null}
                               </TableCell>
-                              <TableCell className="font-mono text-xs">{familia.titular.numeroBeneficiario}</TableCell>
+                              <TableCell className="font-mono text-xs"><Copiavel texto={familia.titular.numeroBeneficiario} rotulo="Nº beneficiário" /></TableCell>
                               <TableCell>
                                 <div className="flex items-center gap-2">
-                                  <span className="whitespace-normal break-words">{familia.titular.nome}</span>
+                                  <Copiavel texto={familia.titular.nome} rotulo="Nome"><span className="whitespace-normal break-words">{familia.titular.nome}</span></Copiavel>
                                   {hasDeps && <Badge variant="secondary" className="text-xs shrink-0">+{familia.dependentes.length} dep.</Badge>}
                                   {mudaFaixa && (
                                     <span title="Muda de faixa etária no próximo aniversário">
@@ -1941,7 +1942,7 @@ function Beneficiarios() {
                                 </div>
                               </TableCell>
                               <TableCell className="hidden md:table-cell font-mono text-xs text-muted-foreground whitespace-nowrap">
-                                {formatCPF(familia.titular.cpf || "") || "—"}
+                                <Copiavel texto={formatCPF(familia.titular.cpf || "")} rotulo="CPF">{formatCPF(familia.titular.cpf || "") || "—"}</Copiavel>
                               </TableCell>
                               <TableCell className="text-center">
                                 <Badge className="text-xs border-0 font-medium"
@@ -1979,12 +1980,12 @@ function Beneficiarios() {
                             {expanded && familia.dependentes.map((dep) => (
                               <TableRow key={dep.id} className="text-sm" style={{ background: "oklch(0.985 0.003 240)" }}>
                                 <TableCell />
-                                <TableCell className="font-mono text-xs text-muted-foreground pl-6">{dep.numeroBeneficiario}</TableCell>
+                                <TableCell className="font-mono text-xs text-muted-foreground pl-6"><Copiavel texto={dep.numeroBeneficiario} rotulo="Nº beneficiário" /></TableCell>
                                 <TableCell className="pl-6">
-                                  <span className="block whitespace-normal break-words">{dep.nome}</span>
+                                  <Copiavel texto={dep.nome} rotulo="Nome"><span className="whitespace-normal break-words">{dep.nome}</span></Copiavel>
                                 </TableCell>
                                 <TableCell className="hidden md:table-cell font-mono text-xs text-muted-foreground whitespace-nowrap">
-                                  {formatCPF(dep.cpf || "") || "—"}
+                                  <Copiavel texto={formatCPF(dep.cpf || "")} rotulo="CPF">{formatCPF(dep.cpf || "") || "—"}</Copiavel>
                                 </TableCell>
                                 <TableCell className="text-center">
                                   <Badge variant="outline" className="text-xs border font-medium"

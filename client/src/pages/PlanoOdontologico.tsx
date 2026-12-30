@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { trpc } from "@/lib/trpc";
+import { Copiavel } from "@/components/Copiavel";
 import { PrivacyValue } from "@/components/PrivacyValue";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -259,9 +260,9 @@ export default function PlanoOdontologico() {
                         return [
                           <TableRow key={k} className={temDep ? "cursor-pointer" : ""} onClick={() => temDep && alternar(k)}>
                             <TableCell>{temDep ? (aberta ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />) : null}</TableCell>
-                            <TableCell className="font-mono text-xs">{f.titular.numeroOdontoprev}</TableCell>
-                            <TableCell className="font-medium whitespace-normal break-words">{f.titular.nome}</TableCell>
-                            <TableCell className="hidden md:table-cell font-mono text-xs text-muted-foreground whitespace-nowrap">{formatCPF(f.titular.cpf)}</TableCell>
+                            <TableCell className="font-mono text-xs"><Copiavel texto={f.titular.numeroOdontoprev} rotulo="Nº OdontoPrev" /></TableCell>
+                            <TableCell className="font-medium whitespace-normal break-words"><Copiavel texto={f.titular.nome} rotulo="Nome" /></TableCell>
+                            <TableCell className="hidden md:table-cell font-mono text-xs text-muted-foreground whitespace-nowrap"><Copiavel texto={formatCPF(f.titular.cpf)} rotulo="CPF">{formatCPF(f.titular.cpf)}</Copiavel></TableCell>
                             <TableCell className="text-center">
                               {f.titular.tipo === "T"
                                 ? <Badge className="text-xs border-0" style={{ background: "oklch(0.20 0.08 252)", color: "white" }}>Titular</Badge>
@@ -278,9 +279,9 @@ export default function PlanoOdontologico() {
                           ...(aberta ? f.dependentes.map((d) => (
                             <TableRow key={`d-${d.id}`} className="bg-muted/30">
                               <TableCell />
-                              <TableCell className="font-mono text-xs pl-6">{d.numeroOdontoprev}</TableCell>
-                              <TableCell className="text-sm pl-6 whitespace-normal break-words">{d.nome}</TableCell>
-                              <TableCell className="hidden md:table-cell font-mono text-xs text-muted-foreground whitespace-nowrap">{formatCPF(d.cpf)}</TableCell>
+                              <TableCell className="font-mono text-xs pl-6"><Copiavel texto={d.numeroOdontoprev} rotulo="Nº OdontoPrev" /></TableCell>
+                              <TableCell className="text-sm pl-6 whitespace-normal break-words"><Copiavel texto={d.nome} rotulo="Nome" /></TableCell>
+                              <TableCell className="hidden md:table-cell font-mono text-xs text-muted-foreground whitespace-nowrap"><Copiavel texto={formatCPF(d.cpf)} rotulo="CPF">{formatCPF(d.cpf)}</Copiavel></TableCell>
                               <TableCell className="text-center"><Badge variant="outline" className="text-xs">{parentescoLabel(d.parentesco)}</Badge></TableCell>
                               <TableCell className="text-xs whitespace-nowrap">{d.plano}</TableCell>
                               <TableCell className="text-center text-muted-foreground">—</TableCell>

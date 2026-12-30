@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { divisaoSeguro } from "@/lib/seguroVida";
 import { trpc } from "@/lib/trpc";
+import { Copiavel } from "@/components/Copiavel";
 import { PrivacyValue } from "@/components/PrivacyValue";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -281,11 +282,11 @@ export default function RelacaoSeguroVida() {
                         <div className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0" style={{ background: "linear-gradient(135deg, #3b82f6, #0f172a)" }}>
                           {row.nome[0].toUpperCase()}
                         </div>
-                        <NomeColaborador nome={row.nome} className="font-semibold" maxChars={26} />
+                        <Copiavel texto={row.nome} rotulo="Nome"><NomeColaborador nome={row.nome} className="font-semibold" maxChars={26} /></Copiavel>
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-muted-foreground font-mono text-xs">{row.cpf || "—"}</td>
-                    <td className="px-4 py-3 text-muted-foreground">{formatDate(toDateStr(row.dataNascimento as any)) || "—"}</td>
+                    <td className="px-4 py-3 text-muted-foreground font-mono text-xs"><Copiavel texto={row.cpf} rotulo="CPF">{row.cpf || "—"}</Copiavel></td>
+                    <td className="px-4 py-3 text-muted-foreground"><Copiavel texto={formatDate(toDateStr(row.dataNascimento as any))} rotulo="Data de nascimento">{formatDate(toDateStr(row.dataNascimento as any)) || "—"}</Copiavel></td>
                     <td className="px-4 py-3 text-muted-foreground">{row.empresaNome || "—"}</td>
                     <td className="px-4 py-3 text-muted-foreground">{row.setorNome || "—"}</td>
                     <td className="px-4 py-3 text-center">
