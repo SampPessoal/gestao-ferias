@@ -5,7 +5,7 @@ import { Download, CheckCircle2, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { PrivacyValue } from "@/components/PrivacyValue";
-import { montarRelacaoCaju, type EmpresaCaju, type QuinzenaCaju, type SetorCaju } from "@shared/relacaoCaju";
+import { montarRelacaoCaju, type DivisaoCaju, type EmpresaCaju, type QuinzenaCaju, type SetorCaju } from "@shared/relacaoCaju";
 import { gerarExcelCaju } from "@shared/excelCaju";
 
 const MESES = ["JANEIRO", "FEVEREIRO", "MARÇO", "ABRIL", "MAIO", "JUNHO", "JULHO", "AGOSTO", "SETEMBRO", "OUTUBRO", "NOVEMBRO", "DEZEMBRO"];
@@ -69,7 +69,11 @@ function TabelaQuinzena({ q, num, rotuloAux }: { q: QuinzenaCaju; num: 1 | 2; ro
 }
 
 export function RelacaoFinanceiraVRVT({ setores, mes, ano, totalContabilidade }: { setores: SetorCaju[]; mes: number; ano: number; totalContabilidade: number }) {
-  const empresas = useMemo(() => montarRelacaoCaju(setores), [setores]);
+  const [divisao, setDivisao] = useState<DivisaoCaju>(() => {
+    try { return localStorage.getItem("gf_caju_divisao") === "liveFabrica" ? "liveFabrica" : "nucleo"; } catch { return "nucleo"; }
+  });
+  const escolherDivisao = (d: DivisaoCaju) => { setDivisao(d); try { localStorage.setItem("gf_caju_divisao", d); } catch { /* sem armazenamento */ } };
+  const empresas = useMemo(() => montarRelacaoCaju(setores, divisao), [setores, divisao]);
   const [baixando, setBaixando] = useState<string | null>(null);
   const somaVrVt = empresas.reduce((t, e) => t + e.totalContabilidade, 0);
   const somaAux = empresas.reduce((t, e) => t + e.auxTotal, 0);
@@ -88,6 +92,18 @@ export function RelacaoFinanceiraVRVT({ setores, mes, ano, totalContabilidade }:
 
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Dividir por</span>
+        <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5">
+          {([["nucleo", "Núcleos"], ["liveFabrica", "Live e Fábrica"]] as const).map(([v, r]) => (
+            <button key={v} type="button" onClick={() => escolherDivisao(v)}
+              className={`px-3 py-1 text-xs font-semibold rounded-md transition ${divisao === v ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}>
+              {r}
+            </button>
+          ))}
+        </div>
+        {divisao === "liveFabrica" && <span className="text-[11px] text-slate-500">Setor com "Live" no nome entra em Live; os demais, em Fábrica.</span>}
+      </div>
       <div className="flex flex-wrap items-center gap-3 rounded-lg bg-slate-100 border border-slate-200 px-4 py-2.5">
         {confere ? <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" /> : <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />}
         <p className="text-xs text-slate-700 flex-1 min-w-[240px]">
@@ -105,7 +121,7 @@ export function RelacaoFinanceiraVRVT({ setores, mes, ano, totalContabilidade }:
           <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-slate-100">
             <div>
               <p className="text-sm font-bold text-slate-900">Relação Caju — {e.empresa}</p>
-              <p className="text-[11px] text-slate-500">{MESES[mes - 1].charAt(0) + MESES[mes - 1].slice(1).toLowerCase()} {ano} · {e.q1.nucleos.length} núcleo{e.q1.nucleos.length > 1 ? "s" : ""}</p>
+              <p className="text-[11px] text-slate-500">{MESES[mes - 1].charAt(0) + MESES[mes - 1].slice(1).toLowerCase()} {ano} · {divisao === "liveFabrica" ? "Live e Fábrica" : `${e.q1.nucleos.length} núcleo${e.q1.nucleos.length > 1 ? "s" : ""}`}</p>
             </div>
             <div className="flex items-center gap-5">
               <div className="text-right">
