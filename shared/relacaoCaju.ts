@@ -53,7 +53,23 @@ const posicao = (empresa: string, rotulo: string) => {
   return /LIVE/.test(rotulo) ? 0 : 1; // Live primeiro, depois Fábrica
 };
 
-export function montarRelacaoCaju(setores: SetorCaju[]): EmpresaCaju[] {
+/** Como dividir cada empresa: pelos núcleos (setores) ou só em Live e Fábrica. */
+export type DivisaoCaju = "nucleo" | "liveFabrica";
+/** Mesma regra do Custos do Mês: setor com a palavra "Live" é Live; o resto é Fábrica. */
+export const ehLive = (setor: string) => /\blive\b/i.test(setor);
+const rotuloLiveFabrica = (empresa: string, setor: string) => (ehLive(setor) ? `${empresa} LIVE` : `FÁBRICA ${empresa}`);
+
+/** Junta os núcleos com o mesmo rótulo (somando VR e VT), mantendo a ordem em que aparecem. */
+function agrupar(nucleos: NucleoCaju[]): NucleoCaju[] {
+  const m = new Map<string, NucleoCaju>();
+  for (const n of nucleos) {
+    const a = m.get(n.rotulo);
+    if (a) { a.vr = r2(a.vr + n.vr); a.vt = r2(a.vt + n.vt); } else m.set(n.rotulo, { ...n });
+  }
+  return Array.from(m.values());
+}
+
+export function montarRelacaoCaju(setores: SetorCaju[], divisao: DivisaoCaju = "nucleo"): EmpresaCaju[] {
   const porEmpresa = new Map<string, SetorCaju[]>();
   for (const s of setores) {
     const k = maiusc(s.empresaNome || "SEM EMPRESA");
@@ -84,7 +100,13 @@ export function montarRelacaoCaju(setores: SetorCaju[]): EmpresaCaju[] {
         aux1 += total - Math.min(q2, total); // o que não é da 2ª quinzena vai na 1ª
       }
       const quinzena = (q: 1 | 2, aux: number): QuinzenaCaju => {
-        const nucleos = ordenados.map((s) => ({ rotulo: rotuloNucleo(empresa, s.setorNome), vr: r2(q === 1 ? s.totalVrQ1 : s.totalVrQ2), vt: r2(q === 1 ? s.totalVtQ1 : s.totalVtQ2) }));
+        const porSetor = ordenados.map((s) => ({
+          rotulo: divisao === "liveFabrica" ? rotuloLiveFabrica(empresa, s.setorNome) : rotuloNucleo(empresa, s.setorNome),
+          vr: r2(q === 1 ? s.totalVrQ1 : s.totalVrQ2), vt: r2(q === 1 ? s.totalVtQ1 : s.totalVtQ2),
+        }));
+        const nucleos = divisao === "liveFabrica"
+          ? agrupar(porSetor).sort((a, b) => (/LIVE$/.test(a.rotulo) ? 0 : 1) - (/LIVE$/.test(b.rotulo) ? 0 : 1))
+          : porSetor;
         return { nucleos, aux: r2(aux), total: r2(nucleos.reduce((t, n) => t + n.vr + n.vt, 0) + aux) };
       };
       const q1 = quinzena(1, aux1), q2 = quinzena(2, aux2);
@@ -93,7 +115,7 @@ export function montarRelacaoCaju(setores: SetorCaju[]): EmpresaCaju[] {
       return {
         empresa, veiculo, q1, q2, totalContabilidade, auxTotal, geral: r2(q1.total + q2.total),
         rotuloAux: empresa === "SUDOESTE" ? "SALDO CAJU - AUX VEICULO" : "AUX - VEICULO COMERCIAL",
-        ladoALado: empresa === "SUDOESTE" || ordenados.length > 3,
+        ladoALado: divisao === "nucleo" && (empresa === "SUDOESTE" || ordenados.length > 3),
       };
     });
 }
