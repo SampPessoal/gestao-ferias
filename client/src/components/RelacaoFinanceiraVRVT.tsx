@@ -19,8 +19,8 @@ function baixarBlob(blob: Blob, nome: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-async function baixarExcelCaju(e: EmpresaCaju, mes: number, ano: number) {
-  const buf = await gerarExcelCaju(e, mes, ano);
+async function baixarExcelCaju(e: EmpresaCaju, mes: number, ano: number, divisao: DivisaoCaju) {
+  const buf = await gerarExcelCaju(e, mes, ano, { divisao });
   baixarBlob(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
     `RELAÇÃO CAJU - ${e.empresa} - ${MESES[mes - 1]} ${ano}.xlsx`);
 }
@@ -82,7 +82,7 @@ export function RelacaoFinanceiraVRVT({ setores, mes, ano, totalContabilidade }:
   const baixar = async (lista: EmpresaCaju[], chave: string) => {
     setBaixando(chave);
     try {
-      for (const e of lista) { await baixarExcelCaju(e, mes, ano); if (lista.length > 1) await new Promise((r) => setTimeout(r, 500)); }
+      for (const e of lista) { await baixarExcelCaju(e, mes, ano, divisao); if (lista.length > 1) await new Promise((r) => setTimeout(r, 500)); }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Não foi possível gerar o Excel.");
     } finally { setBaixando(null); }
