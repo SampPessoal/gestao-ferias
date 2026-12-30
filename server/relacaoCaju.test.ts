@@ -44,3 +44,27 @@ describe("Relação Financeira (Relação Caju)", () => {
     expect((await gerarExcelCaju(sudoeste, 12, 2026)).byteLength).toBeGreaterThan(3000);
   });
 });
+
+describe("Relação Caju — Live e Fábrica", () => {
+  const set = (empresaNome: string, setorNome: string, vr1: number, vt1: number, vr2: number, vt2: number) =>
+    ({ empresaNome, setorNome, totalVrQ1: vr1, totalVtQ1: vt1, totalVrQ2: vr2, totalVtQ2: vt2, totalGeral: vr1 + vt1 + vr2 + vt2, colaboradores: [] });
+  it("junta os núcleos da Sudoeste em Live e Fábrica e mantém os totais", () => {
+    const setores = [
+      set("SUDOESTE", "SUDOESTE LIVE", 100, 10, 80, 8),
+      set("SUDOESTE", "CAMAÇARI LIVE", 50, 5, 40, 4),
+      set("SUDOESTE", "FÁBRICA SEFAZ 2", 30, 3, 20, 2),
+      set("SUDOESTE", "FÁBRICA PA", 10.1, 0, 10.2, 0),
+    ];
+    const [nuc] = montarRelacaoCaju(setores, "nucleo");
+    const [lf] = montarRelacaoCaju(setores, "liveFabrica");
+    expect(lf.q1.nucleos).toEqual([
+      { rotulo: "SUDOESTE LIVE", vr: 150, vt: 15 },
+      { rotulo: "FÁBRICA SUDOESTE", vr: 40.1, vt: 3 },
+    ]);
+    expect(lf.q2.nucleos.map((n) => n.rotulo)).toEqual(["SUDOESTE LIVE", "FÁBRICA SUDOESTE"]);
+    expect(lf.q1.total).toBe(nuc.q1.total);
+    expect(lf.q2.total).toBe(nuc.q2.total);
+    expect(lf.geral).toBe(nuc.geral);
+    expect(lf.ladoALado).toBe(false);
+  });
+});
